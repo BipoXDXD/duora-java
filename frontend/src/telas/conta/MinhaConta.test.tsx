@@ -304,6 +304,51 @@ describe("MinhaConta", () => {
     expect(pedidos.map(({ url }) => url)).toEqual(["/api/conta/sair"]);
   });
 
+  it("logoutQueFalhaDepoisDeDesativarMostraAvisosInativos", async () => {
+    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    prepararFetch({ sair: () => Promise.reject(new TypeError("Failed to fetch")) });
+    renderizar("ATIVA");
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    await within(secao).findByText("Você recebe um aviso quando alguém compatível está esperando.");
+
+    await userEvent.click(await botaoSair());
+
+    expect(await screen.findByText("Não conseguimos encerrar a sessão. Tente de novo em instantes.")).toBeVisible();
+    expect(within(secao).getByText("Receba um aviso quando alguém compatível estiver esperando.")).toBeVisible();
+  });
+
+  it("excluirDesinscreveAntesDaExclusao", async () => {
+    const ordem: string[] = [];
+    vi.mocked(desativarAvisos).mockImplementation(() => {
+      ordem.push("desativarAvisos");
+      return Promise.resolve();
+    });
+    prepararFetch({
+      exclusao: () => {
+        ordem.push("exclusao");
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    renderizar();
+    const { usuario, dialogo } = await abrirODialogo();
+
+    await usuario.click(within(dialogo).getByRole("button", { name: "Excluir conta" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Conta excluída" });
+    expect(ordem).toEqual(["desativarAvisos", "exclusao"]);
+  });
+
+  it("falhaAoDesativarOsAvisosNaoImpedeExcluir", async () => {
+    vi.mocked(desativarAvisos).mockRejectedValue(new Error("rede"));
+    prepararFetch();
+    renderizar();
+    const { usuario, dialogo } = await abrirODialogo();
+
+    await usuario.click(within(dialogo).getByRole("button", { name: "Excluir conta" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta excluída" })).toBeInTheDocument();
+  });
+
   it("falhaAoDesativarOsAvisosNaoImpedeSair", async () => {
     vi.mocked(desativarAvisos).mockRejectedValue(new Error("rede"));
     prepararFetch();

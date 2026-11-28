@@ -36,21 +36,12 @@ function sessaoJaEncerrada(erro: Error): boolean {
 }
 
 /**
- * Desinscreve os avisos deste navegador enquanto a sessão ainda vale (o DELETE pede a sessão) e só
- * então sai. A falha nos avisos não segura a saída.
- */
-async function sairDesinscrevendo(): Promise<void> {
-  await desativarAvisos().catch(() => undefined);
-  await sairDaConta();
-}
-
-/**
  * A conta da sessão (aguardando verificação ou ativa, pelo guarda da rota): sair e excluir. Excluir
  * pede confirmação num diálogo, um par só de botão e diálogo. Depois de sair ou excluir, a conta sai
  * do cache para não deixar estado logado fantasma. Quem aguarda a verificação recebe o link para
  * ela (página inteira: a verificação vive num documento próprio); a conta verificada mostra o selo, e
  * a conta ativa, a entrada para encontrar alguém, para o perfil e os avisos no navegador. Sair ou
- * excluir também apaga o convite privado guardado neste aparelho; sair desinscreve os avisos antes.
+ * excluir também apaga o convite privado guardado neste aparelho e, antes, desinscreve os avisos.
  */
 export function MinhaConta(): ReactElement {
   const conta = useLoaderData<Conta>();
@@ -141,8 +132,19 @@ export function MinhaConta(): ReactElement {
     void navegar("/entrar", { replace: true });
   }
 
+  /**
+   * Desinscreve os avisos deste navegador enquanto a sessão ainda vale (o DELETE pede a sessão) e só
+   * então segue. A falha nos avisos não segura a saída nem a exclusão; o navegador se desinscreve de
+   * qualquer jeito, então a seção já mostra os avisos inativos.
+   */
+  async function desinscreverAntes(acao: () => Promise<void>): Promise<void> {
+    await desativarAvisos().catch(() => undefined);
+    setAvisos((atual) => (atual === null ? null : false));
+    await acao();
+  }
+
   const saida = useMutation({
-    mutationFn: sairDesinscrevendo,
+    mutationFn: () => desinscreverAntes(sairDaConta),
     // A trava segue fechada até a navegação.
     onSuccess: irParaEntrar,
     onError: (erro) => {
@@ -157,7 +159,7 @@ export function MinhaConta(): ReactElement {
   });
 
   const exclusao = useMutation({
-    mutationFn: excluirConta,
+    mutationFn: () => desinscreverAntes(excluirConta),
     // O 204 já expirou o cookie; a trava segue fechada, a tela muda de vez.
     onSuccess: () => {
       esquecerAConta();

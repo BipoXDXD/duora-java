@@ -2,6 +2,7 @@
 // estão ativos e desativar (também ao sair da conta). O servidor guarda só o endereço de entrega; o
 // texto da notificação é fixo no service worker (sw/notificacao.ts).
 
+import type { Conta } from "../api/estadoDaConta";
 import { inscrever, obterChavePublica, removerInscricao, type InscricaoDoNavegador } from "../api/push";
 import { corpoDaInscricao, MENSAGEM_DE_CAPACIDADES } from "../sw/notificacao";
 
@@ -130,20 +131,41 @@ async function inscreverNoServidor(
   }
 }
 
-/** A pessoa fechou o pedido sem responder: se conceder depois (nas configurações), a inscrição sai. */
+/** O ouvinte da concessão posterior em vigor: um só por página, o do último "adiado". */
+let pararDeOuvirAConcessao: (() => void) | null = null;
+
+/**
+ * A pessoa fechou o pedido sem responder: se conceder depois (nas configurações), a inscrição sai.
+ * Um novo "adiado" troca o ouvinte anterior, para a concessão não inscrever uma vez por clique.
+ */
 function inscreverSeConcederDepois(
   ambiente: AmbienteDosAvisos,
   registro: RegistroDoWorker,
   chave: string,
   aoAtivarDepois: (() => void) | undefined,
 ) {
+  pararDeOuvirAConcessao?.();
+  let parado = false;
+  let remover = () => {
+    parado = true;
+  };
+  const parar = () => {
+    remover();
+    if (pararDeOuvirAConcessao === parar) {
+      pararDeOuvirAConcessao = null;
+    }
+  };
+  pararDeOuvirAConcessao = parar;
   ambiente.permissoes?.query({ name: "notifications" }).then(
     (estado) => {
+      if (parado) {
+        return;
+      }
       const aoMudar = () => {
         if (estado.state === "prompt") {
           return;
         }
-        estado.removeEventListener("change", aoMudar);
+        parar();
         if (estado.state === "granted") {
           void inscreverNoServidor(registro, chave, ambiente.api).then((ok) => {
             if (ok) {
@@ -151,6 +173,9 @@ function inscreverSeConcederDepois(
             }
           });
         }
+      };
+      remover = () => {
+        estado.removeEventListener("change", aoMudar);
       };
       estado.addEventListener("change", aoMudar);
     },
@@ -233,5 +258,32 @@ export async function desativarAvisos(ambiente: AmbienteDosAvisos = ambienteDoNa
     await ambiente.api.removerInscricao(inscricao.endpoint);
   } finally {
     await inscricao.unsubscribe();
+  }
+}
+
+/**
+ * Renova no servidor a inscrição que este navegador já tem (o PUT regrava o endereço para esta conta
+ * e conta de novo os 180 dias da retenção). Roda uma vez por carga da casca, sem pedir permissão nem
+ * mostrar nada: só com a conta ATIVA, a permissão concedida, uma inscrição e o push ligado (chave).
+ * Nunca rejeita.
+ */
+export async function renovarAvisos(
+  conta: Pick<Conta, "estado"> | null | undefined,
+  ambiente: AmbienteDosAvisos = ambienteDoNavegador(),
+): Promise<void> {
+  try {
+    if (conta?.estado !== "ATIVA" || ambiente.notificacao?.permission !== "granted") {
+      return;
+    }
+    const inscricao = await inscricaoAtual(ambiente);
+    if (inscricao === null || (await ambiente.api.obterChavePublica()) === null) {
+      return;
+    }
+    const corpo = corpoDaInscricao(inscricao.toJSON());
+    if (corpo !== null) {
+      await ambiente.api.inscrever(corpo);
+    }
+  } catch {
+    // Sem rede ou sem sessão: a próxima carga tenta de novo.
   }
 }

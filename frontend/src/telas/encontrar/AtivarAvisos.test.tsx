@@ -59,21 +59,44 @@ describe("AtivarAvisos", () => {
     expect(aoMudar).toHaveBeenCalledWith(true);
   });
 
-  it("cliqueDuploPedeUmaVez", async () => {
+  /** O ativarAvisos fica pendente até o teste chamar o concluir devolvido. */
+  function pedidoPendente() {
     let concluir: (r: ResultadoDosAvisos) => void = () => undefined;
     ativar.mockReturnValue(
       new Promise((resolver) => {
         concluir = resolver;
       }),
     );
-    render(<AtivarAvisos aoMudar={vi.fn()} />);
-    const botao = screen.getByRole("button", { name: "Ativar avisos" });
+    return (r: ResultadoDosAvisos) => {
+      concluir(r);
+    };
+  }
 
-    await userEvent.dblClick(botao);
+  it("cliqueDuploPedeUmaVez", async () => {
+    pedidoPendente();
+    render(<AtivarAvisos aoMudar={vi.fn()} />);
+
+    await userEvent.dblClick(screen.getByRole("button", { name: "Ativar avisos" }));
 
     expect(ativar).toHaveBeenCalledOnce();
+  });
+
+  it("pedidoNoArDeixaOBotaoIndisponivel", async () => {
+    pedidoPendente();
+    render(<AtivarAvisos aoMudar={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Ativar avisos" }));
+
     expect(screen.getByRole("button", { name: "Ativando…" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("respostaDevolveOBotao", async () => {
+    const concluir = pedidoPendente();
+    render(<AtivarAvisos aoMudar={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Ativar avisos" }));
+
     concluir("adiado");
+
     expect(await screen.findByRole("button", { name: "Ativar avisos" })).not.toHaveAttribute("aria-disabled");
   });
 

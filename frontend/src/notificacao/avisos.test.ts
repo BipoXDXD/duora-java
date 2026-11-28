@@ -6,6 +6,7 @@ import {
   avisosAtivos,
   desativarAvisos,
   ESPERA_DO_WORKER_MS,
+  renovarAvisos,
   type AmbienteDosAvisos,
   type InscricaoNoNavegador,
 } from "./avisos";
@@ -162,6 +163,22 @@ describe("ativarAvisos", () => {
     });
   });
 
+  it("doisAdiadosSeguidosInscrevemUmaVezSoAoConceder", async () => {
+    const falso = ambienteFalso({ resposta: "default" });
+    const aoAtivarDepois = vi.fn();
+
+    await ativarAvisos(aoAtivarDepois, falso.ambiente);
+    await ativarAvisos(aoAtivarDepois, falso.ambiente);
+    falso.conceder();
+
+    await vi.waitFor(() => {
+      expect(aoAtivarDepois).toHaveBeenCalled();
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(falso.api.inscrever).toHaveBeenCalledOnce();
+    expect(aoAtivarDepois).toHaveBeenCalledOnce();
+  });
+
   it("workerSemRespostaEm1sPedeAtualizar", async () => {
     vi.useFakeTimers();
     const { ambiente, notificacao } = ambienteFalso({ workerResponde: false });
@@ -245,5 +262,66 @@ describe("desativarAvisos", () => {
     await desativarAvisos({ ...ambiente, trabalhador: null });
 
     expect(api.removerInscricao).not.toHaveBeenCalled();
+  });
+});
+
+describe("renovarAvisos", () => {
+  const ATIVA = { estado: "ATIVA" } as const;
+
+  it("ativaConcedidaComInscricaoRenovaNoServidor", async () => {
+    const { ambiente, api } = ambienteFalso({ permissao: "granted", existente: inscricaoFalsa() });
+
+    await renovarAvisos(ATIVA, ambiente);
+
+    expect(api.inscrever).toHaveBeenCalledWith({
+      endpoint: ENDPOINT,
+      chaves: { p256dh: "chave-p256dh", auth: "chave-auth" },
+    });
+  });
+
+  it("semInscricaoNaoRenova", async () => {
+    const { ambiente, api, pushManager } = ambienteFalso({ permissao: "granted" });
+
+    await renovarAvisos(ATIVA, ambiente);
+
+    expect(api.inscrever).not.toHaveBeenCalled();
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
+  it.each<NotificationPermission>(["denied", "default"])("permissao %s nao renova", async (permissao) => {
+    const { ambiente, api, notificacao } = ambienteFalso({ permissao, existente: inscricaoFalsa() });
+
+    await renovarAvisos(ATIVA, ambiente);
+
+    expect(api.inscrever).not.toHaveBeenCalled();
+    expect(notificacao.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it("chaveNullNaoRenova", async () => {
+    const { ambiente, api } = ambienteFalso({ permissao: "granted", existente: inscricaoFalsa(), chave: null });
+
+    await renovarAvisos(ATIVA, ambiente);
+
+    expect(api.inscrever).not.toHaveBeenCalled();
+  });
+
+  it("contaQueNaoEstaAtivaNaoRenova", async () => {
+    const { ambiente, api } = ambienteFalso({ permissao: "granted", existente: inscricaoFalsa() });
+
+    await renovarAvisos({ estado: "AGUARDANDO_VERIFICACAO" }, ambiente);
+    await renovarAvisos(null, ambiente);
+
+    expect(api.inscrever).not.toHaveBeenCalled();
+  });
+
+  it("putQueFalhaNaoQuebraNada", async () => {
+    const { ambiente, api } = ambienteFalso({
+      permissao: "granted",
+      existente: inscricaoFalsa(),
+      inscreverFalha: true,
+    });
+
+    await expect(renovarAvisos(ATIVA, ambiente)).resolves.toBeUndefined();
+    expect(api.inscrever).toHaveBeenCalledOnce();
   });
 });
