@@ -271,7 +271,7 @@ export function criarRotas({
                 ]);
                 return { perfil, fila, movimento, localizacao };
               }),
-            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).ENCONTRAR),
+            lazy: async () => ({ Component: (await import("../telas/encontrar/Encontrar")).Encontrar }),
           },
           {
             path: "encontrar/fila",
