@@ -21,7 +21,9 @@ import bipotheking.net.duora.pareamento.VetosDePar;
 import bipotheking.net.duora.perfil.Perfis;
 import bipotheking.net.duora.perfil.ServicoDeNamoro;
 import bipotheking.net.duora.sala.dominio.EntradaNaFila;
+import bipotheking.net.duora.sala.dominio.Espera;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
+import bipotheking.net.duora.sala.dominio.RepositorioDeEsperas;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -71,6 +73,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
   @Autowired private JsonMapper json;
 
   @Autowired private RepositorioDaFila repositorio;
+  @Autowired private RepositorioDeEsperas esperas;
   @Autowired private Perfis perfis;
   @Autowired private Pareamento pareamento;
   @Autowired private EscolhaDeCenario escolha;
@@ -273,6 +276,77 @@ class CicloDePareamentoTest extends BancoDeTeste {
         .isEqualTo("AGUARDANDO_COMPATIVEL");
     assertThat(linha(bia)).isEmpty();
     assertThat(jdbc.sql("select count(*) from par_vetado").query(Long.class).single()).isZero();
+  }
+
+  @Test
+  void osDoisChegamGravamDuasEsperasPareadas() throws Exception {
+    ContaDeTeste rui = naFila(contas.criarReal("Rui", NASCIMENTO));
+    ContaDeTeste rita = naFila(contas.criarReal("Rita", NASCIMENTO));
+    relogio.avancar(Duration.ofMinutes(2));
+    ciclo.executar();
+    String encontro = abertura.encontroAtivoDe(rui.id()).orElseThrow();
+    assento(encontro, rui);
+    assento(encontro, rita);
+    relogio.avancar(Duration.ofSeconds(5));
+
+    ciclo.executar();
+
+    Espera pareada = new Espera(INICIO, INICIO.plus(Duration.ofMinutes(2)), true);
+    assertThat(esperas.desde(INICIO)).containsExactly(pareada, pareada);
+  }
+
+  @Test
+  void ausenteGravaEsperaNaoPareada() throws Exception {
+    ContaDeTeste rui = contas.criarReal("Rui", NASCIMENTO);
+    ContaDeTeste rita = contas.criarReal("Rita", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(rui, rita);
+    assento(encontro, rui);
+    relogio.avancar(Duration.ofSeconds(61));
+
+    ciclo.executar();
+
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO.plusSeconds(61), false));
+  }
+
+  @Test
+  void devolvidoNaoGravaEspera() {
+    ContaDeTeste rui = contas.criarReal("Rui", NASCIMENTO);
+    ContaDeTeste rita = contas.criarReal("Rita", NASCIMENTO);
+    encontrosDeTeste.parear(rui, rita);
+    jdbc.sql("update fila_espera set encontro_id = 'sumido'").update();
+
+    ciclo.executar();
+
+    assertThat(linha(rui)).isPresent();
+    assertThat(esperas.desde(INICIO)).isEmpty();
+  }
+
+  @Test
+  void semStreamPor60sGravaEsperaNaoPareada() {
+    ContaDeTeste rui = contas.criarReal("Rui", NASCIMENTO);
+    fila.entrar(rui.id(), Optional.empty());
+    ciclo.executar();
+    relogio.avancar(Duration.ofSeconds(61));
+
+    ciclo.executar();
+
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO.plusSeconds(61), false));
+  }
+
+  @Test
+  void inelegivelGravaEsperaNaoPareada() {
+    ContaDeTeste rui = naFila(contas.criarReal("Rui", NASCIMENTO));
+    jdbc.sql("update conta set estado = 'SUSPENSA' where id = :conta")
+        .param("conta", rui.id().valor())
+        .update();
+    relogio.avancar(Duration.ofMinutes(1));
+
+    ciclo.executar();
+
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO.plus(Duration.ofMinutes(1)), false));
   }
 
   @Test
@@ -480,6 +554,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
             config.ciclo(), config.prazoParaEntrar(), config.ausenciaMaxima(), maximo, lote);
     return new CicloDePareamento(
         repositorio,
+        esperas,
         perfis,
         pareamento,
         aberturaDoCiclo,

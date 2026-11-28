@@ -56,6 +56,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Pares que não voltam a se encontrar | até a exclusão da conta |
 | Cenários que você já jogou | até a exclusão da conta |
 | Lugar na fila de espera | até você desistir, entrar num encontro ou passar 1 minuto sem a tela aberta |
+| Tempo de espera na fila, sem identificar a conta | 15 dias |
 | Localização (área de cerca de 5 km) | até você desativar a localização ou excluir a conta; apagada 90 dias depois da última atualização |
 | Inscrição de avisos do navegador | até você desativar os avisos ou excluir a conta; apagada 180 dias depois da última renovação |
 | Aceites dos termos, desta política e do consentimento biométrico | até a exclusão da conta |

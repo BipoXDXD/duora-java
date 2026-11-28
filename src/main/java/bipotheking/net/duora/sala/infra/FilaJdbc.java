@@ -63,11 +63,11 @@ class FilaJdbc implements RepositorioDaFila {
   }
 
   @Override
-  public boolean remover(ContaId conta) {
-    return jdbc.sql("delete from fila_espera where conta_id = :conta")
-            .param("conta", conta.valor())
-            .update()
-        == 1;
+  public Optional<EntradaNaFila> remover(ContaId conta) {
+    return jdbc.sql("delete from fila_espera where conta_id = :conta returning " + COLUNAS)
+        .param("conta", conta.valor())
+        .query(FilaJdbc::entrada)
+        .optional();
   }
 
   @Override

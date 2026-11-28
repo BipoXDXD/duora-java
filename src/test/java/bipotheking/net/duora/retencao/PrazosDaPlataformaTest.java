@@ -48,7 +48,8 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Arquivo de foto trocada, recusada ou removida", List.of("fotos-orfas")),
           entry("Localização (área de cerca de 5 km)", List.of("localizacoes-paradas")),
           entry("Avisos de tempo real (fila e encontro)", List.of("eventos-de-conta")),
-          entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")));
+          entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")),
+          entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")));
 
   /**
    * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a
