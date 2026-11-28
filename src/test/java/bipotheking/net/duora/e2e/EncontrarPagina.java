@@ -47,9 +47,11 @@ final class EncontrarPagina {
     assertThat(titulo("Na fila")).isVisible();
   }
 
-  /** A região viva com o estado da fila: a primeira região de status da tela Na fila. */
+  /** A região viva com o estado da fila. */
   Locator estado() {
-    return page().getByRole(AriaRole.STATUS).first();
+    return page()
+        .getByRole(
+            AriaRole.STATUS, new Page.GetByRoleOptions().setName("Estado da fila").setExact(true));
   }
 
   String textoDoEstado() {
@@ -76,10 +78,11 @@ final class EncontrarPagina {
           page()
               .getByRole(
                   AriaRole.RADIO, new Page.GetByRoleOptions().setName(cenario).setExact(true));
-      if (opcao.count() > 0) {
+      Locator unico = page().getByText("Cenário: " + cenario + ".", exato());
+      // Espera a tela decidir entre a lista de cenários e o cenário único antes de escolher.
+      assertThat(opcao.or(unico)).isVisible();
+      if (opcao.isVisible()) {
         opcao.check();
-      } else {
-        assertThat(page().getByText("Cenário: " + cenario + ".")).isVisible();
       }
     }
     terraco.botao("Criar convite").click();
@@ -102,6 +105,10 @@ final class EncontrarPagina {
   /** A linha dos horários de pico; só aparece com amostra suficiente. */
   Locator horariosComMaisGente() {
     return page().getByText(Pattern.compile("^Horários com mais gente"));
+  }
+
+  private static Page.GetByTextOptions exato() {
+    return new Page.GetByTextOptions().setExact(true);
   }
 
   private Locator titulo(String nome) {

@@ -27,6 +27,8 @@ export const ENCONTRAR = {
 export const FILA = {
   titulo: "Na fila",
   tituloDaAba: "Na fila · Duora",
+  /** O nome da região viva com o estado da espera. */
+  estado: "Estado da fila",
   tituloDaAbaPareado: "Encontramos alguém · Duora",
   vazioComAvisos: "Ninguém compatível agora. Se você sair, avisamos quando alguém compatível estiver esperando.",
   limiteDosAvisos: "No máximo um aviso por dia, nunca entre 22h e 8h.",

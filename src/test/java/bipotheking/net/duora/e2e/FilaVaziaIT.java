@@ -3,11 +3,16 @@ package bipotheking.net.duora.e2e;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import bipotheking.net.duora.perfil.PerfisDeTeste;
+import bipotheking.net.duora.sala.Fila;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -19,6 +24,15 @@ class FilaVaziaIT extends ContaE2eBase {
 
   @Autowired private ContasDeTeste contas;
   @Autowired private PerfisDeTeste perfis;
+  @Autowired private Fila fila;
+
+  /** Quem entrou neste teste: se ele falhar antes de sair, não vira par de outra classe. */
+  private final List<ContaId> criadas = new ArrayList<>();
+
+  @AfterEach
+  void tirarDaFila() {
+    criadas.forEach(fila::desistir);
+  }
 
   @Test
   void estadoVazioHonestoESair(Participantes participantes) {
@@ -46,6 +60,7 @@ class FilaVaziaIT extends ContaE2eBase {
   private EncontrarPagina comPerfil(Participantes participantes, String apelido) {
     ContaDeTeste conta = contas.criarAtiva();
     perfis.definir(conta.id(), apelido, FilaPublicaIT.SO_AMIZADE, Optional.empty());
+    criadas.add(conta.id());
     return EncontrarPagina.de(Contas.comConta(participantes.novo(), conta, raiz()));
   }
 }

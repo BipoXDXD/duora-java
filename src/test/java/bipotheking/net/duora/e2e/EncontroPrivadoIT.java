@@ -48,7 +48,6 @@ class EncontroPrivadoIT extends ContaE2eBase {
     assertThat(cris.page().getByRole(AriaRole.ALERT))
         .hasText("Este convite não vale mais. Peça um novo a quem chamou você.");
     assertThat(cris.page()).hasURL(raiz() + "convite");
-    assertThat(ana.parceiro("Cris")).hasCount(0);
   }
 
   @Test

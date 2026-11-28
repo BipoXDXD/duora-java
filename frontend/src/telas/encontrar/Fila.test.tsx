@@ -150,7 +150,7 @@ function renderizar({ fila = ESPERANDO, movimento = SEM_MOVIMENTO, avisosAtivos 
 }
 
 function status(): HTMLElement {
-  return screen.getByTestId("estado-da-fila");
+  return screen.getByRole("status", { name: "Estado da fila" });
 }
 
 afterEach(() => {

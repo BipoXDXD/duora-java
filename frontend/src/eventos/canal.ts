@@ -221,7 +221,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
 
   /**
    * Sem rede, o navegador pode manter o stream "aberto" e mudo até o vigia (60 s): fecha já e espera
-   * o online (ou o foco) para reabrir.
+   * o online (ou o foco) para reabrir. O vigia segue armado: sem o online, ele reabre em 60 s.
    */
   function aoFicarSemRede(): void {
     if (fonte === null || atual === "substituido") {
@@ -229,6 +229,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     }
     fecharFonte();
     mudar("reconectando");
+    armarVigia();
   }
 
   function aoMudarVisibilidade(): void {

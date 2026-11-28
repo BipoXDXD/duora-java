@@ -112,19 +112,21 @@ class FilaPublicaIT extends ContaE2eBase {
 
   @Test
   void pausadaNaoEntraNaFila(Participantes participantes) {
-    EncontrarPagina ana = entrar(participantes, "Ana", SO_AMIZADE);
-    pausa.pausar(criadas.getLast());
+    ContaDeTeste conta = novaConta("Ana", SO_AMIZADE);
+    pausa.pausar(conta.id());
+    EncontrarPagina ana = entrar(participantes, conta);
 
     ana.abrir(raiz());
     // Indisponível por aria-disabled: o Playwright só clica forçado, como quem toca o botão.
     ana.botaoEntrarNaFila().click(new Locator.ClickOptions().setForce(true));
 
     assertThat(ana.botaoEntrarNaFila()).hasAttribute("aria-disabled", "true");
+    // Uma só vez: uma recusa da API repetiria a mensagem no alerta.
     assertThat(
             ana.page()
                 .getByText(
                     "Sua conta está pausada. Volte a aparecer em Meu perfil para entrar na fila."))
-        .isVisible();
+        .hasCount(1);
     assertThat(ana.page()).hasURL(raiz() + "encontrar");
     assertThat(ana.page().request().get(raiz() + "api/fila").status()).isEqualTo(404);
   }
@@ -139,10 +141,19 @@ class FilaPublicaIT extends ContaE2eBase {
 
   private EncontrarPagina entrar(
       Participantes participantes, String apelido, Preferencias preferencias) {
+    return entrar(participantes, novaConta(apelido, preferencias));
+  }
+
+  private EncontrarPagina entrar(Participantes participantes, ContaDeTeste conta) {
+    return EncontrarPagina.de(Contas.comConta(participantes.novo(), conta, raiz()));
+  }
+
+  /** Conta ativa com o perfil dado; sai da fila no fim do teste. */
+  private ContaDeTeste novaConta(String apelido, Preferencias preferencias) {
     ContaDeTeste conta = contas.criarAtiva();
     perfis.definir(conta.id(), apelido, preferencias, Optional.empty());
     criadas.add(conta.id());
-    return EncontrarPagina.de(Contas.comConta(participantes.novo(), conta, raiz()));
+    return conta;
   }
 
   private static Preferencias preferencias(Intencao intencao, Optional<Genero> genero) {
