@@ -1,11 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { ComponentType, ReactElement } from "react";
 import { type LoaderFunctionArgs, redirectDocument, type RouteObject } from "react-router";
 import type { CenarioDoConvite } from "../api/encontros";
 import type { Conta } from "../api/estadoDaConta";
 import type { EstadoNaFila, Movimento } from "../api/fila";
 import type { MeuPerfil, SituacaoDaLocalizacao } from "../api/perfil";
-import { TITULO_DA_CASCA } from "../componentes/estilos";
 import type { DadosDaConfirmacao } from "../telas/conta/ConfirmarEntrada";
 import type { DadosDaVerificacao } from "../telas/verificacao/VerificacaoPagina";
 import { CAMINHO_DA_VERIFICACAO } from "./caminhosDaCasca";
@@ -55,9 +53,10 @@ export interface DadosDoEncontrar {
   localizacao: SituacaoDaLocalizacao;
 }
 
-/** O que o loader de /encontrar/fila entrega. */
+/** O que o loader de /encontrar/fila entrega; `movimento` é null quando a leitura falha, como no /encontrar. */
 export interface DadosDaFila {
   fila: EstadoNaFila | null;
+  movimento: Movimento | null;
   localizacao: SituacaoDaLocalizacao;
 }
 
@@ -65,24 +64,6 @@ export interface DadosDaFila {
 export interface DadosDoConvite {
   conta: Conta | null;
   convite: string | null;
-}
-
-interface TitulosDaTela {
-  titulo: string;
-  tituloDaAba: string;
-}
-
-/** Tela provisória, só com o título e a aba: as telas de encontrar chegam nas próximas tasks. */
-function telaProvisoria({ titulo, tituloDaAba }: TitulosDaTela): { Component: ComponentType } {
-  function TelaProvisoria(): ReactElement {
-    return (
-      <>
-        <title>{tituloDaAba}</title>
-        <h1 className={TITULO_DA_CASCA}>{titulo}</h1>
-      </>
-    );
-  }
-  return { Component: TelaProvisoria };
 }
 
 /** Loader que troca a navegação pelo roteador por uma carga nova do documento, no mesmo endereço. */
@@ -277,13 +258,14 @@ export function criarRotas({
             path: "encontrar/fila",
             loader: () =>
               comContaAtiva(clienteDeConsulta, async (): Promise<DadosDaFila> => {
-                const [fila, localizacao] = await Promise.all([
+                const [fila, movimento, localizacao] = await Promise.all([
                   clienteDeConsulta.query(consultaDaFila),
+                  clienteDeConsulta.query({ ...consultaDoMovimento, retry: false }).catch(() => null),
                   clienteDeConsulta.query(consultaDaLocalizacao),
                 ]);
-                return { fila, localizacao };
+                return { fila, movimento, localizacao };
               }),
-            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).FILA),
+            lazy: async () => ({ Component: (await import("../telas/encontrar/Fila")).Fila }),
           },
           {
             path: "encontrar/convite",
