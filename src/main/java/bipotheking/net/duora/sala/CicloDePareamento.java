@@ -13,8 +13,10 @@ import bipotheking.net.duora.pareamento.ResultadoDoCiclo;
 import bipotheking.net.duora.perfil.PerfilDeFila;
 import bipotheking.net.duora.perfil.Perfis;
 import bipotheking.net.duora.sala.dominio.EntradaNaFila;
+import bipotheking.net.duora.sala.dominio.Espera;
 import bipotheking.net.duora.sala.dominio.EstimativaDeVaga;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
+import bipotheking.net.duora.sala.dominio.RepositorioDeEsperas;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,6 +65,7 @@ public class CicloDePareamento {
           .thenComparing(EntradaNaFila::conta, ParDeContas.ORDEM_SEM_SINAL);
 
   private final RepositorioDaFila repositorio;
+  private final RepositorioDeEsperas esperas;
   private final Perfis perfis;
   private final Pareamento pareamento;
   private final AberturaDeEncontro abertura;
@@ -78,6 +81,7 @@ public class CicloDePareamento {
 
   CicloDePareamento(
       RepositorioDaFila repositorio,
+      RepositorioDeEsperas esperas,
       Perfis perfis,
       Pareamento pareamento,
       AberturaDeEncontro abertura,
@@ -90,6 +94,7 @@ public class CicloDePareamento {
       Clock relogio,
       MeterRegistry metricas) {
     this.repositorio = repositorio;
+    this.esperas = esperas;
     this.perfis = perfis;
     this.pareamento = pareamento;
     this.abertura = abertura;
@@ -158,7 +163,7 @@ public class CicloDePareamento {
     porEncontro.forEach(
         (encontro, linhas) -> devolvidas.addAll(acompanhar(encontro, linhas, agora)));
 
-    List<Candidato> candidatos = candidatos(esperando);
+    List<Candidato> candidatos = candidatos(esperando, agora);
     int vagas = Math.max(0, config.maximoSimultaneos() - ocupacao.ativos());
     ResultadoDoCiclo resultado = pareamento.parear(candidatos, vagas, agora, config.ciclo());
 
@@ -221,16 +226,17 @@ public class CicloDePareamento {
       return true;
     }
     if (Duration.between(ausenteDesde, agora).compareTo(config.ausenciaMaxima()) > 0) {
-      repositorio.remover(conta);
+      sair(conta, agora, false);
       return false;
     }
     return true;
   }
 
   /**
-   * Os dois chegaram: saem da fila. O encontro sumiu (ex.: reinício): os dois voltam a esperar.
-   * Passou o prazo sem os dois: o encontro é cancelado, quem chegou volta a esperar e quem não
-   * chegou sai da fila. Nenhum desses casos veta o par.
+   * Os dois chegaram: saem da fila, com a espera gravada como pareada. O encontro sumiu (ex.:
+   * reinício): os dois voltam a esperar. Passou o prazo sem os dois: o encontro é cancelado, quem
+   * chegou volta a esperar e quem não chegou sai da fila, com a espera não pareada. Nenhum desses
+   * casos veta o par; quem volta a esperar não grava espera.
    *
    * @return as entradas que voltaram a esperar
    */
@@ -245,11 +251,11 @@ public class CicloDePareamento {
     }
     Map<ContaId, Boolean> chegou = new HashMap<>();
     linhas.forEach(linha -> chegou.put(linha.conta(), abertura.presente(encontro, linha.conta())));
+    Instant pareadoEm = Objects.requireNonNull(linhas.getFirst().pareadoEm());
     if (!chegou.containsValue(false)) {
-      linhas.forEach(linha -> repositorio.remover(linha.conta()));
+      linhas.forEach(linha -> sair(linha.conta(), pareadoEm, true));
       return List.of();
     }
-    Instant pareadoEm = Objects.requireNonNull(linhas.getFirst().pareadoEm());
     if (Duration.between(pareadoEm, agora).compareTo(config.prazoParaEntrar()) <= 0) {
       return List.of();
     }
@@ -260,10 +266,21 @@ public class CicloDePareamento {
         repositorio.devolver(linha.conta());
         devolvidas.add(devolvida(linha));
       } else {
-        repositorio.remover(linha.conta());
+        sair(linha.conta(), agora, false);
       }
     }
     return devolvidas;
+  }
+
+  /**
+   * Tira a conta da fila e grava a espera, sem a conta, na transação do ciclo. Pareada só quando os
+   * dois chegaram ao encontro, com a saída na hora do par; conta de teste não grava.
+   */
+  private void sair(ContaId conta, Instant saiuEm, boolean pareada) {
+    repositorio
+        .remover(conta)
+        .filter(saida -> !saida.deTeste())
+        .ifPresent(saida -> esperas.registrar(Espera.concluida(saida.entrouEm(), saiuEm, pareada)));
   }
 
   private static EntradaNaFila devolvida(EntradaNaFila linha) {
@@ -272,13 +289,13 @@ public class CicloDePareamento {
   }
 
   /** Quem espera com o perfil lido agora; quem não pode mais esperar sai da fila. */
-  private List<Candidato> candidatos(Map<ContaId, EntradaNaFila> esperando) {
+  private List<Candidato> candidatos(Map<ContaId, EntradaNaFila> esperando, Instant agora) {
     Map<ContaId, PerfilDeFila> prontos = perfis.paraFila(esperando.keySet());
     List<Candidato> candidatos = new ArrayList<>();
     for (EntradaNaFila entrada : List.copyOf(esperando.values())) {
       PerfilDeFila perfil = prontos.get(entrada.conta());
       if (perfil == null) {
-        repositorio.remover(entrada.conta());
+        sair(entrada.conta(), agora, false);
         esperando.remove(entrada.conta());
       } else {
         candidatos.add(Candidato.de(entrada.conta(), entrada.entrouEm(), perfil));
