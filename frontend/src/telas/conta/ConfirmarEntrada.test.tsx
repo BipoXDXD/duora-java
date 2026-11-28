@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { guardarConvitePendente } from "../../rotas/convitePendente";
 import { ConfirmarEntrada } from "./ConfirmarEntrada";
 
 const TOKEN = "abc";
@@ -71,6 +72,7 @@ function botaoEntrar(): HTMLElement {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe("ConfirmarEntrada", () => {
@@ -139,6 +141,43 @@ describe("ConfirmarEntrada", () => {
       expect(navegarParaPagina).toHaveBeenCalledWith("/");
     });
     expect(urls).not.toContain("/api/conta");
+  });
+
+  it("ativaComConvitePendenteVaiAoConvite", async () => {
+    prepararFetch({ status: 200, corpo: { cadastroConcluido: true } });
+    guardarConvitePendente("convite-guardado", Date.now());
+    const { navegarParaPagina } = renderizar();
+
+    await userEvent.click(botaoEntrar());
+
+    await vi.waitFor(() => {
+      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/convite");
+    });
+  });
+
+  it("ativaSemConviteVaiAoTerraco", async () => {
+    prepararFetch(
+      { status: 200, corpo: { cadastroConcluido: false } },
+      { status: 200, corpo: { estado: "ATIVA", cadastroConcluido: true, verificada: true } },
+    );
+    const { navegarParaPagina } = renderizar();
+
+    await userEvent.click(botaoEntrar());
+
+    await vi.waitFor(() => {
+      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/");
+    });
+  });
+
+  it("pendenteComConvitePendenteSegueParaCadastro", async () => {
+    prepararFetch({ status: 200, corpo: { cadastroConcluido: false } }, contaNoEstado("PENDENTE"));
+    guardarConvitePendente("convite-guardado", Date.now());
+    const { navegarParaPagina } = renderizar();
+
+    await userEvent.click(botaoEntrar());
+
+    expect(await screen.findByRole("heading", { name: "Tela de cadastro" })).toBeInTheDocument();
+    expect(navegarParaPagina).not.toHaveBeenCalled();
   });
 
   it("linkInvalidoOferecePedirNovo", async () => {

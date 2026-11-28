@@ -102,7 +102,12 @@ describe("Namoro", () => {
     });
     const clienteDeConsulta = new QueryClient();
     const roteador = createMemoryRouter(
-      criarRotas({ clienteDeConsulta, tomarTokenDoLink: () => null, caminhoDaCarga: "/perfil/namoro" }),
+      criarRotas({
+        clienteDeConsulta,
+        tomarTokenDoLink: () => null,
+        tomarConviteDoLink: () => null,
+        caminhoDaCarga: "/perfil/namoro",
+      }),
       { initialEntries: ["/perfil/namoro"] },
     );
     render(

@@ -7,6 +7,7 @@ import { ErroHttp } from "../../api/http";
 import { BOTAO_PRIMARIO, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import { consultaDaConta } from "../../rotas/consultas";
+import { haConvitePendente } from "../../rotas/convitePendente";
 import { CONFIRMAR, textoDeEspera } from "./textos";
 
 interface PropsDeConfirmarEntrada {
@@ -64,6 +65,11 @@ function recusaDo(erro: Error): Recusa {
   return { texto: CONFIRMAR.falha, repetivel: true, saida: null };
 }
 
+/** A conta ATIVA volta ao convite privado que abriu antes de entrar; sem ele, vai ao terraço. */
+function destinoDaContaAtiva(): Destino {
+  return { pagina: haConvitePendente(Date.now()) ? "/convite" : "/" };
+}
+
 function destinoDa(conta: Conta | null): Destino {
   switch (conta?.estado) {
     case "PENDENTE":
@@ -72,7 +78,7 @@ function destinoDa(conta: Conta | null): Destino {
       // A verificação vive num documento próprio, com a política de segurança dela.
       return { pagina: CAMINHO_DA_VERIFICACAO };
     case "ATIVA":
-      return { pagina: "/" };
+      return destinoDaContaAtiva();
     case undefined:
       // 204 logo depois do 200: o navegador não guardou o cookie da sessão.
       throw new FalhaDepoisDaEntrada(new Error("Sem sessão depois da confirmação"));
@@ -82,7 +88,8 @@ function destinoDa(conta: Conta | null): Destino {
 /**
  * Troca o token do link mágico por uma sessão. O POST só sai no clique em Entrar: um leitor de e-mail
  * que pré-abre o link não gasta o token, que é de uso único. Depois do 200, quem já concluiu o
- * cadastro vai ao terraço; quem não concluiu segue para a tela do estado da conta.
+ * cadastro vai ao terraço (ou ao convite privado guardado neste aparelho); quem não concluiu segue
+ * para a tela do estado da conta.
  */
 export function ConfirmarEntrada({
   token,
@@ -101,7 +108,7 @@ export function ConfirmarEntrada({
     mutationFn: async (tokenDoLink: string): Promise<Destino> => {
       const { cadastroConcluido } = await confirmarEntrada(tokenDoLink);
       if (cadastroConcluido) {
-        return { pagina: "/" };
+        return destinoDaContaAtiva();
       }
       try {
         // Só a conta: ["conta", "configuracao"] não muda com a sessão.
