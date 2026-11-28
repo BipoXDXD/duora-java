@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { ErroHttp } from "../api/http";
 import { lerConviteDoLink } from "./convitePendente";
+import { acompanharNavegacao } from "./navegacaoNoDocumento";
 import { criarRotas } from "./rotas";
 import { lerTokenDoLink } from "./tokenDoLink";
 
@@ -45,6 +46,7 @@ export function montarCasca(raiz: HTMLElement, local: Location, historia: Histor
   const roteador = createBrowserRouter(
     criarRotas({ clienteDeConsulta, tomarTokenDoLink, tomarConviteDoLink, caminhoDaCarga: local.pathname }),
   );
+  acompanharNavegacao(roteador);
   const root = createRoot(raiz);
   root.render(
     <StrictMode>

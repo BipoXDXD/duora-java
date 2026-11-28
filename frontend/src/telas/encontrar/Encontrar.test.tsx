@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EstadoNaFila, Movimento } from "../../api/fila";
 import type { MeuPerfil, Pendencia } from "../../api/perfil";
@@ -37,6 +38,8 @@ interface Cenario {
   pendencias?: Pendencia[];
   fila?: EstadoNaFila | null;
   movimento?: Movimento | null;
+  /** Chegou por navegação na casca (não pela primeira carga). */
+  chegouNavegando?: boolean;
 }
 
 function json(status: number, corpo: unknown, cabecalhos: Record<string, string> = {}): Response {
@@ -57,7 +60,13 @@ function prepararFetch(resposta: () => Promise<Response>) {
   return espiao;
 }
 
-function renderizar({ pausada = false, pendencias = [], fila = null, movimento = SEM_HORARIOS }: Cenario = {}) {
+function renderizar({
+  pausada = false,
+  pendencias = [],
+  fila = null,
+  movimento = SEM_HORARIOS,
+  chegouNavegando = false,
+}: Cenario = {}) {
   const dados: DadosDoEncontrar = {
     perfil: { ...PERFIL, pausada, pendencias, prontoParaFila: !pausada && pendencias.length === 0 },
     fila,
@@ -69,14 +78,19 @@ function renderizar({ pausada = false, pendencias = [], fila = null, movimento =
     [
       { path: "/encontrar", loader: () => dados, Component: Encontrar },
       { path: "/encontrar/fila", element: <h1>Tela da fila</h1> },
+      { path: "/origem", element: <p>Tela anterior</p> },
     ],
-    { initialEntries: ["/encontrar"] },
+    { initialEntries: [chegouNavegando ? "/origem" : "/encontrar"] },
   );
+  acompanharNavegacao(roteador);
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
+  // A chegada por navegação: o teste aguarda antes de conferir o foco.
+  const chegada = chegouNavegando ? act(() => roteador.navigate("/encontrar")) : Promise.resolve();
+  return { chegada };
 }
 
 function botaoEntrar(): Promise<HTMLElement> {
@@ -88,6 +102,12 @@ afterEach(() => {
 });
 
 describe("Encontrar", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
+    await renderizar({ chegouNavegando: true }).chegada;
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Encontrar alguém" })).toHaveFocus();
+  });
+
   it("entrarNaFilaNavegaParaAFila", async () => {
     prepararFetch(() => Promise.resolve(json(200, NA_FILA)));
     renderizar();

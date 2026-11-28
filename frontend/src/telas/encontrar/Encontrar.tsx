@@ -6,6 +6,7 @@ import type { MeuPerfil } from "../../api/perfil";
 import {
   BOTAO_PRIMARIO,
   DICA,
+  FOCAVEL_POR_SCRIPT,
   LINK_DE_ACAO,
   LINK_DE_SAIDA,
   TITULO_DA_CASCA,
@@ -13,6 +14,7 @@ import {
 } from "../../componentes/estilos";
 import { consultaDaFila } from "../../rotas/consultas";
 import type { DadosDoEncontrar } from "../../rotas/rotas";
+import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
 import { entrarNaFilaComPosicao } from "./entrarNaFila";
 import { textoDasHorasDePico } from "./liquidez";
@@ -80,8 +82,11 @@ export function Encontrar(): ReactElement {
   const navegar = useNavigate();
   const [falha, setFalha] = useState<Falha | null>(null);
   const alerta = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
   // Trava síncrona: o isPending só chega no render seguinte, e um duplo toque mandaria dois pedidos.
   const enviando = useRef(false);
+
+  useFocoNaChegada(titulo);
 
   useEffect(() => {
     if (falha !== null) {
@@ -121,7 +126,9 @@ export function Encontrar(): ReactElement {
   return (
     <>
       <title>{ENCONTRAR.tituloDaAba}</title>
-      <h1 className={TITULO_DA_CASCA}>{ENCONTRAR.titulo}</h1>
+      <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
+        {ENCONTRAR.titulo}
+      </h1>
 
       <section aria-labelledby={ID_DO_PUBLICO} className="mt-(--e-6) grid gap-(--e-3) justify-items-start">
         <h2 id={ID_DO_PUBLICO} className={TITULO_DE_SECAO}>

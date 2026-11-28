@@ -4,9 +4,10 @@ import { Link, useLoaderData } from "react-router";
 import { entrarPorConvite, pedirAssento } from "../../api/encontros";
 import type { Conta } from "../../api/estadoDaConta";
 import { ErroHttp, novaChaveDeIdempotencia } from "../../api/http";
-import { BOTAO_PRIMARIO, DICA, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { BOTAO_PRIMARIO, DICA, FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import type { DadosDoConvite } from "../../rotas/rotas";
+import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { ENTRAR_POR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE } from "./textos";
 
 /** Sem Retry-After no 503, a espera padrão do servidor. */
@@ -65,10 +66,14 @@ export function EntrarPorConvite({
   },
 }: Props): ReactElement {
   const { conta, convite } = useLoaderData<DadosDoConvite>();
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useFocoNaChegada(titulo);
   return (
     <>
       <title>{TEXTOS.tituloDaAba}</title>
-      <h1 className={TITULO_DA_CASCA}>{TEXTOS.titulo}</h1>
+      <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
+        {TEXTOS.titulo}
+      </h1>
       {convite === null ? (
         <p className={`mt-(--e-4) mb-0 ${PARAGRAFO}`}>{TEXTOS.semConvite}</p>
       ) : conta === null ? (

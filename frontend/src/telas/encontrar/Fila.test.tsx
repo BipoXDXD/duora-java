@@ -3,6 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EstadoNaFila, Movimento } from "../../api/fila";
 import type { Canal, EstadoDaConexao } from "../../eventos/canal";
@@ -117,9 +118,17 @@ interface Cenario {
   movimento?: Movimento | null;
   avisosAtivos?: boolean;
   ativarAvisos?: () => ReactNode;
+  /** Chegou por navegação na casca (não pela primeira carga). */
+  chegouNavegando?: boolean;
 }
 
-function renderizar({ fila = ESPERANDO, movimento = SEM_MOVIMENTO, avisosAtivos = false, ativarAvisos }: Cenario = {}) {
+function renderizar({
+  fila = ESPERANDO,
+  movimento = SEM_MOVIMENTO,
+  avisosAtivos = false,
+  ativarAvisos,
+  chegouNavegando = false,
+}: Cenario = {}) {
   const falso = canalFalso();
   const dados: DadosDaFila = { fila, movimento, localizacao: { consentida: false, atualizadaEm: null } };
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -139,14 +148,20 @@ function renderizar({ fila = ESPERANDO, movimento = SEM_MOVIMENTO, avisosAtivos 
       },
       { path: "/encontrar", element: <h1>Tela de encontrar</h1> },
     ],
-    { initialEntries: ["/encontrar/fila"], hydrationData: { loaderData: { fila: dados } } },
+    {
+      initialEntries: [chegouNavegando ? "/encontrar" : "/encontrar/fila"],
+      hydrationData: { loaderData: { fila: dados } },
+    },
   );
+  acompanharNavegacao(roteador);
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
-  return falso;
+  // A chegada por navegação: o teste aguarda antes de conferir o foco.
+  const chegada = chegouNavegando ? act(() => roteador.navigate("/encontrar/fila")) : Promise.resolve();
+  return { ...falso, chegada };
 }
 
 function status(): HTMLElement {
@@ -160,6 +175,13 @@ afterEach(() => {
 });
 
 describe("Fila", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
+    prepararFetch();
+    await renderizar({ chegouNavegando: true, ativarAvisos: () => null }).chegada;
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Na fila" })).toHaveFocus();
+  });
+
   it("estadoVazioComAvisosMostraTextoHonesto", async () => {
     prepararFetch();
     renderizar({ avisosAtivos: true });
