@@ -371,19 +371,32 @@ describe("Fila", () => {
     expect([noPrazo <= 6, assentosPedidos(espiao)]).toEqual([true, noPrazo]);
   });
 
-  it("offlineNaoRepeteOAssentoAteReconectar", async () => {
+  it("assentoSemRespostaTentaDeNovoComOCanalEstavel", async () => {
     vi.useFakeTimers();
     const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
     const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
     espiarLocation();
-    const falso = renderizar({ fila: PAREADO });
+    renderizar({ fila: PAREADO });
 
-    await avancarSegundos(30);
-    const offline = assentosPedidos(espiao);
-    falso.reconectar();
+    await avancarSegundos(5);
+
+    expect(assentosPedidos(espiao)).toBeGreaterThan(1);
+  });
+
+  it("reconexaoNoMeioDaEsperaNaoDobraAsTentativas", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
+    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
+    espiarLocation();
+    const falso = renderizar({ fila: PAREADO });
     await avancarSegundos(1);
 
-    expect([offline, assentosPedidos(espiao)]).toEqual([1, 2]);
+    falso.reconectar();
+    await avancarSegundos(3);
+
+    // 1ª no início, 2ª na reconexão; a espera de 2 s da 1ª foi trocada pela de 4 s da 2ª.
+    expect(assentosPedidos(espiao)).toBe(2);
   });
 });
 

@@ -171,11 +171,11 @@ export function Fila({
       return;
     }
     if (lida === "semResposta") {
-      // Sem rede, um timer só repetiria a falha: a volta vem pelo aoReconectar ou pelo online.
+      // A volta da rede (aoReconectar, online) tenta já; o timer cobre o canal estável, que não
+      // reconecta.
       esperandoARede.current = proxima.encontroId;
-    } else {
-      tentarDeNovoDepois(proxima.encontroId);
     }
+    tentarDeNovoDepois(proxima.encontroId);
   }
 
   /**
@@ -192,6 +192,8 @@ export function Fila({
       return;
     }
     doPar.feitas += 1;
+    // Uma espera por vez: a da tentativa anterior (se a rede voltou antes dela) sai de cena.
+    clearTimeout(novaTentativa.current);
     novaTentativa.current = setTimeout(() => {
       void abrirOEncontro(encontroId);
     }, espera);
