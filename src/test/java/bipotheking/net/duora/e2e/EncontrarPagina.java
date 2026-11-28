@@ -1,0 +1,112 @@
+package bipotheking.net.duora.e2e;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Page Object das telas de encontrar (Encontrar alguém, Na fila, Criar convite e Convite): fala com
+ * a página só por papéis, rótulos e textos. A Etapa 5 parte dele para as jornadas do encontro.
+ */
+final class EncontrarPagina {
+
+  private static final Pattern LINK_DO_CONVITE_PRIVADO = Pattern.compile("/convite#convite=.+");
+
+  private final TerracoPagina terraco;
+
+  private EncontrarPagina(TerracoPagina terraco) {
+    this.terraco = terraco;
+  }
+
+  static EncontrarPagina de(TerracoPagina terraco) {
+    return new EncontrarPagina(terraco);
+  }
+
+  Page page() {
+    return terraco.page();
+  }
+
+  /** A tela Encontrar alguém, já carregada. */
+  EncontrarPagina abrir(String raiz) {
+    page().navigate(raiz + "encontrar");
+    assertThat(titulo("Encontrar alguém")).isVisible();
+    return this;
+  }
+
+  Locator botaoEntrarNaFila() {
+    return terraco.botao("Entrar na fila");
+  }
+
+  /** "Entrar na fila" e a espera da tela Na fila. */
+  void entrarNaFilaPublica() {
+    botaoEntrarNaFila().click();
+    assertThat(titulo("Na fila")).isVisible();
+  }
+
+  /** A região viva com o estado da fila: a primeira região de status da tela Na fila. */
+  Locator estado() {
+    return page().getByRole(AriaRole.STATUS).first();
+  }
+
+  String textoDoEstado() {
+    return estado().innerText().strip();
+  }
+
+  /** "Sair da fila", sem diálogo. */
+  void sairDaFila() {
+    terraco.botao("Sair da fila").click();
+  }
+
+  /**
+   * Da tela Encontrar alguém, cria o convite privado no cenário de nome dado (nulo: sorteio) e
+   * devolve o link que o painel do terraço mostra. Com um cenário só, a tela não oferece escolha.
+   */
+  String criarConvite(@Nullable String cenario) {
+    page()
+        .getByRole(
+            AriaRole.LINK, new Page.GetByRoleOptions().setName("Criar convite").setExact(true))
+        .click();
+    assertThat(titulo("Encontro privado")).isVisible();
+    if (cenario != null) {
+      Locator opcao =
+          page()
+              .getByRole(
+                  AriaRole.RADIO, new Page.GetByRoleOptions().setName(cenario).setExact(true));
+      if (opcao.count() > 0) {
+        opcao.check();
+      } else {
+        assertThat(page().getByText("Cenário: " + cenario + ".")).isVisible();
+      }
+    }
+    terraco.botao("Criar convite").click();
+    Locator link = page().getByLabel("Link para a outra pessoa");
+    assertThat(link).hasValue(LINK_DO_CONVITE_PRIVADO);
+    return link.inputValue();
+  }
+
+  /** Abre o link do convite (com ou sem sessão) e espera a tela do convite. */
+  EncontrarPagina abrirConvite(String link) {
+    page().navigate(link);
+    assertThat(titulo("Convite para um encontro")).isVisible();
+    return this;
+  }
+
+  void entrarNoEncontro() {
+    terraco.botao("Entrar no encontro").click();
+  }
+
+  /** A linha dos horários de pico; só aparece com amostra suficiente. */
+  Locator horariosComMaisGente() {
+    return page().getByText(Pattern.compile("^Horários com mais gente"));
+  }
+
+  private Locator titulo(String nome) {
+    return page()
+        .getByRole(
+            AriaRole.HEADING, new Page.GetByRoleOptions().setName(nome).setExact(true).setLevel(1));
+  }
+}
