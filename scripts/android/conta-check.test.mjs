@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  alvosPequenos, cabecalhoDaCsp, linkNaBase, passosDaRodada, tecladoNumericoAberto, ultimoLinkDoLog,
+  alvosPequenos, cabecalhoDaCsp, linkNaBase, passosDaRodada, statusLegivel, tecladoNumericoAberto,
+  ultimoLinkDoLog,
 } from './conta-check.mjs';
 
 const TOKEN_ANTIGO = 'AAAAaaaa_bbbb-cccc';
@@ -51,6 +52,30 @@ test('perfilAbreAsTelasDoPerfil', () => {
   assert.ok(depoisDe('abrirPerfil', 'capturarPerfil'), passos.join(', '));
   assert.ok(depoisDe('capturarPerfil', 'abrirPreferencias'), passos.join(', '));
   assert.ok(depoisDe('abrirPreferencias', 'capturarPreferencias'), passos.join(', '));
+});
+
+test('encontrarCapturaAsTelasDeEncontrar', () => {
+  const passos = passosDaRodada({ perfil: false, encontrar: true });
+  const depoisDe = (antes, depois) => passos.indexOf(antes) >= 0 && passos.indexOf(antes) < passos.indexOf(depois);
+
+  assert.deepEqual(passos.slice(0, passosDaRodada({ perfil: false }).length), passosDaRodada({ perfil: false }));
+  assert.ok(depoisDe('confirmarIdade', 'salvarPerfil'), passos.join(', '));
+  assert.ok(depoisDe('salvarPerfil', 'abrirEncontrar'), passos.join(', '));
+  for (const [medir, capturar] of [['medirAlvosDoEncontrar', 'capturarEncontrar'], ['medirAlvosDaFila', 'capturarFila'],
+    ['aumentarFonteDaFila', 'capturarFilaComFonte200'], ['medirAlvosDoConvite', 'capturarConvite']]) {
+    assert.ok(depoisDe(medir, capturar), `${medir} antes de ${capturar}: ${passos.join(', ')}`);
+  }
+  assert.ok(depoisDe('capturarFila', 'ativarAvisos') && depoisDe('ativarAvisos', 'capturarAvisos'), passos.join(', '));
+  assert.equal(passosDaRodada({ perfil: true, encontrar: true }).filter((p) => p === 'confirmarIdade').length, 1);
+});
+
+test('statusCortadoOuComRolagemLateralNaoELegivel', () => {
+  const cabe = { texto: 'Ninguém compatível agora.', esquerda: 20, direita: 392, larguraDaJanela: 412, larguraDaPagina: 412 };
+
+  assert.equal(statusLegivel(cabe), true);
+  assert.equal(statusLegivel({ ...cabe, direita: 430 }), false);
+  assert.equal(statusLegivel({ ...cabe, larguraDaPagina: 600 }), false);
+  assert.equal(statusLegivel({ ...cabe, texto: '' }), false);
 });
 
 test('alvoAbaixoDe44PxApontado', () => {

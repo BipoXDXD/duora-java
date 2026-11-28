@@ -2,7 +2,7 @@
 // Prova o cadastro de conta no Chrome do emulador Android (AVD duora-pixel), com o widget real do
 // Turnstile.
 //
-// Uso: node scripts/android/conta-check.mjs --porta 8080 --log <arquivo do spring-boot:run> [--perfil]
+// Uso: node scripts/android/conta-check.mjs --porta 8080 --log <arquivo do spring-boot:run> [--perfil] [--encontrar]
 //
 // Pré-requisito: emulador ligado (scripts/android/emulador.sh subir) e a aplicação servindo em
 // localhost:<porta> nesta máquina, com a saída do ./mvnw spring-boot:run no arquivo de --log.
@@ -17,7 +17,11 @@
 // segue (PASSOS_DO_PERFIL): a selfie simulada ativa a conta, Meu perfil (perfil.png) e Preferências
 // (preferencias.png) têm os alvos de toque medidos (mínimo de 44 px), "De" e "Até" precisam abrir o
 // teclado numérico (teclado-de.png, teclado-ate.png), e o pedido de localização sem resposta precisa
-// falhar pela vigia de 20 s (localizacao-sem-resposta.png). Resultado e
+// falhar pela vigia de 20 s (localizacao-sem-resposta.png); com --encontrar, a conta ativa salva o
+// perfil e segue (PASSOS_DO_ENCONTRAR): Encontrar alguém (encontrar.png), a entrada na fila (fila.png),
+// o toque real em "Ativar avisos" (avisos.png), a fila com a fonte da página em 200% (fila-fonte-200.png,
+// o status precisa caber na largura, sem rolagem lateral) e Criar convite (convite.png), com os alvos
+// de toque medidos em cada tela. Resultado e
 // capturas em target/android/. Sai com código 1 em qualquer falha, inclusive a cada violação da
 // CSP; SIGINT e SIGTERM desfazem o reverse e o forward, gravam o resultado e saem com 130 e 143.
 //
@@ -86,9 +90,24 @@ export const PASSOS_DO_PERFIL = Object.freeze([
   'capturarFalhaDaLocalizacao',
 ]);
 
-/** Os passos que a rodada pedida em `args` executa, na ordem. */
-export function passosDaRodada({ perfil }) {
-  return perfil ? [...PASSOS, ...PASSOS_DO_PERFIL] : [...PASSOS];
+/**
+ * Com --encontrar, depois da conta ativa: o perfil salvo libera a fila; a rodada abre Encontrar
+ * alguém, entra na fila, toca em "Ativar avisos", aumenta a fonte da página para 200% com o status à
+ * vista, sai da fila e abre Criar convite, medindo os alvos de toque de cada tela.
+ */
+export const PASSOS_DO_ENCONTRAR = Object.freeze([
+  'salvarPerfil', 'abrirEncontrar', 'medirAlvosDoEncontrar', 'capturarEncontrar', 'entrarNaFila',
+  'medirAlvosDaFila', 'capturarFila', 'ativarAvisos', 'capturarAvisos', 'aumentarFonteDaFila',
+  'capturarFilaComFonte200', 'sairDaFila', 'abrirCriarConvite', 'medirAlvosDoConvite', 'capturarConvite',
+]);
+
+/** Os passos que a rodada pedida em `args` executa, na ordem; a selfie que ativa a conta roda uma vez. */
+export function passosDaRodada({ perfil, encontrar = false }) {
+  const passos = perfil ? [...PASSOS, ...PASSOS_DO_PERFIL] : [...PASSOS];
+  if (encontrar) {
+    passos.push(...(perfil ? [] : ['confirmarIdade']), ...PASSOS_DO_ENCONTRAR);
+  }
+  return passos;
 }
 
 /** O menor alvo de toque aceito, em px CSS (o mínimo do plano para as telas de perfil). */
@@ -97,6 +116,14 @@ export const ALVO_MINIMO_PX = 44;
 /** As medidas ({ alvo, largura, altura }) com algum lado abaixo de ALVO_MINIMO_PX. */
 export function alvosPequenos(medidas) {
   return medidas.filter(({ largura, altura }) => largura < ALVO_MINIMO_PX || altura < ALVO_MINIMO_PX);
+}
+
+/**
+ * O status da fila com a fonte em 200% continua legível: tem texto, cabe na largura da janela e a
+ * página não rola para o lado. `medida` vem de MEDIR_STATUS.
+ */
+export function statusLegivel({ texto, esquerda, direita, larguraDaJanela, larguraDaPagina }) {
+  return texto.length > 0 && esquerda >= 0 && direita <= larguraDaJanela && larguraDaPagina <= larguraDaJanela;
 }
 
 /** O TYPE_CLASS_NUMBER do EditorInfo do Android: os 4 bits baixos do inputType. */
@@ -113,14 +140,17 @@ export function tecladoNumericoAberto(dumpsys) {
 
 function lerArgumentos() {
   const { values } = parseArgs({
-    options: { porta: { type: 'string' }, log: { type: 'string' }, perfil: { type: 'boolean', default: false } },
+    options: {
+      porta: { type: 'string' }, log: { type: 'string' }, perfil: { type: 'boolean', default: false },
+      encontrar: { type: 'boolean', default: false },
+    },
   });
   const porta = Number(values.porta);
   if (!Number.isInteger(porta) || porta <= 0 || porta > 65535 || !values.log) {
-    console.error('uso: node scripts/android/conta-check.mjs --porta <n> --log <arquivo do spring-boot:run> [--perfil]');
+    console.error('uso: node scripts/android/conta-check.mjs --porta <n> --log <arquivo do spring-boot:run> [--perfil] [--encontrar]');
     process.exit(2);
   }
-  return { porta, log: values.log, perfil: values.perfil };
+  return { porta, log: values.log, perfil: values.perfil, encontrar: values.encontrar };
 }
 
 // ---- Página pelo CDP -------------------------------------------------------
@@ -265,6 +295,18 @@ const VIGIA_DA_LOCALIZACAO_MS = 20000;
 const FOLGA_DA_VIGIA_MS = 1000;
 const ESPERA_DA_FALHA_MS = 40000;
 
+/** O status da fila (role=status) e as larguras da página, para statusLegivel. */
+const MEDIR_STATUS = `(() => {
+  const status = document.querySelector('[data-testid=estado-da-fila]');
+  const r = status?.getBoundingClientRect();
+  return { texto: status ? texto(status) : '', esquerda: r?.left ?? -1, direita: r?.right ?? Infinity,
+    larguraDaJanela: innerWidth, larguraDaPagina: document.documentElement.scrollWidth };
+})()`;
+
+/** Os textos que a rodada espera nas telas de encontrar (textos.ts do front). */
+const PERFIL_SALVO = 'Perfil salvo.';
+const RESULTADO_DOS_AVISOS = "!!document.querySelector('[data-testid=resultado-dos-avisos] p')";
+
 // ---- Log do spring-boot:run ------------------------------------------------
 
 const tamanhoDoLog = (arquivo) => readFileSync(arquivo).length;
@@ -402,6 +444,57 @@ const EXECUTORES = {
     }
   },
   capturarFalhaDaLocalizacao: (contexto) => capturar(contexto, 'localizacao-sem-resposta'),
+  async salvarPerfil({ pagina, base }) {
+    await pagina.navegar(`${base}/perfil`);
+    await esperarTitulo(pagina, 'Meu perfil');
+    await pagina.avaliar(`(() => { preencher(campo('Apelido'), 'Android'); return true; })()`);
+    await pagina.avaliar(`(() => { const c = ${ROTULO_EXATO('Amizade')}; if (!c.checked) c.click(); return true; })()`);
+    await clicar(pagina, "botao('Salvar perfil')", 'botão Salvar perfil');
+    await esperarNaPagina(pagina, `document.body.innerText.includes(${JSON.stringify(PERFIL_SALVO)})`, 'o perfil salvo');
+  },
+  async abrirEncontrar({ pagina, base }) {
+    await pagina.navegar(`${base}/encontrar`);
+    await esperarTitulo(pagina, 'Encontrar alguém');
+  },
+  medirAlvosDoEncontrar: (contexto) => medirAlvos(contexto, 'encontrar'),
+  capturarEncontrar: (contexto) => capturar(contexto, 'encontrar'),
+  async entrarNaFila({ cdp, pagina }) {
+    await tocar(cdp, pagina, "botao('Entrar na fila')", 'botão Entrar na fila');
+    await esperarTitulo(pagina, 'Na fila');
+    await esperarNaPagina(pagina, "texto(document.querySelector('[data-testid=estado-da-fila]')) !== ''", 'o status da fila');
+  },
+  medirAlvosDaFila: (contexto) => medirAlvos(contexto, 'fila'),
+  capturarFila: (contexto) => capturar(contexto, 'fila'),
+  async ativarAvisos({ cdp, pagina, resultado }) {
+    // Toque de verdade: o pedido de permissão só sai com o gesto de quem usa.
+    await tocar(cdp, pagina, "botao('Ativar avisos')", 'botão Ativar avisos');
+    await esperarNaPagina(pagina, RESULTADO_DOS_AVISOS, 'o resultado dos avisos');
+    resultado.avisos = await pagina.avaliar("texto(document.querySelector('[data-testid=resultado-dos-avisos]'))");
+    log(`avisos: ${resultado.avisos}`);
+  },
+  capturarAvisos: (contexto) => capturar(contexto, 'avisos'),
+  async aumentarFonteDaFila({ pagina, resultado }) {
+    // As medidas do front são em rem: a fonte da raiz em 200% faz o papel da fonte grande do navegador.
+    await pagina.avaliar("(() => { document.documentElement.style.fontSize = '200%'; return true; })()");
+    await esperar(1000);
+    await pagina.avaliar("(() => { document.querySelector('[data-testid=estado-da-fila]').scrollIntoView({ block: 'center' }); return true; })()");
+    const medida = await pagina.avaliar(MEDIR_STATUS);
+    resultado.statusComFonte200 = { ...medida, legivel: statusLegivel(medida) };
+    log(`status com fonte 200%: ${JSON.stringify(resultado.statusComFonte200)}`);
+    if (!resultado.statusComFonte200.legivel) throw new Falha('o status da fila não cabe na tela com a fonte em 200%');
+  },
+  capturarFilaComFonte200: (contexto) => capturar(contexto, 'fila-fonte-200'),
+  async sairDaFila({ cdp, pagina }) {
+    await pagina.avaliar("(() => { document.documentElement.style.fontSize = ''; return true; })()");
+    await tocar(cdp, pagina, "botao('Sair da fila')", 'botão Sair da fila');
+    await esperarTitulo(pagina, 'Encontrar alguém');
+  },
+  async abrirCriarConvite({ cdp, pagina }) {
+    await tocar(cdp, pagina, "link('Criar convite')", 'link Criar convite');
+    await esperarTitulo(pagina, 'Encontro privado');
+  },
+  medirAlvosDoConvite: (contexto) => medirAlvos(contexto, 'convite'),
+  capturarConvite: (contexto) => capturar(contexto, 'convite'),
 };
 
 /** Guarda os alvos abaixo do mínimo da tela; o main() falha no fim se houver algum. */
