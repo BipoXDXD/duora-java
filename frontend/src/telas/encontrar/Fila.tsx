@@ -19,8 +19,12 @@ import { ENCONTRAR, FILA } from "./textos";
 const PASSO_DO_CRONOMETRO_MS = 15_000;
 /** Quedas curtas não assustam: o aviso de conexão instável só depois disso. */
 const AVISO_DE_INSTABILIDADE_MS = 3_000;
-/** Depois de um assento que falhou com o par ainda de pé, a nova tentativa espera isso. */
-const NOVA_TENTATIVA_DO_ASSENTO_MS = 2_000;
+/** Primeira espera depois de um assento que falhou com o par de pé; dobra a cada tentativa. */
+const BASE_DO_ASSENTO_MS = 2_000;
+/** duora.pareamento.prazo-para-entrar: depois disso o servidor desfaz o par e avisa por fila.estado. */
+const PRAZO_PARA_ENTRAR_MS = 60_000;
+/** Uma nova leitura quando o GET da reconexão falha. */
+const NOVA_LEITURA_MS = 3_000;
 /** Espera padrão quando o 429 chega sem Retry-After. */
 const ESPERA_PADRAO_S = 60;
 
@@ -107,6 +111,12 @@ export function Fila({
   const [agora, setAgora] = useState(() => Date.now());
   const [instavelHaTempo, setInstavelHaTempo] = useState(false);
   const novaTentativa = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const novaLeitura = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** As tentativas do assento do par atual: o backoff e o prazo contam a partir da primeira. */
+  const tentativas = useRef<{ encontroId: string; inicio: number; feitas: number } | null>(null);
+  /** O par cujo assento espera a rede voltar (o GET depois da falha nem respondeu). */
+  const esperandoARede = useRef<string | null>(null);
+  const montada = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
   const avisoDeFora = useRef<HTMLParagraphElement>(null);
   const alerta = useRef<HTMLDivElement>(null);
@@ -130,7 +140,15 @@ export function Fila({
     }
   }
 
+  /** Só pede se a etapa ainda for este par, parado: um evento pode ter desfeito o par no meio. */
   async function abrirOEncontro(encontroId: string) {
+    const atual = etapaAtual.current;
+    if (atual.tipo !== "pareado" || atual.encontroId !== encontroId) {
+      return;
+    }
+    if (tentativas.current?.encontroId !== encontroId) {
+      tentativas.current = { encontroId, inicio: Date.now(), feitas: 0 };
+    }
     despachar({ tipo: "pediuAssento" });
     try {
       await pedirAssento(encontroId);
@@ -147,10 +165,42 @@ export function Fila({
       lida = "semResposta";
     }
     const proxima = despachar({ tipo: "assentoFalhou", fila: lida });
-    if (proxima.tipo === "pareado") {
-      novaTentativa.current = setTimeout(() => {
-        void abrirOEncontro(proxima.encontroId);
-      }, NOVA_TENTATIVA_DO_ASSENTO_MS);
+    if (proxima.tipo !== "pareado" || !montada.current) {
+      return;
+    }
+    if (lida === "semResposta") {
+      // Sem rede, um timer só repetiria a falha: a volta vem pelo aoReconectar ou pelo online.
+      esperandoARede.current = proxima.encontroId;
+    } else {
+      tentarDeNovoDepois(proxima.encontroId);
+    }
+  }
+
+  /**
+   * Backoff exponencial com jitter (2 s, 4 s, 8 s…, cada um entre a metade e o inteiro). Para quando
+   * passaria do prazo de entrada: aí o servidor desfaz o par e o fila.estado move a tela.
+   */
+  function tentarDeNovoDepois(encontroId: string) {
+    const doPar = tentativas.current;
+    if (doPar?.encontroId !== encontroId) {
+      return;
+    }
+    const espera = BASE_DO_ASSENTO_MS * 2 ** doPar.feitas * (0.5 + Math.random() / 2);
+    if (Date.now() - doPar.inicio + espera > PRAZO_PARA_ENTRAR_MS) {
+      return;
+    }
+    doPar.feitas += 1;
+    novaTentativa.current = setTimeout(() => {
+      void abrirOEncontro(encontroId);
+    }, espera);
+  }
+
+  /** A rede voltou: o assento que esperava por ela sai de novo. */
+  function retomarOAssento() {
+    const encontroId = esperandoARede.current;
+    if (encontroId !== null) {
+      esperandoARede.current = null;
+      void abrirOEncontro(encontroId);
     }
   }
 
@@ -188,7 +238,7 @@ export function Fila({
   );
 
   // O que chegou enquanto o canal estava caído (inclusive um fila.pareado) vem neste GET.
-  useAoReconectar(() => {
+  function relerAFila(tentarDeNovo: boolean) {
     obterFila().then(
       (lida) => {
         if (lida === null) {
@@ -198,9 +248,32 @@ export function Fila({
           receberEstado(lida);
         }
       },
-      () => undefined, // Sem resposta: a próxima reconexão tenta de novo.
+      () => {
+        // Sem resposta: mais uma leitura; depois, a próxima reconexão.
+        if (tentarDeNovo && montada.current) {
+          novaLeitura.current = setTimeout(() => {
+            relerAFila(false);
+          }, NOVA_LEITURA_MS);
+        }
+      },
     );
+  }
+
+  useAoReconectar(() => {
+    retomarOAssento();
+    relerAFila(true);
   }, canal);
+
+  const aoVoltarARede = useEffectEvent(retomarOAssento);
+  useEffect(() => {
+    const ouvinte = () => {
+      aoVoltarARede();
+    };
+    window.addEventListener("online", ouvinte);
+    return () => {
+      window.removeEventListener("online", ouvinte);
+    };
+  }, []);
 
   // O loader já pode trazer o par (PAREADO): o assento sai na montagem.
   const aoMontar = useEffectEvent(() => {
@@ -211,9 +284,13 @@ export function Fila({
     lerAvisosAtivos().then(setAvisosAtivos, () => undefined);
   });
   useEffect(() => {
+    montada.current = true;
     aoMontar();
     return () => {
+      // Desmontada, nada mais é agendado (um pedido no ar checa isto antes de agendar).
+      montada.current = false;
       clearTimeout(novaTentativa.current);
+      clearTimeout(novaLeitura.current);
     };
   }, []);
 

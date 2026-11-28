@@ -152,6 +152,7 @@ function status(): HTMLElement {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -309,4 +310,50 @@ describe("Fila", () => {
 
     expect(status()).not.toContainElement(cronometro);
   });
+
+  it("assentoQueFalhaSempreParaNoPrazoDeEntrada", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    // O servidor segue dizendo PAREADO, mas o assento nunca sai.
+    const espiao = prepararFetch({
+      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(503, { codigo: "X", mensagem: "x" })),
+      "GET /api/fila": () => Promise.resolve(json(200, PAREADO)),
+    });
+    espiarLocation();
+    renderizar({ fila: PAREADO });
+
+    await avancarSegundos(60);
+    const noPrazo = assentosPedidos(espiao);
+    await avancarSegundos(240);
+
+    expect([noPrazo <= 6, assentosPedidos(espiao)]).toEqual([true, noPrazo]);
+  });
+
+  it("offlineNaoRepeteOAssentoAteReconectar", async () => {
+    vi.useFakeTimers();
+    const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
+    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
+    espiarLocation();
+    const falso = renderizar({ fila: PAREADO });
+
+    await avancarSegundos(30);
+    const offline = assentosPedidos(espiao);
+    falso.reconectar();
+    await avancarSegundos(1);
+
+    expect([offline, assentosPedidos(espiao)]).toEqual([1, 2]);
+  });
 });
+
+function assentosPedidos(espiao: ReturnType<typeof prepararFetch>): number {
+  return pedidos(espiao).filter((p) => p.startsWith("POST /api/encontros/")).length;
+}
+
+/** Anda o relógio falso de segundo em segundo, deixando as promessas de cada passo resolverem. */
+async function avancarSegundos(segundos: number) {
+  for (let i = 0; i < segundos; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+  }
+}

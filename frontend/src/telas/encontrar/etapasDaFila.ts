@@ -49,7 +49,9 @@ export function avancar(e: EtapaDaFila, ev: EventoDaFila): EtapaDaFila {
     case "foraDaFila":
       return deFora(e, ev);
     case "pareado":
-      return ev.tipo === "pediuAssento" ? { tipo: "abrindo", encontroId: e.encontroId } : e;
+      return doPareado(e, ev);
+    // Com o pedido do assento no ar, nada que chega muda a etapa: a resposta dele (e o GET que vem
+    // depois de uma falha) decide, e um estado lido no meio do caminho só criaria corrida.
     case "abrindo":
       return ev.tipo === "assentoFalhou" ? depoisDoAssento(e, ev.fila) : e;
     case "saindo":
@@ -81,6 +83,28 @@ function deFora(
     case "assentoFalhou":
     case "saiu":
     case "sairFalhou":
+      return e;
+  }
+}
+
+/**
+ * Pareado e parado (antes do primeiro pedido ou entre tentativas): outro PAREADO não muda nada, mas
+ * o servidor pode ter desfeito o par, devolvendo a pessoa à espera ou tirando-a da fila.
+ */
+function doPareado(e: Extract<EtapaDaFila, { tipo: "pareado" }>, ev: EventoDaFila): EtapaDaFila {
+  switch (ev.tipo) {
+    case "pediuAssento":
+      return { tipo: "abrindo", encontroId: e.encontroId };
+    case "recebeuEstado":
+      return ev.estado.situacao === "PAREADO" ? e : { tipo: "naFila", estado: ev.estado };
+    case "leuForaDaFila":
+      return { tipo: "foraDaFila", motivo: "assentoPerdido" };
+    case "recebeuPareado":
+    case "assentoFalhou":
+    case "pediuSair":
+    case "saiu":
+    case "sairFalhou":
+    case "pediuEntrar":
       return e;
   }
 }

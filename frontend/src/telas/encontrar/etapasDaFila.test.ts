@@ -51,4 +51,14 @@ describe("avancar", () => {
 
     expect(avancar(saindo, { tipo: "recebeuEstado", estado: PAREADO })).toBe(saindo);
   });
+
+  it("pareadoParadoAceitaAVoltaParaAEspera", () => {
+    // Entre tentativas do assento: o servidor desfez o par e devolveu a pessoa à espera.
+    const pareado: EtapaDaFila = { tipo: "pareado", encontroId: "enc-1" };
+
+    expect(avancar(pareado, { tipo: "recebeuEstado", estado: ESPERANDO })).toEqual({
+      tipo: "naFila",
+      estado: ESPERANDO,
+    });
+  });
 });
