@@ -11,6 +11,7 @@ import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.pareamento.ParPareado;
 import bipotheking.net.duora.perfil.Intencao;
 import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.sala.ConvitePrivado;
 import bipotheking.net.duora.sala.EncontroAberto;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
@@ -163,16 +164,23 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   }
 
   @Test
-  void privadoAindaNaoImplementado() {
-    assertThatThrownBy(() -> ponte.abrirPrivado(ana, Terraco.ID))
-        .isInstanceOf(UnsupportedOperationException.class)
-        .hasMessage("convite privado: E3");
-    assertThatThrownBy(() -> ponte.entrarPrivado("convite", bruno))
-        .isInstanceOf(UnsupportedOperationException.class)
-        .hasMessage("convite privado: E3");
-    assertThatThrownBy(() -> ponte.criadorDoConvite("convite"))
-        .isInstanceOf(UnsupportedOperationException.class)
-        .hasMessage("convite privado: E3");
+  void privadoSoOcupaVagaDepoisDaEntrada() {
+    ConvitePrivado convite = ponte.abrirPrivado(ana, Terraco.ID);
+    assertThat(ponte.ativos()).isZero();
+    assertThat(ponte.terminosPrevistos()).isEmpty();
+    relogio.avancar(Duration.ofMinutes(2));
+
+    ponte.entrarPrivado(convite.convite(), bruno);
+
+    assertThat(ponte.ativos()).isEqualTo(1);
+    assertThat(ponte.terminosPrevistos()).containsExactly(INICIO.plus(32, ChronoUnit.MINUTES));
+  }
+
+  @Test
+  void tokenNaoApareceNoToString() {
+    ConvitePrivado convite = ponte.abrirPrivado(ana, Terraco.ID);
+
+    assertThat(convite.toString()).doesNotContain(convite.convite());
   }
 
   private void usarLimites(LimitesSala limites) {

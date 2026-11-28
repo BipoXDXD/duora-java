@@ -17,15 +17,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * Hospeda os encontros de {@code sala} nas salas em memória até a Etapa 5. O encontro é a sala
- * pareada, e o id do encontro é o id da sala.
+ * ligada a contas (pareada pela fila ou privada por convite), e o id do encontro é o id da sala. O
+ * convite privado nunca vai para o log.
  */
 @Component
 class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
 
   /** Quanto se espera que um encontro dure, para estimar quando a vaga abre. */
   static final Duration DURACAO_PREVISTA = Duration.ofMinutes(30);
-
-  private static final String PRIVADO_PENDENTE = "convite privado: E3";
 
   private final Salas salas;
   private final Perfis perfis;
@@ -43,27 +42,36 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
    */
   @Override
   public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
-    Cenario cenario =
-        catalogo
-            .porId(cenarioId)
-            .orElseThrow(() -> new IllegalArgumentException("Cenário desconhecido: " + cenarioId));
+    Cenario cenario = cenario(cenarioId);
     String id = salas.criarPareada(par.a(), apelido(par.a()), par.b(), apelido(par.b()), cenario);
     return new EncontroAberto(id, cenario.id(), par.a(), par.b());
   }
 
+  /**
+   * @throws IllegalArgumentException se o cenário não existe
+   * @throws IllegalStateException se a conta não tem perfil público (não está ativa)
+   */
   @Override
   public ConvitePrivado abrirPrivado(ContaId criador, String cenarioId) {
-    throw new UnsupportedOperationException(PRIVADO_PENDENTE);
+    Cenario cenario = cenario(cenarioId);
+    Salas.Privada privada = salas.criarPrivada(criador, apelido(criador), cenario);
+    return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
   }
 
+  /**
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
+   *     está mais aberto
+   * @throws IllegalStateException se o convidado não tem perfil público (não está ativo)
+   */
   @Override
   public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
-    throw new UnsupportedOperationException(PRIVADO_PENDENTE);
+    Salas.EntradaPrivada entrada = salas.entrarPrivado(convite, convidado, apelido(convidado));
+    return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
   }
 
   @Override
   public Optional<ContaId> criadorDoConvite(String convite) {
-    throw new UnsupportedOperationException(PRIVADO_PENDENTE);
+    return salas.criadorDoConvite(convite);
   }
 
   @Override
@@ -81,17 +89,27 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
     return salas.presente(encontroId, conta);
   }
 
+  /** Pareadas ativas e privadas com convidado; o convite aberto não ocupa vaga. */
   @Override
   public int ativos() {
-    return salas.pareadasAtivas().size();
+    return inicioDasVagas().size();
   }
 
   @Override
   public List<Instant> terminosPrevistos() {
-    return salas.pareadasAtivas().stream()
-        .map(sala -> sala.abertaEm().plus(DURACAO_PREVISTA))
-        .sorted()
+    return inicioDasVagas().stream().map(inicio -> inicio.plus(DURACAO_PREVISTA)).sorted().toList();
+  }
+
+  private List<Instant> inicioDasVagas() {
+    return salas.encontrosAtivos().stream()
+        .flatMap(sala -> sala.ocupaVagaDesde().stream())
         .toList();
+  }
+
+  private Cenario cenario(String cenarioId) {
+    return catalogo
+        .porId(cenarioId)
+        .orElseThrow(() -> new IllegalArgumentException("Cenário desconhecido: " + cenarioId));
   }
 
   private Apelido apelido(ContaId conta) {

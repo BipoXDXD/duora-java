@@ -38,12 +38,15 @@ record Retrato(
         Optional.empty());
   }
 
-  /** Sala pareada: só o criador sentado e nenhum convite. */
-  static Retrato reservado(Participante criador, Instant agora) {
+  /**
+   * Sala ligada a contas: só o criador sentado, sem contato até reivindicar. A pareada não tem
+   * convite; a privada guarda o dela até o convidado entrar.
+   */
+  static Retrato reservado(Participante criador, Instant agora, Optional<Convite> convite) {
     return new Retrato(
         Estado.inicial(),
         Map.of(criador.assento(), criador),
-        Optional.empty(),
+        convite,
         agora,
         Map.of(),
         Optional.empty());
@@ -75,6 +78,11 @@ record Retrato(
     todos.put(parceiro.assento(), parceiro);
     return new Retrato(novo, todos, Optional.empty(), agora, ultimoContato, encerramento)
         .comContato(parceiro.assento(), agora);
+  }
+
+  /** O convite foi usado: sai do retrato, e a reserva do convidado conta como ação. */
+  Retrato semConvite(Instant agora) {
+    return new Retrato(estado, participantes, Optional.empty(), agora, ultimoContato, encerramento);
   }
 
   /** Troca o resumo do token de um assento já ocupado: o token anterior deixa de valer. */
