@@ -44,7 +44,8 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "tentativa_verificacao",
           "evento_conta",
           "cenario_jogado",
-          "fila_espera");
+          "fila_espera",
+          "push_inscricao");
 
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private ContasDeTeste contas;

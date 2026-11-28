@@ -25,6 +25,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 - **Chat e imagens do encontro:** para o encontro acontecer e para a moderação analisar denúncias.
 - **Voz:** passa ao vivo entre as pessoas do encontro e não é gravada.
 - **Denúncias e bloqueios:** para proteger você e quem usa o Duora.
+- **Avisos no navegador:** opcionais. Guardamos o endereço de entrega que o seu navegador cria; o aviso diz só que alguém compatível está esperando, sem nome, foto ou distância.
 
 ## Verificação de idade
 
@@ -43,7 +44,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Sessão | 30 dias sem uso; apagada ao vencer |
 | Mensagens do chat do encontro | 30 dias após o fim do encontro |
 | Imagens do chat do encontro | 30 dias após o fim do encontro |
-| E-mails na fila de envio | 7 dias após o envio (30 dias se o envio falhar) |
+| E-mails e avisos na fila de envio | 7 dias após o envio (30 dias se o envio falhar) |
 | Chaves de repetição de pedidos | 1 dia |
 | Avisos de tempo real (fila e encontro) | 1 dia |
 | Arquivos temporários de imagem | 1 hora |
@@ -56,6 +57,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Cenários que você já jogou | até a exclusão da conta |
 | Lugar na fila de espera | até você desistir, entrar num encontro ou passar 1 minuto sem a tela aberta |
 | Localização (área de cerca de 5 km) | até você desativar a localização ou excluir a conta; apagada 90 dias depois da última atualização |
+| Inscrição de avisos do navegador | até você desativar os avisos ou excluir a conta; apagada 180 dias depois da última renovação |
 | Aceites dos termos, desta política e do consentimento biométrico | até a exclusão da conta |
 | Selfie e documento da verificação de idade | apagados logo após a checagem; fica só o resultado, a data e o método |
 | Tentativas de verificação de idade | 1 dia |
@@ -82,6 +84,7 @@ Recusamos o cadastro de quem tem menos de 18 anos. Para impedir uma nova tentati
 - **Cloudflare Turnstile:** protege os formulários contra robôs.
 - **Hostinger:** hospeda o Duora em um servidor contratado.
 - **Amazon Web Services e Didit:** fazem a verificação de idade, como descrito acima. A Amazon Web Services também faz a análise automática das fotos de perfil.
+- **Serviço de avisos do seu navegador (Google, Mozilla, Apple ou Microsoft):** entrega os avisos que você ativou; o conteúdo vai cifrado.
 
 Quando um fornecedor fica fora do Brasil, o tratamento também acontece fora do país.
 
@@ -90,6 +93,7 @@ Quando um fornecedor fica fora do Brasil, o tratamento também acontece fora do 
 - A Amazon Web Services e a Resend tratam dados nos Estados Unidos.
 - A Didit trata dados só na faixa de dúvida da verificação de idade, no Espaço Econômico Europeu (hoje, na Irlanda), conforme o acordo de tratamento de dados da Didit.
 - O Cloudflare Turnstile pode tratar sinais do seu navegador fora do Brasil.
+- O serviço de avisos do navegador pode tratar o endereço de entrega fora do Brasil.
 
 ## Cookies
 
