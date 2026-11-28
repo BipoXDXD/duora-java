@@ -72,6 +72,29 @@ describe("pedirAssento", () => {
 
     expect(chamada(fetchFalso)).toMatchObject({ url: "/api/encontros/abc/assento", metodo: "POST" });
   });
+
+  it("pedirAssentoDesisteDepoisDe10s", async () => {
+    const prazo = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(prazo.signal);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(
+        (_url, init) =>
+          new Promise((_resolver, rejeitar) => {
+            init?.signal?.addEventListener("abort", () => {
+              rejeitar(new DOMException("prazo", "TimeoutError"));
+            });
+          }),
+      ),
+    );
+
+    const pedido = pedirAssento("abc");
+    prazo.abort();
+
+    await expect(pedido).rejects.toMatchObject({ status: 0, codigo: "REDE" });
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    timeout.mockRestore();
+  });
 });
 
 describe("obterCenariosDoConvite", () => {

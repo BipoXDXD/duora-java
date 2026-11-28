@@ -50,6 +50,8 @@ export interface OpcoesDaRequisicao {
   formulario?: FormData;
   cabecalhos?: Record<string, string>;
   etag?: string | null;
+  /** Cancela o pedido; o cancelamento rejeita como falha de rede (status 0). */
+  sinal?: AbortSignal;
 }
 
 export interface RespostaHttp {
@@ -104,7 +106,7 @@ function erroDaResposta(resposta: Response, dados: unknown): ErroHttp {
 export async function requisitarHttp(
   metodo: "GET" | "POST" | "PUT" | "DELETE",
   caminho: string,
-  { corpo, formulario, cabecalhos = {}, etag }: OpcoesDaRequisicao = {},
+  { corpo, formulario, cabecalhos = {}, etag, sinal }: OpcoesDaRequisicao = {},
 ): Promise<RespostaHttp> {
   if (corpo !== undefined && formulario !== undefined) {
     throw new TypeError("corpo e formulario são exclusivos");
@@ -129,6 +131,7 @@ export async function requisitarHttp(
       credentials: "same-origin",
       cache: "no-store",
       body: formulario ?? (corpo === undefined ? undefined : JSON.stringify(corpo)),
+      signal: sinal,
     });
   } catch (causa) {
     throw new ErroHttp({ status: 0, codigo: "REDE", detalhe: causa instanceof Error ? causa.message : String(causa) });
