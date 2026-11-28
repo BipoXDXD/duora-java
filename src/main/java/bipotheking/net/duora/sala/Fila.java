@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,9 +29,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A fila contínua dos encontros públicos: entrar, ver o estado e desistir. Quem entra fica até
  * desistir, ser pareado e entrar no encontro, ou sumir da tela por tempo demais (o ciclo cuida dos
  * dois últimos). A fila não guarda preferência nem célula: o ciclo lê o perfil de novo a cada vez.
- *
- * <p>As portas dos encontros entram {@code @Lazy}: quem as implementa (a ponte da {@code room}) só
- * é procurado na primeira chamada.
  */
 @Service
 public class Fila {
@@ -60,8 +56,8 @@ public class Fila {
       ConsultaDeContas contas,
       Localizacoes localizacoes,
       LimiteDeTaxa limiteDeTaxa,
-      @Lazy AberturaDeEncontro encontros,
-      @Lazy OcupacaoDeEncontros ocupacao,
+      AberturaDeEncontro encontros,
+      OcupacaoDeEncontros ocupacao,
       CanalDeEventos canal,
       TransactionTemplate transacao,
       ConfigDoPareamento config,
