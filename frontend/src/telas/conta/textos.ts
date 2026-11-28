@@ -78,6 +78,8 @@ export const MINHA_CONTA = {
   /** Só com a verificação de idade aprovada. */
   selo: "Conta verificada",
   descricaoDoSelo: "Confirmamos que você tem 18 anos ou mais.",
+  /** Só com a conta ATIVA: a entrada para a fila e o convite privado. */
+  encontrar: "Encontrar alguém",
   /** Só com a conta ATIVA: a entrada para as telas de perfil. */
   tituloDoPerfil: "Seu perfil",
   meuPerfil: "Meu perfil",

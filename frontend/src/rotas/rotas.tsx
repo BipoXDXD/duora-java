@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
+import type { ComponentType, ReactElement } from "react";
 import { type LoaderFunctionArgs, redirectDocument, type RouteObject } from "react-router";
+import type { CenarioDoConvite } from "../api/encontros";
+import type { Conta } from "../api/estadoDaConta";
+import type { EstadoNaFila, Movimento } from "../api/fila";
+import type { MeuPerfil, SituacaoDaLocalizacao } from "../api/perfil";
+import { TITULO_DA_CASCA } from "../componentes/estilos";
 import type { DadosDaConfirmacao } from "../telas/conta/ConfirmarEntrada";
 import type { DadosDaVerificacao } from "../telas/verificacao/VerificacaoPagina";
 import { CAMINHO_DA_VERIFICACAO } from "./caminhosDaCasca";
@@ -9,10 +15,15 @@ import {
   consultaDasPreferencias,
   consultaDasVersoesLegais,
   consultaDaVerificacao,
+  consultaDaFila,
+  consultaDaConta,
+  consultaDosCenariosDoConvite,
   consultaDoMeuPerfil,
+  consultaDoMovimento,
   consultaDoNamoro,
   consultaDoPerfilPublico,
 } from "./consultas";
+import { guardarConvitePendente, tomarConvitePendente } from "./convitePendente";
 import { ErroDaConta } from "./ErroDaConta";
 import { comContaAtiva, exigirConta } from "./guardas";
 import { CarregandoDaCasca, LARGURA_DE_LEITURA, LayoutDeConta } from "./LayoutDeConta";
@@ -25,11 +36,54 @@ export interface ContextoDaCasca {
    * devolve null. Fora de /entrar/confirmar, sempre null.
    */
   tomarTokenDoLink: () => string | null;
+  /**
+   * Entrega o #convite= do link do convite privado (lido antes do primeiro render) e o esquece: a
+   * segunda chamada devolve null. Fora de /convite, sempre null.
+   */
+  tomarConviteDoLink: () => string | null;
   /** O pathname em que o documento foi carregado; decide o isolamento da verificação. */
   caminhoDaCarga: string;
 }
 
 export { CAMINHO_DA_VERIFICACAO };
+
+/** O que o loader de /encontrar entrega; `movimento` é null quando a leitura falha (só enfeita a tela). */
+export interface DadosDoEncontrar {
+  perfil: MeuPerfil;
+  fila: EstadoNaFila | null;
+  movimento: Movimento | null;
+  localizacao: SituacaoDaLocalizacao;
+}
+
+/** O que o loader de /encontrar/fila entrega. */
+export interface DadosDaFila {
+  fila: EstadoNaFila | null;
+  localizacao: SituacaoDaLocalizacao;
+}
+
+/** O que o loader de /convite entrega: sem redirecionar, a tela decide pelo estado da conta. */
+export interface DadosDoConvite {
+  conta: Conta | null;
+  convite: string | null;
+}
+
+interface TitulosDaTela {
+  titulo: string;
+  tituloDaAba: string;
+}
+
+/** Tela provisória, só com o título e a aba: as telas de encontrar chegam nas próximas tasks. */
+function telaProvisoria({ titulo, tituloDaAba }: TitulosDaTela): { Component: ComponentType } {
+  function TelaProvisoria(): ReactElement {
+    return (
+      <>
+        <title>{tituloDaAba}</title>
+        <h1 className={TITULO_DA_CASCA}>{titulo}</h1>
+      </>
+    );
+  }
+  return { Component: TelaProvisoria };
+}
 
 /** Loader que troca a navegação pelo roteador por uma carga nova do documento, no mesmo endereço. */
 function recarregarODocumento({ request }: LoaderFunctionArgs): never {
@@ -63,7 +117,26 @@ export function isolarDocumentoDaVerificacao(filhas: RouteObject[], caminhoDaCar
  * e o `lazy` em paralelo: o chunk pode baixar mesmo quando o guarda redireciona, mas a tela só
  * aparece depois que o guarda a libera. As filhas passam pelo isolamento do documento da verificação.
  */
-export function criarRotas({ clienteDeConsulta, tomarTokenDoLink, caminhoDaCarga }: ContextoDaCasca): RouteObject[] {
+export function criarRotas({
+  clienteDeConsulta,
+  tomarTokenDoLink,
+  tomarConviteDoLink,
+  caminhoDaCarga,
+}: ContextoDaCasca): RouteObject[] {
+  /**
+   * O convite vem do link (primeira chegada) ou do aparelho (a volta depois de entrar). Sem conta
+   * ATIVA, fica guardado por 1 hora para a volta; com ela, sai do aparelho e vai para a tela. A conta
+   * é lida antes de tomar o convite: se a leitura falha, o "Tentar de novo" ainda o encontra.
+   */
+  async function carregarConvite(): Promise<DadosDoConvite> {
+    const conta = await clienteDeConsulta.query(consultaDaConta);
+    const convite = tomarConviteDoLink() ?? tomarConvitePendente(Date.now());
+    if (convite !== null && conta?.estado !== "ATIVA") {
+      guardarConvitePendente(convite, Date.now());
+    }
+    return { conta, convite };
+  }
+
   return [
     {
       path: "/",
@@ -177,6 +250,49 @@ export function criarRotas({ clienteDeConsulta, tomarTokenDoLink, caminhoDaCarga
             lazy: async () => ({
               Component: (await import("../telas/perfil/PerfilDeOutraPessoa")).PerfilDeOutraPessoa,
             }),
+          },
+          {
+            // As telas de encontrar: só a conta ATIVA. O movimento só enfeita a tela: a falha dele
+            // não derruba a rota.
+            path: "encontrar",
+            loader: () =>
+              comContaAtiva(clienteDeConsulta, async (): Promise<DadosDoEncontrar> => {
+                const [perfil, fila, movimento, localizacao] = await Promise.all([
+                  clienteDeConsulta.query(consultaDoMeuPerfil),
+                  clienteDeConsulta.query(consultaDaFila),
+                  clienteDeConsulta.query(consultaDoMovimento).catch(() => null),
+                  clienteDeConsulta.query(consultaDaLocalizacao),
+                ]);
+                return { perfil, fila, movimento, localizacao };
+              }),
+            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).ENCONTRAR),
+          },
+          {
+            path: "encontrar/fila",
+            loader: () =>
+              comContaAtiva(clienteDeConsulta, async (): Promise<DadosDaFila> => {
+                const [fila, localizacao] = await Promise.all([
+                  clienteDeConsulta.query(consultaDaFila),
+                  clienteDeConsulta.query(consultaDaLocalizacao),
+                ]);
+                return { fila, localizacao };
+              }),
+            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).FILA),
+          },
+          {
+            path: "encontrar/convite",
+            loader: (): Promise<CenarioDoConvite[]> =>
+              comContaAtiva(clienteDeConsulta, () => clienteDeConsulta.query(consultaDosCenariosDoConvite)),
+            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).CRIAR_CONVITE),
+          },
+          {
+            // Aberta também sem sessão: quem não pode usar o convite agora o leva guardado para
+            // depois de entrar ou terminar o cadastro.
+            path: "convite",
+            loader: carregarConvite,
+            // Sem revalidar: uma nova leitura com a tela aberta já não teria o convite, gasto na primeira.
+            shouldRevalidate: () => false,
+            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).ENTRAR_POR_CONVITE),
           },
           { path: "*", Component: NaoEncontrada },
         ],

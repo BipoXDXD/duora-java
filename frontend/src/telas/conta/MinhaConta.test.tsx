@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Conta, EstadoDaConta } from "../../api/estadoDaConta";
+import { CHAVE, guardarConvitePendente } from "../../rotas/convitePendente";
 import { MinhaConta } from "./MinhaConta";
 
 const FALTA_CONFIRMAR = "Falta confirmar sua idade.";
@@ -101,6 +102,7 @@ async function abrirODialogo() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe("MinhaConta", () => {
@@ -117,6 +119,21 @@ describe("MinhaConta", () => {
     );
     // Antes do Sair, na ordem do documento.
     expect(secao.compareDocumentPosition(await botaoSair()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("ativaTemLinkEncontrar", async () => {
+    prepararFetch();
+    renderizar("ATIVA");
+
+    expect(await screen.findByRole("link", { name: "Encontrar alguém" })).toHaveAttribute("href", "/encontrar");
+  });
+
+  it("aguardandoNaoTemLinkEncontrar", async () => {
+    prepararFetch();
+    renderizar("AGUARDANDO_VERIFICACAO");
+
+    await botaoSair();
+    expect(screen.queryByRole("link", { name: "Encontrar alguém" })).not.toBeInTheDocument();
   });
 
   it("contaAguardandoNaoTemLinksDoPerfil", async () => {
@@ -198,6 +215,31 @@ describe("MinhaConta", () => {
     await screen.findByRole("heading", { name: "Tela de entrar" });
     expect(cliente.getQueryCache().findAll({ queryKey: ["perfil"] })).toHaveLength(0);
     expect(cliente.getQueryCache().findAll({ queryKey: ["perfis"] })).toHaveLength(0);
+  });
+
+  it("sairApagaConvitePendente", async () => {
+    prepararFetch();
+    guardarConvitePendente("convite-guardado", Date.now());
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("sairEsqueceAFilaEOsEncontrosDoCache", async () => {
+    prepararFetch();
+    const { cliente } = renderizar();
+    cliente.setQueryData(["fila"], null);
+    cliente.setQueryData(["fila", "movimento"], { esperaTipicaMinutos: 4, horasDePico: [] });
+    cliente.setQueryData(["encontros", "cenarios"], []);
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(cliente.getQueryCache().findAll({ queryKey: ["fila"] })).toHaveLength(0);
+    expect(cliente.getQueryCache().findAll({ queryKey: ["encontros"] })).toHaveLength(0);
   });
 
   it("duploToqueEmSairEnviaUmaVez", async () => {

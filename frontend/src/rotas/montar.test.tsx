@@ -5,6 +5,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ErroHttp } from "../api/http";
 import { stubarFetch } from "../teste/fetchFalso";
+import { haConvitePendente } from "./convitePendente";
 import { montarCasca, tentarDeNovo } from "./montar";
 
 let raiz: HTMLElement;
@@ -106,6 +107,22 @@ describe("montarCasca", () => {
 
     expect(await screen.findByText(/Não encontramos o código do link/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
+  });
+
+  it("conviteDoLinkSaiDaUrlEFicaGuardadoParaOAnonimo", async () => {
+    stubarFetch((entrada) =>
+      Promise.resolve(
+        entrada === "/api/conta" ? new Response(null, { status: 204 }) : new Response(null, { status: 503 }),
+      ),
+    );
+
+    await montarEm("/convite#convite=abc");
+
+    expect(location.hash).toBe("");
+    await vi.waitFor(() => {
+      expect(haConvitePendente(Date.now())).toBe(true);
+    });
+    localStorage.clear();
   });
 
   describe("rotasQueExigemConta", () => {

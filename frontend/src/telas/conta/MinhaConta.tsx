@@ -9,6 +9,7 @@ import { MarcaDoSelo } from "../../componentes/SeloVerificado";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import { esquecerASessao } from "../../rotas/consultas";
+import { esquecerConvitePendente } from "../../rotas/convitePendente";
 import { CONFIRMAR, MINHA_CONTA } from "./textos";
 
 const ID_DA_FALHA_AO_SAIR = "minha-conta-falha-ao-sair";
@@ -36,7 +37,8 @@ function sessaoJaEncerrada(erro: Error): boolean {
  * pede confirmação num diálogo, um par só de botão e diálogo. Depois de sair ou excluir, a conta sai
  * do cache para não deixar estado logado fantasma. Quem aguarda a verificação recebe o link para
  * ela (página inteira: a verificação vive num documento próprio); a conta verificada mostra o selo, e
- * a conta ativa, a entrada para o perfil.
+ * a conta ativa, a entrada para encontrar alguém e para o perfil. Sair ou excluir também apaga o
+ * convite privado guardado neste aparelho.
  */
 export function MinhaConta(): ReactElement {
   const conta = useLoaderData<Conta>();
@@ -59,6 +61,7 @@ export function MinhaConta(): ReactElement {
 
   function esquecerAConta() {
     esquecerASessao(clienteDeConsulta);
+    esquecerConvitePendente();
   }
 
   function irParaEntrar() {
@@ -172,6 +175,11 @@ export function MinhaConta(): ReactElement {
             <p className="m-0 text-texto-2 leading-[1.5]">{MINHA_CONTA.descricaoDoSelo}</p>
           </div>
         </div>
+      )}
+      {conta.estado === "ATIVA" && (
+        <Link to="/encontrar" className={`mt-(--e-6) ${LINK_DE_ACAO}`}>
+          {MINHA_CONTA.encontrar}
+        </Link>
       )}
       {conta.estado === "ATIVA" && (
         <section aria-labelledby={ID_DO_PERFIL} className="mt-(--e-6) grid gap-(--e-1) justify-items-start">

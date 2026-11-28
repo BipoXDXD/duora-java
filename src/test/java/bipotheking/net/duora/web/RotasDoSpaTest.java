@@ -64,6 +64,16 @@ class RotasDoSpaTest {
         .andExpect(forwardedUrl("/index.html"));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/encontrar", "/encontrar/fila", "/encontrar/convite", "/convite"})
+  void encontrarEConviteEncaminhamParaOIndex(String caminho) throws Exception {
+    mockMvc
+        .perform(get(caminho))
+        .andExpect(status().isOk())
+        .andExpect(forwardedUrl("/index.html"))
+        .andExpect(header().string("Content-Security-Policy", CabecalhosDeSeguranca.CSP));
+  }
+
   @Test
   void rotaDesconhecidaContinua404() throws Exception {
     mockMvc.perform(get("/nao-existe")).andExpect(status().isNotFound());

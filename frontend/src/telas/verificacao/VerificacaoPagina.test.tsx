@@ -101,7 +101,12 @@ function prepararFetch(situacao: Response) {
 /** A casca inteira, aberta como documento próprio da verificação. */
 function abrirAVerificacao() {
   const clienteDeConsulta = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const rotas = criarRotas({ clienteDeConsulta, tomarTokenDoLink: () => null, caminhoDaCarga: "/verificacao" });
+  const rotas = criarRotas({
+    clienteDeConsulta,
+    tomarTokenDoLink: () => null,
+    tomarConviteDoLink: () => null,
+    caminhoDaCarga: "/verificacao",
+  });
   const roteador = createMemoryRouter(rotas, { initialEntries: ["/verificacao"] });
   render(
     <QueryClientProvider client={clienteDeConsulta}>

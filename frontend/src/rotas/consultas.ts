@@ -63,13 +63,16 @@ export function consultaDoPerfilPublico(contaId: string): ConsultaDoPerfilPublic
 }
 
 /**
- * Ao sair, excluir a conta ou perder a sessão: tira do cache a conta e tudo de perfil (o próprio e
- * os de outras pessoas), para a próxima sessão no mesmo aparelho não ver dados da anterior.
+ * Ao sair, excluir a conta ou perder a sessão: tira do cache a conta, tudo de perfil (o próprio e
+ * os de outras pessoas), a fila e os encontros, para a próxima sessão no mesmo aparelho não ver dados
+ * da anterior.
  */
 export function esquecerASessao(cliente: QueryClient): void {
   cliente.removeQueries({ queryKey: consultaDaConta.queryKey, exact: true });
   cliente.removeQueries({ queryKey: ["perfil"] });
   cliente.removeQueries({ queryKey: ["perfis"] });
+  cliente.removeQueries({ queryKey: ["fila"] });
+  cliente.removeQueries({ queryKey: ["encontros"] });
 }
 
 // Encontros (Etapa 4).
