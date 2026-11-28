@@ -1,0 +1,125 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CenarioDoConvite } from "../../api/encontros";
+import { pedidosDe, prepararRespostas, type RespostaFalsa } from "../../teste/respostasFalsas";
+import { CriarConvite } from "./CriarConvite";
+
+const TERRACO: CenarioDoConvite = { id: "terraco", nome: "Terraço" };
+const PRAIA: CenarioDoConvite = { id: "praia", nome: "Praia" };
+
+const CRIAR = "POST /api/encontros/privados";
+const CENARIOS = "GET /api/encontros/privados/cenarios";
+const ASSENTO = "POST /api/encontros/enc-1/assento";
+
+const CRIADO: RespostaFalsa = { status: 201, corpo: { encontroId: "enc-1", convite: "tok", cenario: "terraco" } };
+
+function erro(status: number, codigo: string, mensagem = "Mensagem do servidor."): RespostaFalsa {
+  return { status, corpo: { codigo, mensagem } };
+}
+
+/** Abre a tela com a lista de cenários que o loader da rota deixaria no cache. */
+function abrir(cenarios: CenarioDoConvite[]) {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  cliente.setQueryData(["encontros", "cenarios"], cenarios);
+  const navegarParaPagina = vi.fn<(url: string) => void>();
+  const roteador = createMemoryRouter(
+    [{ path: "/encontrar/convite", element: <CriarConvite navegarParaPagina={navegarParaPagina} /> }],
+    { initialEntries: ["/encontrar/convite"] },
+  );
+  render(
+    <QueryClientProvider client={cliente}>
+      <RouterProvider router={roteador} />
+    </QueryClientProvider>,
+  );
+  return { usuario: userEvent.setup(), navegarParaPagina };
+}
+
+function botaoCriar(): HTMLElement {
+  return screen.getByRole("button", { name: /Criar convite|Criando…/ });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("CriarConvite", () => {
+  it("umCenarioSoNaoMostraRadio", async () => {
+    prepararRespostas({});
+
+    abrir([TERRACO]);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Encontro privado" })).toBeInTheDocument();
+    expect(screen.getByText("Cenário: Terraço.")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Cenário" })).toBeNull();
+  });
+
+  it("sortearMandaCenarioNull", async () => {
+    const pedidos = prepararRespostas({ [CRIAR]: CRIADO, [ASSENTO]: { status: 200 } });
+    const { usuario } = abrir([TERRACO, PRAIA]);
+
+    expect(await screen.findByRole("radio", { name: "Sortear" })).toBeChecked();
+    await usuario.click(botaoCriar());
+
+    await vi.waitFor(() => {
+      expect(pedidosDe(pedidos, CRIAR)).toHaveLength(1);
+    });
+    expect(pedidosDe(pedidos, CRIAR)[0]?.corpo).toEqual({ cenario: null });
+  });
+
+  it("escolhidoMandaOId", async () => {
+    const pedidos = prepararRespostas({ [CRIAR]: CRIADO, [ASSENTO]: { status: 200 } });
+    const { usuario } = abrir([TERRACO, PRAIA]);
+
+    await usuario.click(await screen.findByRole("radio", { name: "Praia" }));
+    await usuario.click(botaoCriar());
+
+    await vi.waitFor(() => {
+      expect(pedidosDe(pedidos, CRIAR)).toHaveLength(1);
+    });
+    expect(pedidosDe(pedidos, CRIAR)[0]?.corpo).toEqual({ cenario: "praia" });
+  });
+
+  it("limiteDeContaNovaComTextoExato", async () => {
+    prepararRespostas({ [CRIAR]: erro(429, "LIMITE_DE_CONTA_NOVA") });
+    const { usuario } = abrir([TERRACO]);
+
+    await usuario.click(await screen.findByRole("button", { name: "Criar convite" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Contas novas criam até 3 convites por dia. Tente de novo amanhã.",
+    );
+  });
+
+  it("cenarioInvalidoRecarregaALista", async () => {
+    const pedidos = prepararRespostas({
+      [CRIAR]: erro(422, "CENARIO_INVALIDO"),
+      [CENARIOS]: { status: 200, corpo: { cenarios: [TERRACO] } },
+    });
+    const { usuario } = abrir([TERRACO, PRAIA]);
+
+    await usuario.click(await screen.findByRole("radio", { name: "Praia" }));
+    await usuario.click(botaoCriar());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Esse cenário não está disponível agora. Escolha outro.",
+    );
+    expect(await screen.findByText("Cenário: Terraço.")).toBeInTheDocument();
+    expect(pedidosDe(pedidos, CENARIOS)).toHaveLength(1);
+  });
+
+  it("criadoPedeAssentoEVaiAoEncontro", async () => {
+    const pedidos = prepararRespostas({ [CRIAR]: CRIADO, [ASSENTO]: { status: 200 } });
+    const { usuario, navegarParaPagina } = abrir([TERRACO]);
+
+    await usuario.click(await screen.findByRole("button", { name: "Criar convite" }));
+
+    await vi.waitFor(() => {
+      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/");
+    });
+    expect(pedidos.map((pedido) => pedido.chave)).toEqual([CRIAR, ASSENTO]);
+  });
+});

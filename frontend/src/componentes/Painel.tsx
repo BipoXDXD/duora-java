@@ -36,8 +36,17 @@ interface TelaDoPainel {
   conteudo: ReactNode;
 }
 
-function linkDoConvite(token: string | null): string {
-  return `${window.location.origin}/#convite=${token ?? ""}`;
+/**
+ * O terraço anônimo abre o convite na raiz; o encontro privado (com `encontroId`), em /convite, a
+ * tela que exige conta e guarda o convite durante o login.
+ */
+export function linkDoConvite(
+  token: string | null,
+  encontroId: string | null,
+  origem: string = window.location.origin,
+): string {
+  const caminho = encontroId === null ? "/" : "/convite";
+  return `${origem}${caminho}#convite=${token ?? ""}`;
 }
 
 function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
@@ -64,13 +73,21 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
           />
         ),
       };
-    case "convite":
+    case "convite": {
+      const encontroId = estado.visao.encontroId ?? null;
       return {
         visaoDoPar: estado.visao,
         instrucao:
           "Mande o convite para a outra pessoa. O terraço abre sozinho quando ela entrar; deixe esta janela aberta.",
-        conteudo: <Convite link={linkDoConvite(estado.visao.convite)} aoCopiar={props.aoCopiarConvite} />,
+        conteudo: (
+          <Convite
+            link={linkDoConvite(estado.visao.convite, encontroId)}
+            aoCopiar={props.aoCopiarConvite}
+            privado={encontroId !== null}
+          />
+        ),
       };
+    }
     case "montagem":
       return {
         visaoDoPar: estado.visao,

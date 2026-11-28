@@ -77,6 +77,8 @@ export interface Visao {
   abertura: VisaoAbertura | null;
   /** Resumo SHA-256 (hex) do convite da sala, nos dois assentos e em toda fase: reconhece o próprio link. */
   conviteDaSala: string;
+  /** Id do encontro ligado a contas (privado ou pareado); o terraço anônimo não tem e o servidor omite o campo. */
+  encontroId?: string | null;
 }
 
 /** A abertura ainda espera os dois: sem instrução, sem peças no painel, só as lanternas na cena. */
