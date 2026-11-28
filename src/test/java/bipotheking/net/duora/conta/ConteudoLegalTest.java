@@ -61,6 +61,17 @@ class ConteudoLegalTest {
             EMAIL_DO_ENCARREGADO);
   }
 
+  /** A fila e o pareamento (Etapa 4) estão em "O que tratamos", sem cópia dos dados na fila. */
+  @Test
+  void privacidadeTrazAFilaEOPareamento() {
+    assertThat(texto(DocumentoLegal.PRIVACIDADE))
+        .contains(
+            "Fila e pareamento:",
+            "usamos idade, intenções, ajustes de busca, dados de namoro (com seu consentimento) e"
+                + " a área de cerca de 5 km para achar alguém compatível. Nada disso é copiado para"
+                + " a fila.");
+  }
+
   /** A conferência do documento saiu da Didit (ADR 0007): a política não pode citá-la. */
   @Test
   void privacidadeNaoCitaADidit() {

@@ -105,6 +105,29 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
         .doesNotContainAnyElementsOf(POLITICAS_POR_LINHA.keySet());
   }
 
+  /**
+   * Cada tabela da Etapa 4 tem a sua linha na tabela de retenção (E1, P4, P5, P6, E5 e P9), com
+   * política ou em {@link #LINHAS_SEM_POLITICA}.
+   */
+  @Test
+  void linhasDaEtapa4EstaoNaTabela() throws IOException {
+    List<String> daEtapa4 =
+        List.of(
+            "Avisos de tempo real (fila e encontro)",
+            "Pares que não voltam a se encontrar",
+            "Cenários que você já jogou",
+            "Lugar na fila de espera",
+            "Inscrição de avisos do navegador",
+            "Tempo de espera na fila, sem identificar a conta");
+
+    assertThat(tabelaDeRetencao()).containsKeys(daEtapa4.toArray(String[]::new));
+    assertThat(daEtapa4)
+        .allSatisfy(dado ->
+            assertThat(POLITICAS_POR_LINHA.containsKey(dado) || LINHAS_SEM_POLITICA.contains(dado))
+                .as(dado)
+                .isTrue());
+  }
+
   /** As linhas da tabela da seção de retenção: dado para o texto do prazo. */
   private static Map<String, String> tabelaDeRetencao() throws IOException {
     String documento;
