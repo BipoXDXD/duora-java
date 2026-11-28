@@ -55,9 +55,10 @@ export interface DadosDoEncontrar {
   localizacao: SituacaoDaLocalizacao;
 }
 
-/** O que o loader de /encontrar/fila entrega. */
+/** O que o loader de /encontrar/fila entrega; `movimento` é null quando a leitura falha, como no /encontrar. */
 export interface DadosDaFila {
   fila: EstadoNaFila | null;
+  movimento: Movimento | null;
   localizacao: SituacaoDaLocalizacao;
 }
 
@@ -277,13 +278,14 @@ export function criarRotas({
             path: "encontrar/fila",
             loader: () =>
               comContaAtiva(clienteDeConsulta, async (): Promise<DadosDaFila> => {
-                const [fila, localizacao] = await Promise.all([
+                const [fila, movimento, localizacao] = await Promise.all([
                   clienteDeConsulta.query(consultaDaFila),
+                  clienteDeConsulta.query({ ...consultaDoMovimento, retry: false }).catch(() => null),
                   clienteDeConsulta.query(consultaDaLocalizacao),
                 ]);
-                return { fila, localizacao };
+                return { fila, movimento, localizacao };
               }),
-            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).FILA),
+            lazy: async () => ({ Component: (await import("../telas/encontrar/Fila")).Fila }),
           },
           {
             path: "encontrar/convite",

@@ -27,6 +27,20 @@ export const ENCONTRAR = {
 export const FILA = {
   titulo: "Na fila",
   tituloDaAba: "Na fila · Duora",
+  tituloDaAbaPareado: "Encontramos alguém · Duora",
+  vazioComAvisos: "Ninguém compatível agora. Se você sair, avisamos quando alguém compatível estiver esperando.",
+  limiteDosAvisos: "No máximo um aviso por dia, nunca entre 22h e 8h.",
+  vazioSemAvisos: "Ninguém compatível agora. Fique nesta tela ou ative os avisos.",
+  pareado: "Encontramos alguém. Abrindo o encontro…",
+  assentoPerdido: "O encontro não começou a tempo e você saiu da fila.",
+  conexaoInstavel: "Conexão instável. Tentando reconectar…",
+  substituido: "A fila está aberta em outra aba.",
+  usarEstaAba: "Usar esta aba",
+  sairDaFila: "Sair da fila",
+  saindo: "Saindo…",
+  falhaAoSair: "Não conseguimos tirar você da fila. Tente de novo.",
+  foraDaFila: "Você não está mais na fila.",
+  entrarDeNovo: "Entrar na fila de novo",
 } as const;
 
 export const CRIAR_CONVITE = {
