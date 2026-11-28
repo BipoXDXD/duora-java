@@ -1,6 +1,7 @@
 package bipotheking.net.duora.sala.infra;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.sala.EstadoNaFila;
 import bipotheking.net.duora.sala.dominio.EntradaNaFila;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
 import java.sql.ResultSet;
@@ -8,12 +9,17 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 /** {@link RepositorioDaFila} sobre a tabela {@code fila_espera} (V53). */
 @Component
@@ -26,9 +32,11 @@ class FilaJdbc implements RepositorioDaFila {
   private static final String CHAVE_DO_CICLO = "duora.ciclo-de-pareamento";
 
   private final JdbcClient jdbc;
+  private final JsonMapper json;
 
-  FilaJdbc(JdbcClient jdbc) {
+  FilaJdbc(JdbcClient jdbc, JsonMapper json) {
     this.jdbc = jdbc;
+    this.json = json;
   }
 
   @Override
@@ -153,6 +161,38 @@ class FilaJdbc implements RepositorioDaFila {
             """)
         .param("conta", conta.valor())
         .update();
+  }
+
+  @Override
+  public Map<ContaId, EstadoNaFila> ultimosEstadosPublicados(Collection<ContaId> contas) {
+    if (contas.isEmpty()) {
+      return Map.of();
+    }
+    Map<ContaId, EstadoNaFila> estados = new HashMap<>();
+    jdbc.sql(
+            """
+            select distinct on (conta_id) conta_id, nome, dados::text as dados
+            from evento_conta
+            where conta_id in (:contas) and nome in ('fila.estado', 'fila.pareado')
+            order by conta_id, seq desc
+            """)
+        .param("contas", contas.stream().map(ContaId::valor).toList())
+        .query(rs -> {
+          if ("fila.estado".equals(rs.getString("nome"))) {
+            ContaId conta = new ContaId(rs.getObject("conta_id", UUID.class));
+            lerEstado(rs.getString("dados")).ifPresent(estado -> estados.put(conta, estado));
+          }
+        });
+    return Map.copyOf(estados);
+  }
+
+  /** Um estado gravado que não se lê mais (formato antigo) conta como ausente. */
+  private Optional<EstadoNaFila> lerEstado(String dados) {
+    try {
+      return Optional.of(json.readValue(dados, EstadoNaFila.class));
+    } catch (JacksonException ilegivel) {
+      return Optional.empty();
+    }
   }
 
   private static EntradaNaFila entrada(ResultSet rs, int linha) throws SQLException {

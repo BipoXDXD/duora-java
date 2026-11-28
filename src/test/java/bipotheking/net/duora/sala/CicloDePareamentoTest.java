@@ -12,6 +12,7 @@ import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.ParPareado;
@@ -320,8 +321,12 @@ class CicloDePareamentoTest extends BancoDeTeste {
   @Test
   void doisCiclosSimultaneosNaoPassamDaCapacidade() throws Exception {
     quatroNaFila();
+    // Lote de 2: sem a trava do ciclo, cada um pegaria um par diferente (skip locked) e os dois
+    // abririam a única vaga, porque calculam as vagas antes de qualquer abertura.
+    CountDownLatch osDoisAbrindo = new CountDownLatch(2);
+    AberturaDeEncontro esperaOOutro = esperaOOutroAbrir(abertura, osDoisAbrindo);
 
-    simultaneos(cicloCom(1, abertura), cicloCom(1, abertura));
+    simultaneos(cicloCom(1, 2, esperaOOutro), cicloCom(1, 2, esperaOOutro));
 
     assertThat(ocupacao.ativos()).isEqualTo(1);
     assertThat(
@@ -398,6 +403,50 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void estadoPublicadoPorOutraInstanciaEPublicadoDeNovo() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ciclo.executar();
+    EstadoNaFila outro = EstadoNaFila.aguardandoVaga(INICIO, 3, null);
+    transacao.executeWithoutResult(
+        _ -> canal.publicar(ana.id(), new Evento(Fila.EVENTO_ESTADO, outro)));
+
+    ciclo.executar();
+
+    List<JsonNode> estados = eventosDe(ana, "fila.estado");
+    assertThat(estados).hasSize(3);
+    assertThat(estados.getLast().get("situacao").asString()).isEqualTo("AGUARDANDO_COMPATIVEL");
+  }
+
+  @Test
+  void depoisDoReinicioOEstadoQueMudouEPublicado() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ciclo.executar();
+    naFila(contas.criarReal("Rui", NASCIMENTO));
+    naFila(contas.criarReal("Rita", NASCIMENTO));
+    ciclo.executar();
+    // Outra instância, sem memória dos ciclos anteriores, e com uma vaga só: Ana espera vaga.
+    CicloDePareamento depoisDoReinicio = cicloCom(1, abertura);
+
+    depoisDoReinicio.executar();
+
+    JsonNode estado = ultimo(ana, "fila.estado");
+    assertThat(estado.get("situacao").asString()).isEqualTo("AGUARDANDO_VAGA");
+    assertThat(estado.get("posicao").asInt()).isEqualTo(1);
+  }
+
+  @Test
+  void cicloNovoSemMudancaNaoPublica() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    long antes = eventos();
+
+    cicloCom(config.maximoSimultaneos(), abertura).executar();
+    ciclo.executar();
+
+    assertThat(eventos()).isEqualTo(antes);
+    assertThat(eventosDe(ana, "fila.estado")).hasSize(1);
+  }
+
+  @Test
   void cicloComATravaPresaEPulado() throws Exception {
     ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
     naFila(contas.criar("Bia", NASCIMENTO));
@@ -422,13 +471,13 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   private CicloDePareamento cicloCom(int maximo, AberturaDeEncontro aberturaDoCiclo) {
+    return cicloCom(maximo, config.lote(), aberturaDoCiclo);
+  }
+
+  private CicloDePareamento cicloCom(int maximo, int lote, AberturaDeEncontro aberturaDoCiclo) {
     ConfigDoPareamento comMaximo =
         new ConfigDoPareamento(
-            config.ciclo(),
-            config.prazoParaEntrar(),
-            config.ausenciaMaxima(),
-            maximo,
-            config.lote());
+            config.ciclo(), config.prazoParaEntrar(), config.ausenciaMaxima(), maximo, lote);
     return new CicloDePareamento(
         repositorio,
         perfis,
@@ -442,6 +491,23 @@ class CicloDePareamentoTest extends BancoDeTeste {
         comMaximo,
         relogio,
         new SimpleMeterRegistry());
+  }
+
+  /** Cada abertura espera a do outro ciclo chegar (até 2 s), para os dois abrirem juntos. */
+  private static AberturaDeEncontro esperaOOutroAbrir(
+      AberturaDeEncontro real, CountDownLatch osDoisAbrindo) {
+    return new AberturaDelegada(real) {
+      @Override
+      public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
+        osDoisAbrindo.countDown();
+        try {
+          osDoisAbrindo.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException interrompida) {
+          Thread.currentThread().interrupt();
+        }
+        return super.abrirPareado(par, cenarioId);
+      }
+    };
   }
 
   private static AberturaDeEncontro falhaNaSegunda(AberturaDeEncontro real) {

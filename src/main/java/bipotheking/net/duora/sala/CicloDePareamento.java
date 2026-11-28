@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -76,14 +75,6 @@ public class CicloDePareamento {
   private final Clock relogio;
   private final MeterRegistry metricas;
   private final Counter pares;
-
-  /**
-   * O último {@code fila.estado} que cada conta esperando recebeu deste ciclo, para publicar só
-   * quando muda. Fica em memória: depois de um reinício, cada conta recebe o estado uma vez de
-   * novo. Quem o ciclo ainda não viu usa como referência o estado de antes do ciclo, o mesmo que a
-   * entrada na fila publicou.
-   */
-  private final Map<ContaId, EstadoNaFila> publicados = new ConcurrentHashMap<>();
 
   CicloDePareamento(
       RepositorioDaFila repositorio,
@@ -151,7 +142,6 @@ public class CicloDePareamento {
     Abertas abertas = new Abertas();
     Instant agora = relogio.instant();
     List<EntradaNaFila> lote = repositorio.travarLote(config.lote());
-    Map<ContaId, EstadoNaFila> antes = estados(lote, agora);
 
     Map<ContaId, EntradaNaFila> esperando = new LinkedHashMap<>();
     Map<String, List<EntradaNaFila>> porEncontro = new LinkedHashMap<>();
@@ -189,21 +179,23 @@ public class CicloDePareamento {
     seguemEsperando.addAll(devolvidas);
     seguemEsperando.sort(ORDEM_DE_CHEGADA);
     Map<ContaId, EstadoNaFila> depois = estados(seguemEsperando, agora);
-    envios.addAll(estadosQueMudaram(antes, depois));
+    envios.addAll(estadosQueMudaram(depois));
     if (!envios.isEmpty()) {
       canal.publicar(envios);
     }
-    aoTerminar(abertas, depois);
+    aoTerminar(abertas);
     return true;
   }
 
-  /** Um {@code fila.estado} para cada conta cujo estado não é o último que ela recebeu. */
-  private List<Envio> estadosQueMudaram(
-      Map<ContaId, EstadoNaFila> antes, Map<ContaId, EstadoNaFila> depois) {
+  /**
+   * Um {@code fila.estado} para cada conta cujo estado não é o último gravado para ela (por
+   * qualquer instância, antes ou depois de um reinício), lidos numa consulta só.
+   */
+  private List<Envio> estadosQueMudaram(Map<ContaId, EstadoNaFila> depois) {
+    Map<ContaId, EstadoNaFila> gravados = repositorio.ultimosEstadosPublicados(depois.keySet());
     List<Envio> envios = new ArrayList<>();
     depois.forEach((conta, estado) -> {
-      EstadoNaFila anterior = publicados.getOrDefault(conta, antes.get(conta));
-      if (!estado.equals(anterior)) {
+      if (!estado.equals(gravados.get(conta))) {
         envios.add(new Envio(conta, new Evento(Fila.EVENTO_ESTADO, estado)));
       }
     });
@@ -301,7 +293,7 @@ public class CicloDePareamento {
     try {
       aberto = abertura.abrirPareado(par, cenario);
     } catch (ErroDeNegocio | IllegalStateException recusa) {
-      LOG.warn("Par não aberto neste ciclo; segue na fila: {}", recusa.getMessage());
+      LOG.warn("Par não aberto neste ciclo; segue na fila ({})", recusa.getClass().getSimpleName());
       return Optional.empty();
     }
     abertas.registrar(aberto.encontroId());
@@ -345,14 +337,12 @@ public class CicloDePareamento {
     return estados;
   }
 
-  /** Depois do commit, guarda o que cada conta esperando recebeu e conta os pares. */
-  private void aoTerminar(Abertas abertas, Map<ContaId, EstadoNaFila> depois) {
+  /** Depois do commit, conta os pares formados. */
+  private void aoTerminar(Abertas abertas) {
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            publicados.keySet().retainAll(depois.keySet());
-            publicados.putAll(depois);
             pares.increment(abertas.quantas());
           }
         });
@@ -371,7 +361,9 @@ public class CicloDePareamento {
           new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
-              if (status == STATUS_ROLLED_BACK) {
+              // Revertida ou com o commit em dúvida: uma sala cancelada à toa volta pelo próximo
+              // ciclo, que devolve à fila os pares de encontro inativo.
+              if (status != STATUS_COMMITTED) {
                 cancelar();
               }
             }
@@ -387,7 +379,13 @@ public class CicloDePareamento {
     }
 
     private void cancelar() {
-      ids.forEach(abertura::cancelar);
+      for (String id : ids) {
+        try {
+          abertura.cancelar(id);
+        } catch (RuntimeException falha) {
+          LOG.error("Sala aberta por um ciclo revertido não foi cancelada", falha);
+        }
+      }
     }
   }
 }

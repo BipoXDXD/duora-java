@@ -1,8 +1,11 @@
 package bipotheking.net.duora.sala.dominio;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.sala.EstadoNaFila;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -49,4 +52,11 @@ public interface RepositorioDaFila {
 
   /** Desfaz o par: a conta volta a esperar, com a mesma hora de chegada e sem ausência. */
   void devolver(ContaId conta);
+
+  /**
+   * O último {@code fila.estado} gravado de cada conta, numa consulta só. Fica de fora a conta sem
+   * nenhum, com um que não se lê mais, ou cujo aviso mais recente da fila é um {@code fila.pareado}
+   * (o estado gravado antes dele não vale mais para o cliente).
+   */
+  Map<ContaId, EstadoNaFila> ultimosEstadosPublicados(Collection<ContaId> contas);
 }
