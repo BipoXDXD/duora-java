@@ -40,6 +40,9 @@ final class Sala {
   private final Instant abertaEm;
   private final Tipo tipo;
 
+  /** O convite da sala privada, guardado para voltar a valer se a entrada for desfeita. */
+  private final @Nullable Convite convitePrivado;
+
   /**
    * B de uma sala ligada a contas: fixo na pareada, definido na entrada do convidado na privada.
    */
@@ -75,6 +78,7 @@ final class Sala {
         limites,
         Tipo.ANONIMA,
         null,
+        null,
         abertaEm -> Retrato.aberto(criador, convite, abertaEm));
   }
 
@@ -86,6 +90,7 @@ final class Sala {
       LimitesSala limites,
       Tipo tipo,
       @Nullable Participante reservado,
+      @Nullable Convite convitePrivado,
       Function<Instant, Retrato> retratoInicial) {
     this.id = id;
     this.resumoConvite = resumoConvite;
@@ -95,6 +100,7 @@ final class Sala {
     this.abertaEm = relogio.instant();
     this.tipo = tipo;
     this.reservado = reservado;
+    this.convitePrivado = convitePrivado;
     this.ocupaVagaDesde = tipo == Tipo.PAREADA ? abertaEm : null;
     this.retrato = retratoInicial.apply(abertaEm);
   }
@@ -118,6 +124,7 @@ final class Sala {
         limites,
         Tipo.PAREADA,
         reservado,
+        null,
         abertaEm -> Retrato.reservado(criador, abertaEm, Optional.empty()));
   }
 
@@ -140,6 +147,7 @@ final class Sala {
         limites,
         Tipo.PRIVADA,
         null,
+        convite,
         abertaEm -> Retrato.reservado(criador, abertaEm, Optional.of(convite)));
   }
 
@@ -264,6 +272,35 @@ final class Sala {
       return sentado;
     }
     return Optional.of(vaga.assento());
+  }
+
+  /**
+   * Desfaz a reserva do convidado (a entrada voltou atrás): B fica vago, a sala deixa de ocupar
+   * vaga e o convite volta para a visão de A. Só enquanto o convidado não reivindicou o assento e a
+   * sala segue aberta.
+   *
+   * @return se a reserva foi desfeita e o convite vale de novo
+   */
+  boolean devolverConvite(ContaId convidado) {
+    trava.lock();
+    try {
+      Participante vaga = reservado;
+      Retrato atual = retratoVigente(relogio.instant());
+      if (convitePrivado == null
+          || vaga == null
+          || !convidado.equals(vaga.conta())
+          || reivindicados.contains(vaga.assento())
+          || atual.encerramento().isPresent()) {
+        return false;
+      }
+      reservado = null;
+      ocupaVagaDesde = null;
+      retrato = atual.comConvite(convitePrivado);
+    } finally {
+      trava.unlock();
+    }
+    LOG.info("Sala {}: reserva do convidado desfeita", id);
+    return true;
   }
 
   /** O id que a visão expõe: só a sala ligada a contas tem encontro. */

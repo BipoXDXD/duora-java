@@ -14,6 +14,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Hospeda os encontros de {@code sala} nas salas em memória até a Etapa 5. O encontro é a sala
@@ -48,24 +50,33 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   }
 
   /**
+   * Dentro de uma transação, a sala acompanha o desfecho dela: se a transação voltar atrás, a sala
+   * é cancelada e não fica órfã.
+   *
    * @throws IllegalArgumentException se o cenário não existe
    * @throws IllegalStateException se a conta não tem perfil público (não está ativa)
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code JA_EM_ENCONTRO}
    */
   @Override
   public ConvitePrivado abrirPrivado(ContaId criador, String cenarioId) {
     Cenario cenario = cenario(cenarioId);
     Salas.Privada privada = salas.criarPrivada(criador, apelido(criador), cenario);
+    seVoltarAtras(() -> salas.cancelar(privada.id()));
     return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
   }
 
   /**
+   * Dentro de uma transação, a entrada acompanha o desfecho dela: se a transação voltar atrás, o
+   * convite volta a valer.
+   *
    * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
-   *     está mais aberto
+   *     está mais aberto; {@code JA_EM_ENCONTRO} se o convidado já está num encontro
    * @throws IllegalStateException se o convidado não tem perfil público (não está ativo)
    */
   @Override
   public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
     Salas.EntradaPrivada entrada = salas.entrarPrivado(convite, convidado, apelido(convidado));
+    seVoltarAtras(() -> salas.devolverConvite(entrada.id(), convidado));
     return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
   }
 
@@ -104,6 +115,22 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
     return salas.encontrosAtivos().stream()
         .flatMap(sala -> sala.ocupaVagaDesde().stream())
         .toList();
+  }
+
+  /** Desfaz o efeito em memória se a transação em curso não chegar ao commit. */
+  private static void seVoltarAtras(Runnable desfazer) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCompletion(int status) {
+            if (status != STATUS_COMMITTED) {
+              desfazer.run();
+            }
+          }
+        });
   }
 
   private Cenario cenario(String cenarioId) {

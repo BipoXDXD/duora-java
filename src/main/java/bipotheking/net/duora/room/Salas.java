@@ -101,9 +101,13 @@ class Salas {
 
   /**
    * Cria a sala privada da conta: A com token descartado até reivindicar, B vago até alguém entrar
-   * pelo convite. Como a pareada, conta só no teto de memória.
+   * pelo convite. Como a pareada, conta só no teto de memória. A conta já em encontro é conferida
+   * aqui, no mesmo passo da criação, para duas criações simultâneas não abrirem duas salas.
+   *
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code JA_EM_ENCONTRO}
    */
   synchronized Privada criarPrivada(ContaId criador, Apelido apelido, Cenario cenario) {
+    exigirSemEncontro(criador);
     if (todas.size() >= limites.maximoTotal()) {
       descartarLapideMaisAntiga();
     }
@@ -131,16 +135,34 @@ class Salas {
    * Sincronizado para duas entradas com o mesmo convite não passarem as duas.
    *
    * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
-   *     existe, já foi usado ou a sala encerrou
+   *     existe, já foi usado ou a sala encerrou; {@code JA_EM_ENCONTRO} se o convidado já está num
+   *     encontro (conferido aqui, para duas entradas simultâneas não o porem em duas salas)
    */
   synchronized EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
     Sala sala =
         Optional.ofNullable(porConvitePrivado.get(Segredos.resumo(convite)))
             .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+    exigirSemEncontro(convidado);
     ContaId criador = sala.contaDoCriador().orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
     sala.receberConvidado(new Participante(Assento.B, apelido, resumoDescartado(), convidado));
     porConvitePrivado.remove(sala.resumoConvite(), sala);
     return new EntradaPrivada(sala.id(), criador, sala.cenario());
+  }
+
+  /**
+   * Desfaz a entrada do convidado na sala privada e põe o convite de volta no índice. Não faz nada
+   * se o convidado já reivindicou o assento ou a sala encerrou.
+   */
+  synchronized void devolverConvite(String salaId, ContaId convidado) {
+    porId(salaId)
+        .filter(sala -> sala.devolverConvite(convidado))
+        .ifPresent(sala -> porConvitePrivado.put(sala.resumoConvite(), sala));
+  }
+
+  private void exigirSemEncontro(ContaId conta) {
+    if (salaAtivaDe(conta).isPresent()) {
+      throw CodigoSala.JA_EM_ENCONTRO.erro();
+    }
   }
 
   /**

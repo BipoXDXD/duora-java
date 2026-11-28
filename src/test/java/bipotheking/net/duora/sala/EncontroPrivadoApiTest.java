@@ -166,6 +166,19 @@ class EncontroPrivadoApiTest extends BancoDeTeste {
     assertThat(deAna.get("encontroId").asString()).isEqualTo(encontroId);
     assertThat(deBruno.get("cenario").asString()).isEqualTo(Terraco.ID);
     assertThat(deAna.get("cenario").asString()).isEqualTo(Terraco.ID);
+  }
+
+  @Test
+  void conviteSaiDaVisaoDoCriadorDepoisDaEntrada() throws Exception {
+    ContaDeTeste ana = pronta("Ana");
+    ContaDeTeste bruno = pronta("Bruno");
+    JsonNode criado = lerJson(criar(ana, TERRACO, null).andExpect(status().isCreated()));
+    String encontroId = criado.get("encontroId").asString();
+    entrar(bruno, criado.get("convite").asString(), null).andExpect(status().isOk());
+    assento(bruno, encontroId).andExpect(status().isOk());
+
+    JsonNode deAna = lerJson(assento(ana, encontroId).andExpect(status().isOk()));
+
     assertThat(deAna.get("parceiro").get("nome").asString()).isEqualTo("Bruno");
     assertThat(deAna.get("convite").isNull()).isTrue();
   }

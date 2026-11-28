@@ -85,6 +85,12 @@ record Retrato(
     return new Retrato(estado, participantes, Optional.empty(), agora, ultimoContato, encerramento);
   }
 
+  /** O convite volta a valer (a entrada do convidado foi desfeita); não conta como ação. */
+  Retrato comConvite(Convite novo) {
+    return new Retrato(
+        estado, participantes, Optional.of(novo), ultimaAcao, ultimoContato, encerramento);
+  }
+
   /** Troca o resumo do token de um assento já ocupado: o token anterior deixa de valer. */
   Retrato comResumo(Assento assento, String resumoToken) {
     Participante atual = participantes.get(assento);
