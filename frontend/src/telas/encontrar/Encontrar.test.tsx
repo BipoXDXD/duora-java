@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EstadoNaFila, Movimento } from "../../api/fila";
 import type { MeuPerfil, Pendencia } from "../../api/perfil";
@@ -77,14 +78,19 @@ function renderizar({
     [
       { path: "/encontrar", loader: () => dados, Component: Encontrar },
       { path: "/encontrar/fila", element: <h1>Tela da fila</h1> },
+      { path: "/origem", element: <p>Tela anterior</p> },
     ],
-    { initialEntries: chegouNavegando ? ["/conta", "/encontrar"] : ["/encontrar"] },
+    { initialEntries: [chegouNavegando ? "/origem" : "/encontrar"] },
   );
+  acompanharNavegacao(roteador);
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
+  // A chegada por navegação: o teste aguarda antes de conferir o foco.
+  const chegada = chegouNavegando ? act(() => roteador.navigate("/encontrar")) : Promise.resolve();
+  return { chegada };
 }
 
 function botaoEntrar(): Promise<HTMLElement> {
@@ -97,7 +103,7 @@ afterEach(() => {
 
 describe("Encontrar", () => {
   it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
-    renderizar({ chegouNavegando: true });
+    await renderizar({ chegouNavegando: true }).chegada;
 
     expect(await screen.findByRole("heading", { level: 1, name: "Encontrar alguém" })).toHaveFocus();
   });

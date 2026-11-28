@@ -19,7 +19,9 @@
 // teclado numérico (teclado-de.png, teclado-ate.png), e o pedido de localização sem resposta precisa
 // falhar pela vigia de 20 s (localizacao-sem-resposta.png); com --encontrar, a conta ativa salva o
 // perfil e segue (PASSOS_DO_ENCONTRAR): Encontrar alguém (encontrar.png), a entrada na fila (fila.png),
-// o toque real em "Ativar avisos" (avisos.png), a fila com a fonte da página em 200% (fila-fonte-200.png,
+// o toque real em "Ativar avisos", o prompt nativo do Chrome aceito pelo UI Automator e os avisos
+// ativos na tela (avisos.png; o servidor precisa do push ligado com um par VAPID de teste, senão o
+// passo fica "pendente" no JSON e a rodada falha no fim), a fila com a fonte da página em 200% (fila-fonte-200.png,
 // o status precisa caber na largura, sem rolagem lateral) e Criar convite (convite.png), com os alvos
 // de toque medidos em cada tela. Resultado e
 // capturas em target/android/. Sai com código 1 em qualquer falha, inclusive a cada violação da
@@ -33,8 +35,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import {
-  Falha, PORTA_CDP, SAIDA, abrirNoChrome, capturarTela, criarAdb, exigirEmuladorPronto, prepararChrome,
-  resolverAdb,
+  Falha, PORTA_CDP, SAIDA, abrirNoChrome, capturarTela, criarAdb, exigirEmuladorPronto, lerTela,
+  prepararChrome, resolverAdb, tocarNo,
 } from './pwa-check.mjs';
 
 const NASCIMENTO = '1990-05-10';
@@ -118,6 +120,20 @@ export function alvosPequenos(medidas) {
   return medidas.filter(({ largura, altura }) => largura < ALVO_MINIMO_PX || altura < ALVO_MINIMO_PX);
 }
 
+const CHROME = 'com.android.chrome';
+const PROMPT_DE_NOTIFICACAO = /notifica/i;
+const BOTAO_DE_PERMITIR = /^(allow|permitir)$/i;
+
+/**
+ * O botão "Permitir" do prompt de permissão de notificações do Chrome, nos nós do UI Automator: só
+ * vale com o texto do prompt na tela (o "Allow" de outro diálogo não serve). `undefined` sem prompt.
+ */
+export function botaoDePermitirNotificacoes(nos) {
+  const doChrome = nos.filter((n) => n.package === CHROME);
+  if (!doChrome.some((n) => PROMPT_DE_NOTIFICACAO.test(n.texto))) return undefined;
+  return doChrome.find((n) => BOTAO_DE_PERMITIR.test(n.texto.trim()));
+}
+
 /**
  * O status da fila com a fonte em 200% continua legível: tem texto, cabe na largura da janela e a
  * página não rola para o lado. `medida` vem de MEDIR_STATUS.
@@ -157,7 +173,7 @@ function lerArgumentos() {
 
 /** Ajudantes avaliados na página: acham elementos como a pessoa os vê, por texto e rótulo. */
 const AJUDANTES = `
-  const texto = (el) => (el.textContent ?? '').replace(/\\s+/g, ' ').trim();
+  const texto = (el) => (el?.textContent ?? '').replace(/\\s+/g, ' ').trim();
   const titulo = (nome) => [...document.querySelectorAll('h1')].find((h) => texto(h) === nome);
   const botao = (nome) => [...document.querySelectorAll('button')].find((b) => texto(b) === nome);
   const link = (nome) => [...document.querySelectorAll('a')].find((a) => texto(a) === nome);
@@ -306,6 +322,10 @@ const MEDIR_STATUS = `(() => {
 /** Os textos que a rodada espera nas telas de encontrar (textos.ts do front). */
 const PERFIL_SALVO = 'Perfil salvo.';
 const RESULTADO_DOS_AVISOS = "!!document.querySelector('[data-testid=resultado-dos-avisos] p')";
+// Ativados, a Fila troca o convite de ativar pelo status do vazio com avisos (textos.ts do front).
+const VAZIO_COM_AVISOS = 'Ninguém compatível agora. Se você sair, avisamos quando alguém compatível estiver esperando.';
+const ESTADO_DA_FILA = "texto(document.querySelector('[data-testid=estado-da-fila]'))";
+const ESPERA_DO_PROMPT_MS = 15000;
 
 // ---- Log do spring-boot:run ------------------------------------------------
 
@@ -465,16 +485,41 @@ const EXECUTORES = {
   },
   medirAlvosDaFila: (contexto) => medirAlvos(contexto, 'fila'),
   capturarFila: (contexto) => capturar(contexto, 'fila'),
-  async ativarAvisos({ cdp, pagina, resultado }) {
-    // Toque de verdade: o pedido de permissão só sai com o gesto de quem usa.
+  async ativarAvisos({ adb, cdp, pagina, resultado }) {
+    // Toque de verdade: o pedido de permissão só sai com o gesto de quem usa. O prompt é nativo do
+    // Chrome, fora da página: o UI Automator o acha e toca em "Permitir".
     await tocar(cdp, pagina, "botao('Ativar avisos')", 'botão Ativar avisos');
-    await esperarNaPagina(pagina, RESULTADO_DOS_AVISOS, 'o resultado dos avisos');
-    resultado.avisos = await pagina.avaliar("texto(document.querySelector('[data-testid=resultado-dos-avisos]'))");
-    log(`avisos: ${resultado.avisos}`);
+    const permitir = await esperarPromptDeNotificacoes(adb);
+    const textoNaPagina = () => pagina.avaliar("texto(document.querySelector('[data-testid=resultado-dos-avisos]'))");
+    if (!permitir) {
+      const naTela = (await textoNaPagina()) ?? '';
+      resultado.avisos = {
+        estado: 'pendente',
+        motivo: `o prompt de notificações do Chrome não apareceu em ${ESPERA_DO_PROMPT_MS / 1000} s`,
+        naPagina: naTela,
+      };
+      log(`avisos pendente: ${JSON.stringify(resultado.avisos)}`);
+      return;
+    }
+    tocarNo(adb, permitir);
+    // Ou a tela vira a dos avisos ativos, ou o resultado da falha aparece no lugar do botão.
+    await esperarNaPagina(
+      pagina,
+      `${ESTADO_DA_FILA}.startsWith(${JSON.stringify(VAZIO_COM_AVISOS)}) || ${RESULTADO_DOS_AVISOS}`,
+      'os avisos ativos ou o resultado da falha',
+    );
+    const status = await pagina.avaliar(ESTADO_DA_FILA);
+    const naPagina = status.startsWith(VAZIO_COM_AVISOS) ? status : await textoNaPagina();
+    const permissao = await pagina.avaliar('Notification.permission');
+    const ativos = status.startsWith(VAZIO_COM_AVISOS) && permissao === 'granted';
+    resultado.avisos = { estado: ativos ? 'ativos' : 'falhou', prompt: true, permissao, naPagina };
+    log(`avisos: ${JSON.stringify(resultado.avisos)}`);
+    if (resultado.avisos.estado !== 'ativos') throw new Falha(`avisos não ficaram ativos depois de permitir: ${naPagina}`);
   },
   capturarAvisos: (contexto) => capturar(contexto, 'avisos'),
   async aumentarFonteDaFila({ pagina, resultado }) {
     // As medidas do front são em rem: a fonte da raiz em 200% faz o papel da fonte grande do navegador.
+    // É um proxy: não passa pela escala de fonte do Android (settings put system font_scale 2.0).
     await pagina.avaliar("(() => { document.documentElement.style.fontSize = '200%'; return true; })()");
     await esperar(1000);
     await pagina.avaliar("(() => { document.querySelector('[data-testid=estado-da-fila]').scrollIntoView({ block: 'center' }); return true; })()");
@@ -496,6 +541,17 @@ const EXECUTORES = {
   medirAlvosDoConvite: (contexto) => medirAlvos(contexto, 'convite'),
   capturarConvite: (contexto) => capturar(contexto, 'convite'),
 };
+
+/** Lê a tela nativa até o prompt de notificações aparecer; `undefined` se não vier no prazo. */
+async function esperarPromptDeNotificacoes(adb) {
+  const limite = Date.now() + ESPERA_DO_PROMPT_MS;
+  do {
+    const botao = botaoDePermitirNotificacoes(await lerTela(adb));
+    if (botao) return botao;
+    await esperar(1000);
+  } while (Date.now() < limite);
+  return undefined;
+}
 
 /** Guarda os alvos abaixo do mínimo da tela; o main() falha no fim se houver algum. */
 async function medirAlvos({ pagina, resultado }, tela) {
@@ -550,6 +606,9 @@ async function main() {
     // Um último olhar: uma violação depois da última captura também derruba a rodada.
     await esperar(1000);
     pagina.exigirSemViolacao();
+    if (resultado.avisos?.estado === 'pendente') {
+      throw new Falha(`avisos pendentes: ${resultado.avisos.motivo}`);
+    }
     const pequenos = Object.entries(resultado.alvosPequenos ?? {}).filter(([, lista]) => lista.length);
     if (pequenos.length) {
       throw new Falha(`alvos de toque abaixo de ${ALVO_MINIMO_PX}px: ${JSON.stringify(Object.fromEntries(pequenos))}`);

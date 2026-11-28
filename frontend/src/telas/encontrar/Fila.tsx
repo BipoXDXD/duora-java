@@ -4,7 +4,7 @@ import { useLoaderData, useNavigate } from "react-router";
 import { pedirAssento } from "../../api/encontros";
 import { lerEstadoNaFila, lerPareado, obterFila, sairDaFila, type EstadoNaFila } from "../../api/fila";
 import { ErroHttp } from "../../api/http";
-import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, DICA, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, DICA, FOCAVEL_POR_SCRIPT, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { canal as canalDaAba, type Canal } from "../../eventos/canal";
 import { useAoReconectar, useEstadoDaConexao, useEvento } from "../../eventos/useEvento";
 import { avisosAtivos as lerAvisosDoNavegador } from "../../notificacao/avisos";
@@ -36,7 +36,6 @@ const ALERTA = [
   "grid gap-(--e-1) justify-items-start text-[0.9375rem] leading-[1.45] text-coral empty:hidden",
   "focus:not-focus-visible:[outline:none]",
 ].join(" ");
-const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
 
 export interface PropsDaFila {
   /** O canal SSE (o da aba, por padrão; os testes passam um em memória). */

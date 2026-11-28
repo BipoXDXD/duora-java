@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  alvosPequenos, cabecalhoDaCsp, linkNaBase, passosDaRodada, statusLegivel, tecladoNumericoAberto,
+  alvosPequenos, botaoDePermitirNotificacoes, cabecalhoDaCsp, linkNaBase, passosDaRodada, statusLegivel, tecladoNumericoAberto,
   ultimoLinkDoLog,
 } from './conta-check.mjs';
 
@@ -67,6 +67,16 @@ test('encontrarCapturaAsTelasDeEncontrar', () => {
   }
   assert.ok(depoisDe('capturarFila', 'ativarAvisos') && depoisDe('ativarAvisos', 'capturarAvisos'), passos.join(', '));
   assert.equal(passosDaRodada({ perfil: true, encontrar: true }).filter((p) => p === 'confirmarIdade').length, 1);
+});
+
+test('permitirSoComOPromptDeNotificacoesDoChrome', () => {
+  const no = (texto, pacote = 'com.android.chrome') => ({ texto, package: pacote, x: 1, y: 2 });
+  const prompt = [no('localhost:8080 wants to send notifications'), no('Block'), no('Allow')];
+
+  assert.equal(botaoDePermitirNotificacoes(prompt)?.texto, 'Allow');
+  assert.equal(botaoDePermitirNotificacoes([no('localhost quer enviar notificações'), no('Permitir')])?.texto, 'Permitir');
+  assert.equal(botaoDePermitirNotificacoes([no('Use your location?'), no('Allow')]), undefined);
+  assert.equal(botaoDePermitirNotificacoes([no('wants to send notifications', 'com.android.systemui'), no('Allow', 'com.android.systemui')]), undefined);
 });
 
 test('statusCortadoOuComRolagemLateralNaoELegivel', () => {

@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CenarioDoConvite } from "../../api/encontros";
 import { pedidosDe, prepararRespostas, type RespostaFalsa } from "../../teste/respostasFalsas";
@@ -26,15 +27,21 @@ function abrir(cenarios: CenarioDoConvite[], chegouNavegando = false) {
   cliente.setQueryData(["encontros", "cenarios"], cenarios);
   const navegarParaPagina = vi.fn<(url: string) => void>();
   const roteador = createMemoryRouter(
-    [{ path: "/encontrar/convite", element: <CriarConvite navegarParaPagina={navegarParaPagina} /> }],
-    { initialEntries: chegouNavegando ? ["/encontrar", "/encontrar/convite"] : ["/encontrar/convite"] },
+    [
+      { path: "/encontrar/convite", element: <CriarConvite navegarParaPagina={navegarParaPagina} /> },
+      { path: "/origem", element: <p>Tela anterior</p> },
+    ],
+    { initialEntries: [chegouNavegando ? "/origem" : "/encontrar/convite"] },
   );
+  acompanharNavegacao(roteador);
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
-  return { usuario: userEvent.setup(), navegarParaPagina };
+  // A chegada por navegação: o teste aguarda antes de conferir o foco.
+  const chegada = chegouNavegando ? act(() => roteador.navigate("/encontrar/convite")) : Promise.resolve();
+  return { usuario: userEvent.setup(), navegarParaPagina, chegada };
 }
 
 function botaoCriar(): HTMLElement {
@@ -49,7 +56,7 @@ describe("CriarConvite", () => {
   it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
     prepararRespostas({});
 
-    abrir([TERRACO], true);
+    await abrir([TERRACO], true).chegada;
 
     expect(await screen.findByRole("heading", { level: 1, name: "Encontro privado" })).toHaveFocus();
   });

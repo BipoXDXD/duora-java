@@ -10,6 +10,7 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,6 +139,39 @@ class AxeEncontrarIT extends ContaE2eBase {
     assertThat(alerta).hasText("Muitas tentativas. Tente de novo em 1 minuto.");
     assertThat(alerta).isFocused();
     assertSemViolacoes(page, "encontrar: erro de limite");
+  }
+
+  /**
+   * Entrar na fila é navegação interna: o botão some com a tela e o foco vai ao título da fila. O
+   * F5 depois disso é uma carga do documento (a key da rota sobrevive no history.state) e não mexe
+   * no foco.
+   */
+  @Test
+  void chegadaNaFilaFocaOTituloERecargaNao(Participantes participantes) {
+    Page page = encontrar(participantes, PERFIL_PRONTO, null, SEM_MOVIMENTO);
+    AtomicBoolean entrou = new AtomicBoolean();
+    page.route(
+        "**/api/fila",
+        rota -> {
+          if ("POST".equals(rota.request().method())) {
+            entrou.set(true);
+          }
+          if (entrou.get()) {
+            json(rota, 200, NA_FILA);
+          } else {
+            rota.fallback();
+          }
+        });
+    page.route("**/api/eventos*", rota -> {});
+
+    entrarNaFila(page).click();
+
+    Locator titulo =
+        page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Na fila"));
+    assertThat(titulo).isFocused();
+    page.reload();
+    assertThat(titulo).isVisible();
+    assertThat(titulo).not().isFocused();
   }
 
   /**

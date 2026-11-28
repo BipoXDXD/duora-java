@@ -3,7 +3,15 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link } from "react-router";
 import { criarConvite, pedirAssento } from "../../api/encontros";
 import { ErroHttp, novaChaveDeIdempotencia } from "../../api/http";
-import { BOTAO_PRIMARIO, DICA, LINK_DE_ACAO, LINK_DE_SAIDA, ROTULO, TITULO_DA_CASCA } from "../../componentes/estilos";
+import {
+  BOTAO_PRIMARIO,
+  DICA,
+  LINK_DE_ACAO,
+  LINK_DE_SAIDA,
+  ROTULO,
+  FOCAVEL_POR_SCRIPT,
+  TITULO_DA_CASCA,
+} from "../../componentes/estilos";
 import { consultaDosCenariosDoConvite } from "../../rotas/consultas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
@@ -16,7 +24,6 @@ const GRUPO = "m-0 p-0 min-w-0 border-0";
 const LEGENDA = `${ROTULO} p-0 mb-(--e-2)`;
 const OPCAO = "flex items-center gap-(--e-3) min-h-[44px] leading-[1.45] cursor-pointer";
 const MARCA = "size-5 flex-none accent-ambar cursor-pointer";
-const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
 const ALERTA = "m-0 text-[0.9375rem] leading-[1.45] text-coral empty:hidden focus:[outline:none]";
 
 interface Falha {

@@ -6,6 +6,7 @@ import type { MeuPerfil } from "../../api/perfil";
 import {
   BOTAO_PRIMARIO,
   DICA,
+  FOCAVEL_POR_SCRIPT,
   LINK_DE_ACAO,
   LINK_DE_SAIDA,
   TITULO_DA_CASCA,
@@ -24,7 +25,6 @@ const ID_DO_PRIVADO = "encontrar-privado";
 const ID_DO_BLOQUEIO = "encontrar-bloqueio";
 
 const PARAGRAFO = "m-0 text-texto-2 text-[1.125rem] leading-[1.5] max-w-[46ch]";
-const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
 const LINK_EM_LINHA = "text-ambar font-semibold underline underline-offset-4 hover:text-ambar-claro";
 
 /** Espera padrão quando o 429 chega sem Retry-After. */

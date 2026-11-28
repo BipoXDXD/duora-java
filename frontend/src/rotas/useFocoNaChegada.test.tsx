@@ -1,8 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
-import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate } from "react-router";
+import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate, type InitialEntry } from "react-router";
 import { describe, expect, it } from "vitest";
+import { acompanharNavegacao } from "./navegacaoNoDocumento";
 import { useFocoNaChegada } from "./useFocoNaChegada";
 
 function Destino() {
@@ -37,7 +38,7 @@ function Moldura() {
   );
 }
 
-function renderizar(inicio: string) {
+function renderizar(inicio: InitialEntry) {
   const roteador = createMemoryRouter(
     [
       {
@@ -50,6 +51,7 @@ function renderizar(inicio: string) {
     ],
     { initialEntries: [inicio] },
   );
+  acompanharNavegacao(roteador);
   render(<RouterProvider router={roteador} />);
 }
 
@@ -64,6 +66,13 @@ describe("useFocoNaChegada", () => {
 
   it("primeiraCargaNaoMexeNoFoco", async () => {
     renderizar("/destino");
+
+    expect(await screen.findByRole("heading", { name: "Destino" })).not.toHaveFocus();
+  });
+
+  it("recargaDepoisDeNavegarNaoMexeNoFoco", async () => {
+    // Depois de uma navegação interna, a key fica no history.state e volta no F5.
+    renderizar({ pathname: "/destino", key: "chave-que-sobreviveu-ao-f5" });
 
     expect(await screen.findByRole("heading", { name: "Destino" })).not.toHaveFocus();
   });

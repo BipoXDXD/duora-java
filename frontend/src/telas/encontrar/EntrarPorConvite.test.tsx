@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
+import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Conta } from "../../api/estadoDaConta";
 import type { DadosDoConvite } from "../../rotas/rotas";
@@ -21,19 +22,29 @@ function erro(status: number, codigo: string, cabecalhos: Record<string, string>
 }
 
 /** Abre a tela com o que o loader de /convite entregaria. */
-function abrir(dados: DadosDoConvite, opcoesDoUsuario: Parameters<typeof userEvent.setup>[0] = {}) {
+function abrir(
+  dados: DadosDoConvite,
+  opcoesDoUsuario: Parameters<typeof userEvent.setup>[0] = {},
+  chegouNavegando = false,
+) {
   const navegarParaPagina = vi.fn<(url: string) => void>();
   const roteador = createMemoryRouter(
-    [{ path: "/convite", loader: () => dados, element: <EntrarPorConvite navegarParaPagina={navegarParaPagina} /> }],
-    { initialEntries: ["/convite"] },
+    [
+      { path: "/convite", loader: () => dados, element: <EntrarPorConvite navegarParaPagina={navegarParaPagina} /> },
+      { path: "/origem", element: <p>Tela anterior</p> },
+    ],
+    { initialEntries: [chegouNavegando ? "/origem" : "/convite"] },
   );
+  acompanharNavegacao(roteador);
   const cliente = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   render(
     <QueryClientProvider client={cliente}>
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
-  return { usuario: userEvent.setup(opcoesDoUsuario), navegarParaPagina };
+  // A chegada por navegação: o teste aguarda antes de conferir o foco.
+  const chegada = chegouNavegando ? act(() => roteador.navigate("/convite")) : Promise.resolve();
+  return { usuario: userEvent.setup(opcoesDoUsuario), navegarParaPagina, chegada };
 }
 
 function botaoEntrar(): HTMLElement {
@@ -46,6 +57,14 @@ afterEach(() => {
 });
 
 describe("EntrarPorConvite", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
+    prepararRespostas({});
+
+    await abrir({ conta: ATIVA, convite: "tok" }, {}, true).chegada;
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Convite para um encontro" })).toHaveFocus();
+  });
+
   it("abrirNaoGastaOConvite", async () => {
     const pedidos = prepararRespostas({ [ENTRAR]: ENTROU });
 
