@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Registro das salas em memória, indexado pelo resumo SHA-256 dos tokens de assento e de convite.
+ * Os convites privados (entre contas) têm um índice próprio, separado do terraço anônimo: um
+ * convite de um não abre a sala do outro.
  */
 @Component
 class Salas {
@@ -28,6 +30,7 @@ class Salas {
   private final Set<Sala> todas = ConcurrentHashMap.newKeySet();
   private final Map<String, Sala> porAssento = new ConcurrentHashMap<>();
   private final Map<String, Sala> porConvite = new ConcurrentHashMap<>();
+  private final Map<String, Sala> porConvitePrivado = new ConcurrentHashMap<>();
 
   Salas(Clock relogio, LimitesSala limites) {
     this.relogio = relogio;
@@ -36,6 +39,12 @@ class Salas {
 
   /** Pessoa já sentada numa sala, identificada pelo cookie. */
   record Assentado(Sala sala, Assento assento) {}
+
+  /** A sala privada recém-criada e o convite dela, que só quem criou recebe. */
+  record Privada(String id, Convite convite) {}
+
+  /** Quem entrou pelo convite privado: a sala e a conta que a criou. */
+  record EntradaPrivada(String id, ContaId criador, Cenario cenario) {}
 
   /** Resultado de criar ou entrar: o token vai só para o cookie. */
   record Entrada(String token, Visao visao) {
@@ -53,7 +62,7 @@ class Salas {
     if (todas.size() >= limites.maximoTotal()) {
       descartarLapideMaisAntiga();
     }
-    long ativas = todas.stream().filter(sala -> !sala.pareada() && sala.ativa()).count();
+    long ativas = todas.stream().filter(sala -> !sala.deContas() && sala.ativa()).count();
     if (ativas >= limites.maximoSalas() || todas.size() >= limites.maximoTotal()) {
       throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
     }
@@ -91,6 +100,72 @@ class Salas {
   }
 
   /**
+   * Cria a sala privada da conta: A com token descartado até reivindicar, B vago até alguém entrar
+   * pelo convite. Como a pareada, conta só no teto de memória. A conta já em encontro é conferida
+   * aqui, no mesmo passo da criação, para duas criações simultâneas não abrirem duas salas.
+   *
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code JA_EM_ENCONTRO}
+   */
+  synchronized Privada criarPrivada(ContaId criador, Apelido apelido, Cenario cenario) {
+    exigirSemEncontro(criador);
+    if (todas.size() >= limites.maximoTotal()) {
+      descartarLapideMaisAntiga();
+    }
+    if (todas.size() >= limites.maximoTotal()) {
+      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+    }
+    Convite convite = Convite.novo();
+    Participante dono = new Participante(Assento.A, apelido, resumoDescartado(), criador);
+    Sala sala = Sala.privada(Segredos.novoIdDeSala(), dono, convite, cenario, relogio, limites);
+    todas.add(sala);
+    porConvitePrivado.put(convite.resumo(), sala);
+    LOG.info("Sala {} privada criada ({} no total)", sala.id(), todas.size());
+    return new Privada(sala.id(), convite);
+  }
+
+  /** Quem criou a sala do convite privado, enquanto ela espera o convidado. */
+  Optional<ContaId> criadorDoConvite(String convite) {
+    return Optional.ofNullable(porConvitePrivado.get(Segredos.resumo(convite)))
+        .filter(Sala::aguardandoConvidado)
+        .flatMap(Sala::contaDoCriador);
+  }
+
+  /**
+   * Reserva B da sala do convite privado para a conta; o convite sai do índice (uso único).
+   * Sincronizado para duas entradas com o mesmo convite não passarem as duas.
+   *
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
+   *     existe, já foi usado ou a sala encerrou; {@code JA_EM_ENCONTRO} se o convidado já está num
+   *     encontro (conferido aqui, para duas entradas simultâneas não o porem em duas salas)
+   */
+  synchronized EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
+    Sala sala =
+        Optional.ofNullable(porConvitePrivado.get(Segredos.resumo(convite)))
+            .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+    exigirSemEncontro(convidado);
+    ContaId criador = sala.contaDoCriador().orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+    sala.receberConvidado(new Participante(Assento.B, apelido, resumoDescartado(), convidado));
+    porConvitePrivado.remove(sala.resumoConvite(), sala);
+    return new EntradaPrivada(sala.id(), criador, sala.cenario());
+  }
+
+  /**
+   * Desfaz a entrada do convidado na sala privada e põe o convite de volta no índice. Não faz nada
+   * se o convidado já reivindicou o assento ou a sala encerrou.
+   */
+  synchronized void devolverConvite(String salaId, ContaId convidado) {
+    porId(salaId)
+        .filter(sala -> sala.devolverConvite(convidado))
+        .ifPresent(sala -> porConvitePrivado.put(sala.resumoConvite(), sala));
+  }
+
+  private void exigirSemEncontro(ContaId conta) {
+    if (salaAtivaDe(conta).isPresent()) {
+      throw CodigoSala.JA_EM_ENCONTRO.erro();
+    }
+  }
+
+  /**
    * Emite um token novo para o assento da conta; o anterior deixa de valer. Sincronizado para a
    * troca no índice acompanhar a ordem das trocas na sala.
    */
@@ -104,9 +179,11 @@ class Salas {
     return new Entrada(token, reivindicacao.visao());
   }
 
-  /** A sala pareada ativa da conta, se houver. */
+  /**
+   * A sala ligada a contas ativa da conta (pareada ou privada, com ou sem convidado), se houver.
+   */
   Optional<String> salaAtivaDe(ContaId conta) {
-    return pareadasAtivas().stream().filter(sala -> sala.daConta(conta)).map(Sala::id).findFirst();
+    return encontrosAtivos().stream().filter(sala -> sala.daConta(conta)).map(Sala::id).findFirst();
   }
 
   /** Se a conta já reivindicou o assento dela na sala. */
@@ -119,9 +196,9 @@ class Salas {
     porId(salaId).ifPresent(Sala::cancelar);
   }
 
-  /** Salas ligadas a contas que ainda estão ativas. */
-  List<Sala> pareadasAtivas() {
-    return todas.stream().filter(sala -> sala.pareada() && sala.ativa()).toList();
+  /** Salas ligadas a contas que ainda estão ativas, inclusive a privada à espera do convidado. */
+  List<Sala> encontrosAtivos() {
+    return todas.stream().filter(sala -> sala.deContas() && sala.ativa()).toList();
   }
 
   private Optional<Sala> porId(String salaId) {
@@ -164,6 +241,14 @@ class Salas {
     return todas.size();
   }
 
+  /** Esquece todas as salas. Existe para isolar os testes que dividem o mesmo contexto. */
+  synchronized void esquecerTodas() {
+    todas.clear();
+    porAssento.clear();
+    porConvite.clear();
+    porConvitePrivado.clear();
+  }
+
   /** Expira salas inativas e esquece lápides vencidas. */
   synchronized void varrer() {
     for (Sala sala : todas) {
@@ -187,6 +272,7 @@ class Salas {
     todas.remove(sala);
     sala.resumosDeAssento().forEach(resumo -> porAssento.remove(resumo, sala));
     porConvite.remove(sala.resumoConvite(), sala);
+    porConvitePrivado.remove(sala.resumoConvite(), sala);
     LOG.info("Sala {} removida", sala.id());
   }
 }
