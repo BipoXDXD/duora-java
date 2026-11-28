@@ -5,7 +5,7 @@ import type { Visao, VisaoAbertura } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { EstadoDaSessao } from "../sessao/tipos";
 import { renderComCenario } from "../teste/comCenario";
-import { Painel } from "./Painel";
+import { linkDoConvite, Painel } from "./Painel";
 import { stubarFetch } from "../teste/fetchFalso";
 
 const ENCERRADO: EstadoDaSessao = {
@@ -171,5 +171,15 @@ describe("Painel", () => {
     const som = container.querySelector("#som");
     expect(som).not.toBeVisible();
     expect(som).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("linkDoConvite", () => {
+  it("linkDoConviteAnonimoUsaARaiz", () => {
+    expect(linkDoConvite("abc", null, "https://meetduora.com")).toBe("https://meetduora.com/#convite=abc");
+  });
+
+  it("linkDoConvitePrivadoUsaConvite", () => {
+    expect(linkDoConvite("abc", "enc-1", "https://meetduora.com")).toBe("https://meetduora.com/convite#convite=abc");
   });
 });

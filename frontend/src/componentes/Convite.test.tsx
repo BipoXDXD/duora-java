@@ -82,4 +82,12 @@ describe("Convite", () => {
       "O convite vale para uma entrada.",
     );
   });
+
+  it("privadoAvisaQuePrecisaDeConta", () => {
+    render(<Convite link={LINK} aoCopiar={vi.fn()} ehToque={false} privado />);
+
+    expect(screen.getByLabelText("Link para a outra pessoa")).toHaveAccessibleDescription(
+      "O convite vale para uma entrada. Quem recebe precisa ter conta no Duora.",
+    );
+  });
 });

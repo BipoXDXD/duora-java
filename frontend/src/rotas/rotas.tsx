@@ -289,7 +289,7 @@ export function criarRotas({
             path: "encontrar/convite",
             loader: (): Promise<CenarioDoConvite[]> =>
               comContaAtiva(clienteDeConsulta, () => clienteDeConsulta.query(consultaDosCenariosDoConvite)),
-            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).CRIAR_CONVITE),
+            lazy: async () => ({ Component: (await import("../telas/encontrar/CriarConvite")).CriarConvite }),
           },
           {
             // Aberta também sem sessão: quem não pode usar o convite agora o leva guardado para
@@ -298,7 +298,9 @@ export function criarRotas({
             loader: carregarConvite,
             // Sem revalidar: uma nova leitura com a tela aberta já não teria o convite, gasto na primeira.
             shouldRevalidate: () => false,
-            lazy: async () => telaProvisoria((await import("../telas/encontrar/textos")).ENTRAR_POR_CONVITE),
+            lazy: async () => ({
+              Component: (await import("../telas/encontrar/EntrarPorConvite")).EntrarPorConvite,
+            }),
           },
           { path: "*", Component: NaoEncontrada },
         ],
