@@ -8,9 +8,12 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -91,9 +94,24 @@ public class InscricoesDePush {
     repositorio.remover(conta, endpoint);
   }
 
-  /** Contas com inscrição e sem aviso desde {@code desde}, até {@code maximo}. */
+  /**
+   * Contas com inscrição e sem aviso desde {@code desde} (um aviso dado exatamente em {@code desde}
+   * conta como recente), até {@code maximo}: a primeira página de {@link #inscritasSemAvisoDesde}.
+   */
   public Set<ContaId> contasInscritasSemAvisoDesde(Instant desde, int maximo) {
-    return repositorio.contasSemAvisoDesde(desde, maximo);
+    return inscritasSemAvisoDesde(desde, null, maximo).stream()
+        .map(InscritaSemAviso::conta)
+        .collect(Collectors.toCollection(LinkedHashSet::new));
+  }
+
+  /**
+   * Uma página de contas com inscrição e sem aviso desde {@code desde}: as nunca avisadas primeiro,
+   * depois as avisadas há mais tempo, no empate pela conta. A página seguinte começa depois do
+   * último item desta, passado em {@code depoisDe} ({@code null} para a primeira).
+   */
+  public List<InscritaSemAviso> inscritasSemAvisoDesde(
+      Instant desde, @Nullable InscritaSemAviso depoisDe, int maximo) {
+    return repositorio.semAvisoDesde(desde, depoisDe, maximo);
   }
 
   public Optional<InscricaoDePush> porId(UUID id) {
