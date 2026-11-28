@@ -428,6 +428,20 @@ class EventosApiTest {
     assertThat(batimento.dados()).isEqualTo("{}");
   }
 
+  /** Outra instância gravou o evento: ninguém acorda este stream, e o batimento lê o banco. */
+  @Test
+  void batimentoEntregaEventoGravadoSemAcordar() throws Exception {
+    ClienteSse cliente = abrir(conta, "/api/eventos", Map.of());
+    cliente.proximo();
+
+    transacao.executeWithoutResult(status -> {
+      repositorio.travarConta(conta.id());
+      repositorio.gravar(conta.id(), new Evento(MARCADOR, Map.of()), Instant.now());
+    });
+
+    assertThat(cliente.proximo().evento()).isEqualTo(MARCADOR);
+  }
+
   @Test
   void encerrarStreamsFechaTodosDaConta() throws Exception {
     ClienteSse primeiro = abrir(conta, "/api/eventos", Map.of());
