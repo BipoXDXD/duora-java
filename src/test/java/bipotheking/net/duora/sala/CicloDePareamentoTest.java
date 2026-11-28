@@ -1,0 +1,655 @@
+package bipotheking.net.duora.sala;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
+import bipotheking.net.duora.eventos.CanalDeEventos;
+import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.pareamento.MotivoVeto;
+import bipotheking.net.duora.pareamento.ParDeContas;
+import bipotheking.net.duora.pareamento.ParPareado;
+import bipotheking.net.duora.pareamento.Pareamento;
+import bipotheking.net.duora.pareamento.VetosDePar;
+import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.perfil.ServicoDeNamoro;
+import bipotheking.net.duora.sala.dominio.EntradaNaFila;
+import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
+import bipotheking.net.duora.web.BancoDeTeste;
+import bipotheking.net.duora.web.MesmaOrigem;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.servlet.http.Cookie;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * O ciclo de pareamento rodado à mão, com o banco, a ponte da {@code room} de verdade e a presença
+ * da {@link EntregaEspia}. Os testes de capacidade e de recusa da abertura montam um ciclo próprio,
+ * com outro máximo ou outra abertura (e métricas à parte).
+ */
+@Import(EncontrosDeTeste.class)
+class CicloDePareamentoTest extends BancoDeTeste {
+
+  private static final LocalDate NASCIMENTO = LocalDate.of(1995, 3, 4);
+
+  @Autowired private CicloDePareamento ciclo;
+  @Autowired private EncontrosDeTeste encontrosDeTeste;
+  @Autowired private Fila fila;
+  @Autowired private ContasDeTeste contas;
+  @Autowired private EntregaEspia espia;
+  @Autowired private VetosDePar vetos;
+  @Autowired private ServicoDeNamoro namoro;
+  @Autowired private AberturaDeEncontro abertura;
+  @Autowired private OcupacaoDeEncontros ocupacao;
+  @Autowired private JsonMapper json;
+
+  @Autowired private RepositorioDaFila repositorio;
+  @Autowired private Perfis perfis;
+  @Autowired private Pareamento pareamento;
+  @Autowired private EscolhaDeCenario escolha;
+  @Autowired private HistoricoDeCenarios historico;
+  @Autowired private CanalDeEventos canal;
+  @Autowired private TransactionTemplate transacao;
+  @Autowired private ConfigDoPareamento config;
+  @Autowired private MeterRegistry metricas;
+
+  private final ExecutorService executor = Executors.newFixedThreadPool(2);
+
+  @BeforeEach
+  void preparar() {
+    espia.esquecer();
+  }
+
+  @AfterEach
+  void encerrar() {
+    executor.shutdownNow();
+    // As salas vivem em memória e o contexto é dividido: nenhuma ocupa vaga no teste seguinte.
+    for (ContaId conta : todasAsContas()) {
+      abertura.encontroAtivoDe(conta).ifPresent(abertura::cancelar);
+    }
+  }
+
+  @Test
+  void doisCompativeisSaoPareadosEAvisados() throws Exception {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ContaDeTeste bia = naFila(contas.criar("Bia", NASCIMENTO));
+
+    ciclo.executar();
+
+    JsonNode deAna = ultimo(ana, "fila.pareado");
+    JsonNode deBia = ultimo(bia, "fila.pareado");
+    assertThat(deAna.propertyNames()).containsExactlyInAnyOrder("encontroId", "cenario");
+    assertThat(deAna.get("encontroId").asString()).isEqualTo(deBia.get("encontroId").asString());
+    assertThat(deAna.get("cenario").asString()).isEqualTo("terraco");
+    assertThat(deBia.get("cenario").asString()).isEqualTo("terraco");
+    assertThat(cenariosJogados()).isEqualTo(2);
+    assertThat(abertura.encontroAtivoDe(ana.id())).contains(deAna.get("encontroId").asString());
+  }
+
+  @Test
+  void parVetadoContinuaNaFila() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ContaDeTeste bia = naFila(contas.criar("Bia", NASCIMENTO));
+    vetos.vetar(ParDeContas.de(ana.id(), bia.id()), MotivoVeto.NAO);
+
+    ciclo.executar();
+
+    assertThat(esperando(ana)).isTrue();
+    assertThat(esperando(bia)).isTrue();
+  }
+
+  @Test
+  void contaDeTesteNaoParaComReal() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ContaDeTeste bia = naFila(contas.criarReal("Bia", NASCIMENTO));
+
+    ciclo.executar();
+
+    assertThat(esperando(ana)).isTrue();
+    assertThat(esperando(bia)).isTrue();
+  }
+
+  @Test
+  void namoroRevogadoDuranteAEsperaValeNoProximoCiclo() {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bruno = contas.criar("Bruno", NASCIMENTO);
+    soNamoro(ana, "MULHER", "HOMEM");
+    soNamoro(bruno, "HOMEM", "MULHER");
+    naFila(ana);
+    naFila(bruno);
+
+    namoro.revogar(ana.id());
+    ciclo.executar();
+
+    assertThat(esperando(ana)).isTrue();
+    assertThat(esperando(bruno)).isTrue();
+  }
+
+  @Test
+  void capacidadeCheiaNaoParea() {
+    CicloDePareamento deUmaVaga = cicloCom(1, abertura);
+    naFila(contas.criarReal("Rui", NASCIMENTO));
+    naFila(contas.criarReal("Rita", NASCIMENTO));
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ContaDeTeste bia = naFila(contas.criar("Bia", NASCIMENTO));
+
+    deUmaVaga.executar();
+    deUmaVaga.executar();
+
+    assertThat(esperando(ana)).isTrue();
+    assertThat(esperando(bia)).isTrue();
+    assertThat(ocupacao.ativos()).isEqualTo(1);
+  }
+
+  @Test
+  void capacidadeCheiaPublicaAguardandoVaga() {
+    CicloDePareamento deUmaVaga = cicloCom(1, abertura);
+    naFila(contas.criarReal("Rui", NASCIMENTO));
+    naFila(contas.criarReal("Rita", NASCIMENTO));
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+
+    deUmaVaga.executar();
+
+    JsonNode estado = ultimo(ana, "fila.estado");
+    assertThat(estado.get("situacao").asString()).isEqualTo("AGUARDANDO_VAGA");
+    assertThat(estado.get("posicao").asInt()).isEqualTo(1);
+    assertThat(estado.get("estimativaMinutos").asInt()).isEqualTo(30);
+  }
+
+  @Test
+  void semStreamPor60sSaiDaFila() {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    fila.entrar(ana.id(), Optional.empty());
+    ciclo.executar();
+
+    relogio.avancar(Duration.ofSeconds(59));
+    ciclo.executar();
+    boolean depoisDe59s = linha(ana).isPresent();
+    relogio.avancar(Duration.ofSeconds(2));
+    ciclo.executar();
+
+    assertThat(depoisDe59s).isTrue();
+    assertThat(linha(ana)).isEmpty();
+  }
+
+  @Test
+  void voltarAoStreamLimpaAAusencia() {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    fila.entrar(ana.id(), Optional.empty());
+    ciclo.executar();
+    Instant ausenteDesde = linha(ana).orElseThrow().ausenteDesde();
+
+    espia.conectar(ana.id());
+    relogio.avancar(Duration.ofSeconds(30));
+    ciclo.executar();
+
+    assertThat(ausenteDesde).isEqualTo(INICIO);
+    assertThat(linha(ana).orElseThrow().ausenteDesde()).isNull();
+  }
+
+  @Test
+  void contaSuspensaDuranteAEsperaSai() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    jdbc.sql("update conta set estado = 'SUSPENSA' where id = :conta")
+        .param("conta", ana.id().valor())
+        .update();
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+  }
+
+  @Test
+  void contaPausadaDuranteAEsperaSai() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    jdbc.sql("update perfil set pausada_em = :agora where conta_id = :conta")
+        .param("agora", OffsetDateTime.parse("2026-11-22T12:00:00Z"))
+        .param("conta", ana.id().valor())
+        .update();
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+  }
+
+  @Test
+  void osDoisChegamESaemDaFila() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    assento(encontro, ana);
+    assento(encontro, bia);
+    relogio.avancar(Duration.ofSeconds(5));
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(abertura.encontroAtivoDe(ana.id())).contains(encontro);
+  }
+
+  @Test
+  void pareadoAusenteCancelaEDevolveOPresente() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    Cookie assentoDeAna = assento(encontro, ana);
+    relogio.avancar(Duration.ofSeconds(61));
+
+    ciclo.executar();
+
+    mvc.perform(get("/api/sala").cookie(assentoDeAna))
+        .andExpect(jsonPath("$.codigo").value("SALA_ENCERRADA"))
+        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
+    assertThat(ultimo(ana, "fila.estado").get("situacao").asString())
+        .isEqualTo("AGUARDANDO_COMPATIVEL");
+    assertThat(linha(bia)).isEmpty();
+    assertThat(jdbc.sql("select count(*) from par_vetado").query(Long.class).single()).isZero();
+  }
+
+  @Test
+  void pareadoNoPrazoContinuaEsperandoOOutro() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    assento(encontro, ana);
+    relogio.avancar(Duration.ofSeconds(60));
+
+    ciclo.executar();
+
+    assertThat(linha(ana).orElseThrow().encontroId()).isEqualTo(encontro);
+    assertThat(linha(bia).orElseThrow().encontroId()).isEqualTo(encontro);
+  }
+
+  @Test
+  void encontroSumidoDevolveOsDois() {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    // Um reinício perde as salas em memória: a fila aponta para um encontro que não existe mais.
+    jdbc.sql("update fila_espera set encontro_id = 'sumido'").update();
+
+    ciclo.executar();
+
+    assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
+    assertThat(fila.estado(bia.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(bia)));
+    assertThat(ultimo(bia, "fila.estado").get("situacao").asString())
+        .isEqualTo("AGUARDANDO_COMPATIVEL");
+  }
+
+  @Test
+  void doisCiclosSimultaneosNaoDuplicamPessoa() throws Exception {
+    List<ContaDeTeste> quatro = quatroNaFila();
+
+    simultaneos(ciclo, ciclo);
+
+    assertThat(ocupacao.ativos()).isEqualTo(2);
+    for (ContaDeTeste conta : quatro) {
+      assertThat(linha(conta).orElseThrow().encontroId())
+          .isEqualTo(abertura.encontroAtivoDe(conta.id()).orElseThrow());
+    }
+  }
+
+  @Test
+  void doisCiclosSimultaneosNaoPassamDaCapacidade() throws Exception {
+    quatroNaFila();
+
+    simultaneos(cicloCom(1, abertura), cicloCom(1, abertura));
+
+    assertThat(ocupacao.ativos()).isEqualTo(1);
+    assertThat(
+            jdbc.sql("select count(*) from fila_espera where encontro_id is not null")
+                .query(Long.class)
+                .single())
+        .isEqualTo(2);
+  }
+
+  @Test
+  void falhaAoAbrirRevertETudo() {
+    List<ContaDeTeste> quatro = quatroNaFila();
+    long eventosAntes = eventos();
+    CicloDePareamento comFalha = cicloCom(config.maximoSimultaneos(), falhaNaSegunda(abertura));
+
+    assertThatThrownBy(comFalha::executar).hasMessage("falha simulada");
+
+    assertThat(
+            jdbc.sql("select count(*) from fila_espera where encontro_id is not null")
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(eventos()).isEqualTo(eventosAntes);
+    assertThat(cenariosJogados()).isZero();
+    assertThat(ocupacao.ativos()).isZero();
+    for (ContaDeTeste conta : quatro) {
+      assertThat(abertura.encontroAtivoDe(conta.id())).isEmpty();
+    }
+  }
+
+  @Test
+  void limiteDeSalasDeixaOParNaFilaEOCicloSegue() {
+    List<ContaDeTeste> quatro = quatroNaFila();
+    CicloDePareamento comLimite =
+        cicloCom(config.maximoSimultaneos(), recusaNaPrimeira(abertura, limiteDeSalas()));
+
+    comLimite.executar();
+
+    assertThat(ocupacao.ativos()).isEqualTo(1);
+    assertThat(quatro.stream().filter(this::esperando)).hasSize(2);
+  }
+
+  @Test
+  void perfilPerdidoAntesDeAbrirDeixaOParNaFila() {
+    List<ContaDeTeste> quatro = quatroNaFila();
+    CicloDePareamento comPerda =
+        cicloCom(
+            config.maximoSimultaneos(),
+            recusaNaPrimeira(abertura, new IllegalStateException("Conta sem perfil público")));
+
+    comPerda.executar();
+
+    assertThat(ocupacao.ativos()).isEqualTo(1);
+    assertThat(quatro.stream().filter(this::esperando)).hasSize(2);
+  }
+
+  @Test
+  void estadoSoEPublicadoQuandoMuda() {
+    CicloDePareamento deUmaVaga = cicloCom(1, abertura);
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    deUmaVaga.executar();
+    deUmaVaga.executar();
+    long semMudanca = eventosDe(ana, "fila.estado").size();
+
+    naFila(contas.criarReal("Rui", NASCIMENTO));
+    naFila(contas.criarReal("Rita", NASCIMENTO));
+    deUmaVaga.executar();
+    deUmaVaga.executar();
+
+    List<JsonNode> estados = eventosDe(ana, "fila.estado");
+    assertThat(semMudanca).isEqualTo(1);
+    assertThat(estados).hasSize(2);
+    assertThat(estados.getLast().get("situacao").asString()).isEqualTo("AGUARDANDO_VAGA");
+  }
+
+  @Test
+  void cicloComATravaPresaEPulado() throws Exception {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    naFila(contas.criar("Bia", NASCIMENTO));
+    CountDownLatch travado = new CountDownLatch(1);
+    CountDownLatch liberar = new CountDownLatch(1);
+    Future<?> outro =
+        executor.submit(() ->
+            transacao.executeWithoutResult(_ -> {
+              repositorio.travarCiclo();
+              travado.countDown();
+              aguardar(liberar);
+            }));
+    aguardar(travado);
+    double pulados = contagem("pulado");
+
+    ciclo.executar();
+    liberar.countDown();
+    outro.get(10, TimeUnit.SECONDS);
+
+    assertThat(contagem("pulado")).isEqualTo(pulados + 1);
+    assertThat(esperando(ana)).isTrue();
+  }
+
+  private CicloDePareamento cicloCom(int maximo, AberturaDeEncontro aberturaDoCiclo) {
+    ConfigDoPareamento comMaximo =
+        new ConfigDoPareamento(
+            config.ciclo(),
+            config.prazoParaEntrar(),
+            config.ausenciaMaxima(),
+            maximo,
+            config.lote());
+    return new CicloDePareamento(
+        repositorio,
+        perfis,
+        pareamento,
+        aberturaDoCiclo,
+        ocupacao,
+        escolha,
+        historico,
+        canal,
+        transacao,
+        comMaximo,
+        relogio,
+        new SimpleMeterRegistry());
+  }
+
+  private static AberturaDeEncontro falhaNaSegunda(AberturaDeEncontro real) {
+    AtomicInteger chamadas = new AtomicInteger();
+    return new AberturaDelegada(real) {
+      @Override
+      public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
+        if (chamadas.incrementAndGet() == 2) {
+          throw new IllegalArgumentException("falha simulada");
+        }
+        return super.abrirPareado(par, cenarioId);
+      }
+    };
+  }
+
+  private static AberturaDeEncontro recusaNaPrimeira(
+      AberturaDeEncontro real, RuntimeException recusa) {
+    AtomicInteger chamadas = new AtomicInteger();
+    return new AberturaDelegada(real) {
+      @Override
+      public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
+        if (chamadas.incrementAndGet() == 1) {
+          throw recusa;
+        }
+        return super.abrirPareado(par, cenarioId);
+      }
+    };
+  }
+
+  /**
+   * Uma recusa de negócio da abertura, como o {@code LIMITE_SALAS} da {@code room} (cujo erro não é
+   * visível fora dela).
+   */
+  private static RuntimeException limiteDeSalas() {
+    return CodigoSala.CAPACIDADE_CHEIA.erro();
+  }
+
+  /** Repassa tudo à abertura real; os testes sobrescrevem só o que muda. */
+  private static class AberturaDelegada implements AberturaDeEncontro {
+
+    private final AberturaDeEncontro real;
+
+    AberturaDelegada(AberturaDeEncontro real) {
+      this.real = real;
+    }
+
+    @Override
+    public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
+      return real.abrirPareado(par, cenarioId);
+    }
+
+    @Override
+    public ConvitePrivado abrirPrivado(ContaId criador, String cenarioId) {
+      return real.abrirPrivado(criador, cenarioId);
+    }
+
+    @Override
+    public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
+      return real.entrarPrivado(convite, convidado);
+    }
+
+    @Override
+    public Optional<ContaId> criadorDoConvite(String convite) {
+      return real.criadorDoConvite(convite);
+    }
+
+    @Override
+    public Optional<String> encontroAtivoDe(ContaId conta) {
+      return real.encontroAtivoDe(conta);
+    }
+
+    @Override
+    public void cancelar(String encontroId) {
+      real.cancelar(encontroId);
+    }
+
+    @Override
+    public boolean presente(String encontroId, ContaId conta) {
+      return real.presente(encontroId, conta);
+    }
+  }
+
+  private void simultaneos(CicloDePareamento um, CicloDePareamento outro) throws Exception {
+    CountDownLatch largada = new CountDownLatch(1);
+    Future<?> primeiro =
+        executor.submit(() -> {
+          aguardar(largada);
+          um.executar();
+        });
+    Future<?> segundo =
+        executor.submit(() -> {
+          aguardar(largada);
+          outro.executar();
+        });
+    largada.countDown();
+    primeiro.get(30, TimeUnit.SECONDS);
+    segundo.get(30, TimeUnit.SECONDS);
+  }
+
+  private static void aguardar(CountDownLatch trava) {
+    try {
+      if (!trava.await(10, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("A outra thread não chegou");
+      }
+    } catch (InterruptedException interrompida) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(interrompida);
+    }
+  }
+
+  private List<ContaDeTeste> quatroNaFila() {
+    return List.of(
+        naFila(contas.criar("Ana", NASCIMENTO)),
+        naFila(contas.criar("Bia", NASCIMENTO)),
+        naFila(contas.criar("Caio", NASCIMENTO)),
+        naFila(contas.criar("Duda", NASCIMENTO)));
+  }
+
+  private ContaDeTeste naFila(ContaDeTeste conta) {
+    fila.entrar(conta.id(), Optional.empty());
+    espia.conectar(conta.id());
+    return conta;
+  }
+
+  private void soNamoro(ContaDeTeste conta, String genero, String interesse) {
+    jdbc.sql("update perfil set quer_namoro = true where conta_id = :conta")
+        .param("conta", conta.id().valor())
+        .update();
+    jdbc.sql("update perfil set quer_amizade = false where conta_id = :conta")
+        .param("conta", conta.id().valor())
+        .update();
+    jdbc.sql(
+            """
+            insert into namoro (conta_id, genero, interesses, consentido_em)
+            values (:conta, :genero, array[:interesse], :agora)
+            """)
+        .param("conta", conta.id().valor())
+        .param("genero", genero)
+        .param("interesse", interesse)
+        .param("agora", OffsetDateTime.parse("2026-11-22T12:00:00Z"))
+        .update();
+  }
+
+  private Cookie assento(String encontro, ContaDeTeste conta) throws Exception {
+    String[] sessao = conta.cookie().split("=", 2);
+    Cookie assento =
+        mvc.perform(
+                post("/api/encontros/{id}/assento", encontro)
+                    .header(MesmaOrigem.CABECALHO, "1")
+                    .cookie(new Cookie(sessao[0], sessao[1])))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getCookie("duora_assento");
+    assertThat(assento).isNotNull();
+    return assento;
+  }
+
+  private Optional<EntradaNaFila> linha(ContaDeTeste conta) {
+    return repositorio.daConta(conta.id());
+  }
+
+  private boolean esperando(ContaDeTeste conta) {
+    return linha(conta).map(entrada -> !entrada.pareada()).orElse(false);
+  }
+
+  private Instant entrouEm(ContaDeTeste conta) {
+    return linha(conta).orElseThrow().entrouEm();
+  }
+
+  private List<ContaId> todasAsContas() {
+    return jdbc.sql("select id from conta")
+        .query((rs, linha) -> new ContaId(rs.getObject("id", UUID.class)))
+        .list();
+  }
+
+  private long cenariosJogados() {
+    return jdbc.sql("select count(*) from cenario_jogado").query(Long.class).single();
+  }
+
+  private long eventos() {
+    return jdbc.sql("select count(*) from evento_conta").query(Long.class).single();
+  }
+
+  private List<JsonNode> eventosDe(ContaDeTeste conta, String nome) {
+    return jdbc
+        .sql(
+            """
+            select dados::text from evento_conta
+            where conta_id = :conta and nome = :nome order by seq
+            """)
+        .param("conta", conta.id().valor())
+        .param("nome", nome)
+        .query(String.class)
+        .list()
+        .stream()
+        .map(json::readTree)
+        .toList();
+  }
+
+  private JsonNode ultimo(ContaDeTeste conta, String nome) {
+    List<JsonNode> todos = eventosDe(conta, nome);
+    assertThat(todos).as("eventos %s", nome).isNotEmpty();
+    return todos.getLast();
+  }
+
+  private double contagem(String resultado) {
+    var timer = metricas.find("duora.pareamento.ciclo").tag("resultado", resultado).timer();
+    return timer == null ? 0 : timer.count();
+  }
+}

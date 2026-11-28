@@ -22,6 +22,9 @@ class FilaJdbc implements RepositorioDaFila {
   private static final String COLUNAS =
       "conta_id, entrou_em, de_teste, ausente_desde, encontro_id, cenario_id, pareado_em";
 
+  /** Chave da trava do ciclo ({@code pg_try_advisory_xact_lock}). */
+  private static final String CHAVE_DO_CICLO = "duora.ciclo-de-pareamento";
+
   private final JdbcClient jdbc;
 
   FilaJdbc(JdbcClient jdbc) {
@@ -85,6 +88,71 @@ class FilaJdbc implements RepositorioDaFila {
         .param("limite", OffsetDateTime.ofInstant(limite, ZoneOffset.UTC))
         .query(FilaJdbc::entrada)
         .list();
+  }
+
+  @Override
+  public long tamanho() {
+    return jdbc.sql("select count(*) from fila_espera").query(Long.class).single();
+  }
+
+  @Override
+  public boolean travarCiclo() {
+    return jdbc.sql("select pg_try_advisory_xact_lock(hashtext(:chave))")
+        .param("chave", CHAVE_DO_CICLO)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
+  public List<EntradaNaFila> travarLote(int limite) {
+    return jdbc.sql(
+            "select "
+                + COLUNAS
+                + """
+                 from fila_espera
+                order by entrou_em, conta_id
+                for update skip locked
+                limit :limite
+                """)
+        .param("limite", limite)
+        .query(FilaJdbc::entrada)
+        .list();
+  }
+
+  @Override
+  public void marcarAusencia(ContaId conta, @Nullable Instant desde) {
+    jdbc.sql("update fila_espera set ausente_desde = :desde where conta_id = :conta")
+        .param("desde", desde == null ? null : OffsetDateTime.ofInstant(desde, ZoneOffset.UTC))
+        .param("conta", conta.valor())
+        .update();
+  }
+
+  @Override
+  public void parear(ContaId conta, String encontroId, String cenarioId, Instant pareadoEm) {
+    jdbc.sql(
+            """
+            update fila_espera
+            set encontro_id = :encontro, cenario_id = :cenario, pareado_em = :pareadoEm,
+                ausente_desde = null
+            where conta_id = :conta
+            """)
+        .param("encontro", encontroId)
+        .param("cenario", cenarioId)
+        .param("pareadoEm", OffsetDateTime.ofInstant(pareadoEm, ZoneOffset.UTC))
+        .param("conta", conta.valor())
+        .update();
+  }
+
+  @Override
+  public void devolver(ContaId conta) {
+    jdbc.sql(
+            """
+            update fila_espera
+            set encontro_id = null, cenario_id = null, pareado_em = null, ausente_desde = null
+            where conta_id = :conta
+            """)
+        .param("conta", conta.valor())
+        .update();
   }
 
   private static EntradaNaFila entrada(ResultSet rs, int linha) throws SQLException {
