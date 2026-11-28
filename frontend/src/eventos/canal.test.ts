@@ -302,6 +302,33 @@ describe("canal", () => {
     expect(fontes).toHaveLength(2);
   });
 
+  it("offlineFechaOStreamEPassaAReconectando", () => {
+    const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+
+    janela.dispatchEvent(new Event("offline"));
+
+    expect(canal.estado()).toBe("reconectando");
+    expect(ultima().readyState).toBe(FECHADA);
+  });
+
+  it("onlineDepoisDoOfflineReabreEAvisaAReconexao", () => {
+    const canal = canalDeTeste();
+    const aoReconectar = vi.fn();
+    canal.aoReconectar(aoReconectar);
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+    janela.dispatchEvent(new Event("offline"));
+
+    janela.dispatchEvent(new Event("online"));
+    ultima().abrir();
+
+    expect(fontes).toHaveLength(2);
+    expect(aoReconectar).toHaveBeenCalledOnce();
+    expect(canal.estado()).toBe("conectado");
+  });
+
   it("aoReconectarNaoDisparaNaPrimeiraAbertura", () => {
     const canal = canalDeTeste();
     const aoReconectar = vi.fn();

@@ -219,6 +219,18 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     reabrir();
   }
 
+  /**
+   * Sem rede, o navegador pode manter o stream "aberto" e mudo até o vigia (60 s): fecha já e espera
+   * o online (ou o foco) para reabrir.
+   */
+  function aoFicarSemRede(): void {
+    if (fonte === null || atual === "substituido") {
+      return;
+    }
+    fecharFonte();
+    mudar("reconectando");
+  }
+
   function aoMudarVisibilidade(): void {
     if (documento?.visibilityState === "visible") {
       reabrirSeFechado();
@@ -228,6 +240,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
   function comecar(): void {
     documento?.addEventListener("visibilitychange", aoMudarVisibilidade);
     janela?.addEventListener("online", reabrirSeFechado);
+    janela?.addEventListener("offline", aoFicarSemRede);
     janela?.addEventListener("focus", reabrirSeFechado);
     abrir();
   }
@@ -235,6 +248,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
   function terminar(): void {
     documento?.removeEventListener("visibilitychange", aoMudarVisibilidade);
     janela?.removeEventListener("online", reabrirSeFechado);
+    janela?.removeEventListener("offline", aoFicarSemRede);
     janela?.removeEventListener("focus", reabrirSeFechado);
     fecharFonte();
     tentativa = 0;
