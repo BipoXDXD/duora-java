@@ -21,13 +21,13 @@ function erro(status: number, codigo: string, mensagem = "Mensagem do servidor."
 }
 
 /** Abre a tela com a lista de cenários que o loader da rota deixaria no cache. */
-function abrir(cenarios: CenarioDoConvite[]) {
+function abrir(cenarios: CenarioDoConvite[], chegouNavegando = false) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   cliente.setQueryData(["encontros", "cenarios"], cenarios);
   const navegarParaPagina = vi.fn<(url: string) => void>();
   const roteador = createMemoryRouter(
     [{ path: "/encontrar/convite", element: <CriarConvite navegarParaPagina={navegarParaPagina} /> }],
-    { initialEntries: ["/encontrar/convite"] },
+    { initialEntries: chegouNavegando ? ["/encontrar", "/encontrar/convite"] : ["/encontrar/convite"] },
   );
   render(
     <QueryClientProvider client={cliente}>
@@ -46,6 +46,14 @@ afterEach(() => {
 });
 
 describe("CriarConvite", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
+    prepararRespostas({});
+
+    abrir([TERRACO], true);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Encontro privado" })).toHaveFocus();
+  });
+
   it("umCenarioSoNaoMostraRadio", async () => {
     prepararRespostas({});
 

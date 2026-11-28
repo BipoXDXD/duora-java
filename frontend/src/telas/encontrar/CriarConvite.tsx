@@ -5,6 +5,7 @@ import { criarConvite, pedirAssento } from "../../api/encontros";
 import { ErroHttp, novaChaveDeIdempotencia } from "../../api/http";
 import { BOTAO_PRIMARIO, DICA, LINK_DE_ACAO, LINK_DE_SAIDA, ROTULO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { consultaDosCenariosDoConvite } from "../../rotas/consultas";
+import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
 import { CRIAR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE } from "./textos";
 
@@ -15,6 +16,7 @@ const GRUPO = "m-0 p-0 min-w-0 border-0";
 const LEGENDA = `${ROTULO} p-0 mb-(--e-2)`;
 const OPCAO = "flex items-center gap-(--e-3) min-h-[44px] leading-[1.45] cursor-pointer";
 const MARCA = "size-5 flex-none accent-ambar cursor-pointer";
+const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
 const ALERTA = "m-0 text-[0.9375rem] leading-[1.45] text-coral empty:hidden focus:[outline:none]";
 
 interface Falha {
@@ -67,6 +69,8 @@ export function CriarConvite({
   // Trava síncrona: o isPending só chega no render seguinte.
   const emVoo = useRef(false);
   const alerta = useRef<HTMLParagraphElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useFocoNaChegada(titulo);
 
   const criar = useMutation({
     mutationFn: async (cenario: string | null) => {
@@ -113,7 +117,9 @@ export function CriarConvite({
   return (
     <>
       <title>{TEXTOS.tituloDaAba}</title>
-      <h1 className={TITULO_DA_CASCA}>{TEXTOS.titulo}</h1>
+      <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
+        {TEXTOS.titulo}
+      </h1>
       <p className={`mt-(--e-4) mb-0 ${PARAGRAFO}`}>{TEXTOS.explicacao}</p>
       <div className="mt-(--e-6) grid gap-(--e-4)">
         {cenarios.length > 1 ? (

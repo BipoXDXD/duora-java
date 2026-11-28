@@ -13,6 +13,7 @@ import {
 } from "../../componentes/estilos";
 import { consultaDaFila } from "../../rotas/consultas";
 import type { DadosDoEncontrar } from "../../rotas/rotas";
+import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
 import { entrarNaFilaComPosicao } from "./entrarNaFila";
 import { textoDasHorasDePico } from "./liquidez";
@@ -23,6 +24,7 @@ const ID_DO_PRIVADO = "encontrar-privado";
 const ID_DO_BLOQUEIO = "encontrar-bloqueio";
 
 const PARAGRAFO = "m-0 text-texto-2 text-[1.125rem] leading-[1.5] max-w-[46ch]";
+const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
 const LINK_EM_LINHA = "text-ambar font-semibold underline underline-offset-4 hover:text-ambar-claro";
 
 /** Espera padrão quando o 429 chega sem Retry-After. */
@@ -80,8 +82,11 @@ export function Encontrar(): ReactElement {
   const navegar = useNavigate();
   const [falha, setFalha] = useState<Falha | null>(null);
   const alerta = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
   // Trava síncrona: o isPending só chega no render seguinte, e um duplo toque mandaria dois pedidos.
   const enviando = useRef(false);
+
+  useFocoNaChegada(titulo);
 
   useEffect(() => {
     if (falha !== null) {
@@ -121,7 +126,9 @@ export function Encontrar(): ReactElement {
   return (
     <>
       <title>{ENCONTRAR.tituloDaAba}</title>
-      <h1 className={TITULO_DA_CASCA}>{ENCONTRAR.titulo}</h1>
+      <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
+        {ENCONTRAR.titulo}
+      </h1>
 
       <section aria-labelledby={ID_DO_PUBLICO} className="mt-(--e-6) grid gap-(--e-3) justify-items-start">
         <h2 id={ID_DO_PUBLICO} className={TITULO_DE_SECAO}>

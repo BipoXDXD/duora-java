@@ -117,9 +117,17 @@ interface Cenario {
   movimento?: Movimento | null;
   avisosAtivos?: boolean;
   ativarAvisos?: () => ReactNode;
+  /** Chegou por navegação na casca (não pela primeira carga). */
+  chegouNavegando?: boolean;
 }
 
-function renderizar({ fila = ESPERANDO, movimento = SEM_MOVIMENTO, avisosAtivos = false, ativarAvisos }: Cenario = {}) {
+function renderizar({
+  fila = ESPERANDO,
+  movimento = SEM_MOVIMENTO,
+  avisosAtivos = false,
+  ativarAvisos,
+  chegouNavegando = false,
+}: Cenario = {}) {
   const falso = canalFalso();
   const dados: DadosDaFila = { fila, movimento, localizacao: { consentida: false, atualizadaEm: null } };
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -139,7 +147,10 @@ function renderizar({ fila = ESPERANDO, movimento = SEM_MOVIMENTO, avisosAtivos 
       },
       { path: "/encontrar", element: <h1>Tela de encontrar</h1> },
     ],
-    { initialEntries: ["/encontrar/fila"], hydrationData: { loaderData: { fila: dados } } },
+    {
+      initialEntries: chegouNavegando ? ["/encontrar", "/encontrar/fila"] : ["/encontrar/fila"],
+      hydrationData: { loaderData: { fila: dados } },
+    },
   );
   render(
     <QueryClientProvider client={cliente}>
@@ -160,6 +171,13 @@ afterEach(() => {
 });
 
 describe("Fila", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", () => {
+    prepararFetch();
+    renderizar({ chegouNavegando: true, ativarAvisos: () => null });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Na fila" })).toHaveFocus();
+  });
+
   it("estadoVazioComAvisosMostraTextoHonesto", async () => {
     prepararFetch();
     renderizar({ avisosAtivos: true });

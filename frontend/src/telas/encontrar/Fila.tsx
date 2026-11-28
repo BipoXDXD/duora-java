@@ -10,6 +10,7 @@ import { useAoReconectar, useEstadoDaConexao, useEvento } from "../../eventos/us
 import { avisosAtivos as lerAvisosDoNavegador } from "../../notificacao/avisos";
 import { consultaDaFila } from "../../rotas/consultas";
 import type { DadosDaFila } from "../../rotas/rotas";
+import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
 import { AtivarAvisos } from "./AtivarAvisos";
 import { entrarNaFilaComPosicao } from "./entrarNaFila";
@@ -122,6 +123,7 @@ export function Fila({
   const alerta = useRef<HTMLDivElement>(null);
   const caixaDosAvisos = useRef<HTMLDivElement>(null);
   const conexao = useEstadoDaConexao(canal);
+  useFocoNaChegada(titulo);
 
   function despachar(evento: EventoDaFila): EtapaDaFila {
     const proxima = avancar(etapaAtual.current, evento);

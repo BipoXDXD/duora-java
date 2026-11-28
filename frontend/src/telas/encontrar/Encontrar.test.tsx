@@ -37,6 +37,8 @@ interface Cenario {
   pendencias?: Pendencia[];
   fila?: EstadoNaFila | null;
   movimento?: Movimento | null;
+  /** Chegou por navegação na casca (não pela primeira carga). */
+  chegouNavegando?: boolean;
 }
 
 function json(status: number, corpo: unknown, cabecalhos: Record<string, string> = {}): Response {
@@ -57,7 +59,13 @@ function prepararFetch(resposta: () => Promise<Response>) {
   return espiao;
 }
 
-function renderizar({ pausada = false, pendencias = [], fila = null, movimento = SEM_HORARIOS }: Cenario = {}) {
+function renderizar({
+  pausada = false,
+  pendencias = [],
+  fila = null,
+  movimento = SEM_HORARIOS,
+  chegouNavegando = false,
+}: Cenario = {}) {
   const dados: DadosDoEncontrar = {
     perfil: { ...PERFIL, pausada, pendencias, prontoParaFila: !pausada && pendencias.length === 0 },
     fila,
@@ -70,7 +78,7 @@ function renderizar({ pausada = false, pendencias = [], fila = null, movimento =
       { path: "/encontrar", loader: () => dados, Component: Encontrar },
       { path: "/encontrar/fila", element: <h1>Tela da fila</h1> },
     ],
-    { initialEntries: ["/encontrar"] },
+    { initialEntries: chegouNavegando ? ["/conta", "/encontrar"] : ["/encontrar"] },
   );
   render(
     <QueryClientProvider client={cliente}>
@@ -88,6 +96,12 @@ afterEach(() => {
 });
 
 describe("Encontrar", () => {
+  it("chegadaPorNavegacaoLevaOFocoAoTitulo", async () => {
+    renderizar({ chegouNavegando: true });
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Encontrar alguém" })).toHaveFocus();
+  });
+
   it("entrarNaFilaNavegaParaAFila", async () => {
     prepararFetch(() => Promise.resolve(json(200, NA_FILA)));
     renderizar();
