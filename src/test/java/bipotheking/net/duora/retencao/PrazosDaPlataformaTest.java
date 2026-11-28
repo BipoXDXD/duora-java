@@ -38,7 +38,7 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
       Map.ofEntries(
           entry("Link de entrada", List.of("links-de-entrada")),
           entry("Sessão", List.of("sessoes-expiradas")),
-          entry("E-mails na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
+          entry("E-mails e avisos na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
           entry("Chaves de repetição de pedidos", List.of("chaves-de-idempotencia")),
           entry("Registros de acesso (IP, porta e horário)", List.of("registros-de-acesso")),
           entry("Denúncias feitas sem conta", List.of("denuncias-publicas")),
@@ -47,7 +47,8 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Arquivos temporários de imagem", List.of("imagens-temporarias")),
           entry("Arquivo de foto trocada, recusada ou removida", List.of("fotos-orfas")),
           entry("Localização (área de cerca de 5 km)", List.of("localizacoes-paradas")),
-          entry("Avisos de tempo real (fila e encontro)", List.of("eventos-de-conta")));
+          entry("Avisos de tempo real (fila e encontro)", List.of("eventos-de-conta")),
+          entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")));
 
   /**
    * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a
