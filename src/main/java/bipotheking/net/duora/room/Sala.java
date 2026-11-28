@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,10 +38,29 @@ final class Sala {
   private final Clock relogio;
   private final LimitesSala limites;
   private final Instant abertaEm;
-  private final @Nullable Participante reservado;
+  private final Tipo tipo;
+
+  /** O convite da sala privada, guardado para voltar a valer se a entrada for desfeita. */
+  private final @Nullable Convite convitePrivado;
+
+  /**
+   * B de uma sala ligada a contas: fixo na pareada, definido na entrada do convidado na privada.
+   */
+  private volatile @Nullable Participante reservado;
+
+  /** Desde quando a sala ocupa vaga de encontro; vazio no anônimo e na privada sem convidado. */
+  private volatile @Nullable Instant ocupaVagaDesde;
+
   private final Set<Assento> reivindicados = EnumSet.noneOf(Assento.class);
   private final ReentrantLock trava = new ReentrantLock();
   private volatile Retrato retrato;
+
+  /** De onde a sala veio: do terraço anônimo, da fila ou de um convite privado entre contas. */
+  private enum Tipo {
+    ANONIMA,
+    PAREADA,
+    PRIVADA
+  }
 
   /** Sala do terraço anônimo: A sentado, à espera de quem usar o convite. */
   Sala(
@@ -50,7 +70,16 @@ final class Sala {
       Cenario cenario,
       Clock relogio,
       LimitesSala limites) {
-    this(id, convite.resumo(), cenario, relogio, limites, null, criador, Optional.of(convite));
+    this(
+        id,
+        convite.resumo(),
+        cenario,
+        relogio,
+        limites,
+        Tipo.ANONIMA,
+        null,
+        null,
+        abertaEm -> Retrato.aberto(criador, convite, abertaEm));
   }
 
   private Sala(
@@ -59,20 +88,21 @@ final class Sala {
       Cenario cenario,
       Clock relogio,
       LimitesSala limites,
+      Tipo tipo,
       @Nullable Participante reservado,
-      Participante criador,
-      Optional<Convite> convite) {
+      @Nullable Convite convitePrivado,
+      Function<Instant, Retrato> retratoInicial) {
     this.id = id;
     this.resumoConvite = resumoConvite;
     this.cenario = cenario;
     this.relogio = relogio;
     this.limites = limites;
     this.abertaEm = relogio.instant();
+    this.tipo = tipo;
     this.reservado = reservado;
-    this.retrato =
-        convite
-            .map(c -> Retrato.aberto(criador, c, abertaEm))
-            .orElseGet(() -> Retrato.reservado(criador, abertaEm));
+    this.convitePrivado = convitePrivado;
+    this.ocupaVagaDesde = tipo == Tipo.PAREADA ? abertaEm : null;
+    this.retrato = retratoInicial.apply(abertaEm);
   }
 
   /**
@@ -92,9 +122,33 @@ final class Sala {
         cenario,
         relogio,
         limites,
+        Tipo.PAREADA,
         reservado,
-        criador,
-        Optional.empty());
+        null,
+        abertaEm -> Retrato.reservado(criador, abertaEm, Optional.empty()));
+  }
+
+  /**
+   * Sala de um convite privado: A (a conta que criou) com token descartado até reivindicar, e B
+   * vago até alguém entrar pelo convite. A visão de A em espera traz o convite.
+   */
+  static Sala privada(
+      String id,
+      Participante criador,
+      Convite convite,
+      Cenario cenario,
+      Clock relogio,
+      LimitesSala limites) {
+    return new Sala(
+        id,
+        convite.resumo(),
+        cenario,
+        relogio,
+        limites,
+        Tipo.PRIVADA,
+        null,
+        convite,
+        abertaEm -> Retrato.reservado(criador, abertaEm, Optional.of(convite)));
   }
 
   /** O token novo de quem reivindicou e o resumo do anterior, que sai do índice. */
@@ -104,13 +158,48 @@ final class Sala {
     return id;
   }
 
-  Instant abertaEm() {
-    return abertaEm;
+  /** Ligada a contas (pareada ou privada), e não do terraço anônimo. */
+  boolean deContas() {
+    return tipo != Tipo.ANONIMA;
   }
 
-  /** Ligada a contas (pareada), e não do terraço anônimo. */
-  boolean pareada() {
-    return reservado != null;
+  /** Desde quando ocupa vaga de encontro: a pareada desde a abertura, a privada desde a entrada. */
+  Optional<Instant> ocupaVagaDesde() {
+    return Optional.ofNullable(ocupaVagaDesde);
+  }
+
+  /** A conta que criou a sala ligada a contas; vazio no anônimo. */
+  Optional<ContaId> contaDoCriador() {
+    return retrato.participante(Assento.A).map(Participante::conta);
+  }
+
+  /** Privada, aberta e ainda sem convidado: o convite dela vale. */
+  boolean aguardandoConvidado() {
+    return tipo == Tipo.PRIVADA && reservado == null && ativa();
+  }
+
+  /**
+   * Reserva B para o convidado da sala privada; o convite deixa de valer e sai da visão de A. Conta
+   * como ação: a expiração recomeça daqui. B entra no jogo quando reivindicar o assento.
+   *
+   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se a sala não é
+   *     privada, está encerrada ou já tem convidado
+   */
+  void receberConvidado(Participante convidado) {
+    trava.lock();
+    try {
+      Instant agora = relogio.instant();
+      Retrato atual = retratoVigente(agora);
+      if (tipo != Tipo.PRIVADA || reservado != null || atual.encerramento().isPresent()) {
+        throw CodigoSala.CONVITE_INVALIDO.erro();
+      }
+      reservado = convidado;
+      ocupaVagaDesde = agora;
+      retrato = atual.semConvite(agora);
+    } finally {
+      trava.unlock();
+    }
+    LOG.info("Sala {}: convidado reservado", id);
   }
 
   /** Se a conta tem assento nesta sala, reivindicado ou não. */
@@ -178,15 +267,45 @@ final class Sala {
             .filter(p -> conta.equals(p.conta()))
             .map(Participante::assento)
             .findFirst();
-    if (sentado.isPresent() || reservado == null || !conta.equals(reservado.conta())) {
+    Participante vaga = reservado;
+    if (sentado.isPresent() || vaga == null || !conta.equals(vaga.conta())) {
       return sentado;
     }
-    return Optional.of(reservado.assento());
+    return Optional.of(vaga.assento());
   }
 
-  /** O id que a visão expõe: só a sala pareada tem encontro. */
+  /**
+   * Desfaz a reserva do convidado (a entrada voltou atrás): B fica vago, a sala deixa de ocupar
+   * vaga e o convite volta para a visão de A. Só enquanto o convidado não reivindicou o assento e a
+   * sala segue aberta.
+   *
+   * @return se a reserva foi desfeita e o convite vale de novo
+   */
+  boolean devolverConvite(ContaId convidado) {
+    trava.lock();
+    try {
+      Participante vaga = reservado;
+      Retrato atual = retratoVigente(relogio.instant());
+      if (convitePrivado == null
+          || vaga == null
+          || !convidado.equals(vaga.conta())
+          || reivindicados.contains(vaga.assento())
+          || atual.encerramento().isPresent()) {
+        return false;
+      }
+      reservado = null;
+      ocupaVagaDesde = null;
+      retrato = atual.comConvite(convitePrivado);
+    } finally {
+      trava.unlock();
+    }
+    LOG.info("Sala {}: reserva do convidado desfeita", id);
+    return true;
+  }
+
+  /** O id que a visão expõe: só a sala ligada a contas tem encontro. */
   private @Nullable String encontroId() {
-    return pareada() ? id : null;
+    return deContas() ? id : null;
   }
 
   /** Fixo desde a criação; lido sem a trava. */
