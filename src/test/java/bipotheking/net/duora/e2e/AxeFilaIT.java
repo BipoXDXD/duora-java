@@ -245,7 +245,8 @@ class AxeFilaIT extends ContaE2eBase {
   }
 
   private static Locator estado(Page page) {
-    return page.getByTestId("estado-da-fila");
+    return page.getByRole(
+        AriaRole.STATUS, new Page.GetByRoleOptions().setName("Estado da fila").setExact(true));
   }
 
   private static Locator ativarAvisos(Page page) {
