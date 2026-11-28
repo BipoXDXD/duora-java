@@ -165,6 +165,19 @@ class WebPushInterasoAdapterTest {
     assertThat(corpo.get()).isNull();
   }
 
+  /** A instância de produção usa a allowlist da config: http e IP literal nunca saem. */
+  @Test
+  void instanciaDeProducaoRecusaEndpointForaDaAllowlistSemEnviar() {
+    try (WebPushInterasoAdapter producao = new WebPushInterasoAdapter(configuracao())) {
+      URI loopback = URI.create("http://" + HOST + ":" + porta() + "/push");
+
+      ResultadoDoEnvio resultado = producao.enviar(inscricao(loopback), TipoDePush.COMPATIVEL);
+
+      assertThat(resultado).isEqualTo(ResultadoDoEnvio.FALHOU);
+      assertThat(corpo.get()).isNull();
+    }
+  }
+
   private ResultadoDoEnvio enviarPara(String caminho) {
     URI endpoint = URI.create("http://" + HOST + ":" + porta() + caminho);
     return adapter.enviar(inscricao(endpoint), TipoDePush.COMPATIVEL);
