@@ -11,6 +11,7 @@ import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,34 @@ class AvisosDePushTest extends BancoDeTeste {
         .containsExactly(rui, lia);
     assertThat(inscricoes.contasInscritasSemAvisoDesde(INICIO.minusSeconds(1), 10))
         .containsExactly(rui);
+  }
+
+  @Test
+  void inscritasSemAvisoPaginamPeloCursor() {
+    ContaId nunca = contas.criarAtiva().id();
+    ContaId antiga = contas.criarAtiva().id();
+    ContaId recente = contas.criarAtiva().id();
+    inscricoes.inscrever(nunca, endpoint("a"), P256DH, AUTH);
+    inscricoes.inscrever(antiga, endpoint("b"), P256DH, AUTH);
+    inscricoes.inscrever(recente, endpoint("c"), P256DH, AUTH);
+    registrar(antiga);
+    relogio.avancar(Duration.ofMinutes(1));
+    registrar(recente);
+    relogio.avancar(Duration.ofMinutes(10));
+    Instant desde = relogio.instant();
+
+    List<ContaId> lidas = new ArrayList<>();
+    @Nullable InscritaSemAviso cursor = null;
+    for (int pagina = 0; pagina < 5; pagina++) {
+      List<InscritaSemAviso> uma = inscricoes.inscritasSemAvisoDesde(desde, cursor, 1);
+      if (uma.isEmpty()) {
+        break;
+      }
+      lidas.add(uma.getFirst().conta());
+      cursor = uma.getFirst();
+    }
+
+    assertThat(lidas).containsExactly(nunca, antiga, recente);
   }
 
   private void registrar(ContaId conta) {

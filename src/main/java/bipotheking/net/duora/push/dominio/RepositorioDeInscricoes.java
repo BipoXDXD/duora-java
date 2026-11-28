@@ -2,11 +2,12 @@ package bipotheking.net.duora.push.dominio;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.push.InscricaoDePush;
+import bipotheking.net.duora.push.InscritaSemAviso;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** Porta das inscrições de Web Push. */
 public interface RepositorioDeInscricoes {
@@ -37,7 +38,9 @@ public interface RepositorioDeInscricoes {
 
   /**
    * Até {@code maximo} contas com inscrição e sem aviso em nenhuma delas desde {@code desde} (ou
-   * nunca avisadas), as avisadas há mais tempo primeiro.
+   * nunca avisadas): as nunca avisadas primeiro, depois as avisadas há mais tempo, no empate pela
+   * conta. Com {@code depoisDe}, a página começa logo depois dele nessa ordem (keyset).
    */
-  Set<ContaId> contasSemAvisoDesde(Instant desde, int maximo);
+  List<InscritaSemAviso> semAvisoDesde(
+      Instant desde, @Nullable InscritaSemAviso depoisDe, int maximo);
 }

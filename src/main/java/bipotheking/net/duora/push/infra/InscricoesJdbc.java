@@ -2,6 +2,7 @@ package bipotheking.net.duora.push.infra;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.push.InscricaoDePush;
+import bipotheking.net.duora.push.InscritaSemAviso;
 import bipotheking.net.duora.push.dominio.RepositorioDeInscricoes;
 import java.net.URI;
 import java.sql.ResultSet;
@@ -9,11 +10,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -116,21 +116,46 @@ class InscricoesJdbc implements RepositorioDeInscricoes {
   }
 
   @Override
-  public Set<ContaId> contasSemAvisoDesde(Instant desde, int maximo) {
-    List<ContaId> contas =
+  public List<InscritaSemAviso> semAvisoDesde(
+      Instant desde, @Nullable InscritaSemAviso depoisDe, int maximo) {
+    String cursor;
+    if (depoisDe == null) {
+      cursor = "true";
+    } else if (depoisDe.ultimoAviso() == null) {
+      cursor = "(ultimo is null and conta_id > :conta) or ultimo is not null";
+    } else {
+      cursor = "ultimo > :ultimo or (ultimo = :ultimo and conta_id > :conta)";
+    }
+    var consulta =
         jdbc.sql(
                 """
-                select conta_id from push_inscricao
-                group by conta_id
-                having max(ultimo_aviso_em) is null or max(ultimo_aviso_em) < :desde
-                order by max(ultimo_aviso_em) nulls first, conta_id
+                with ultimos as (
+                    select conta_id, max(ultimo_aviso_em) as ultimo
+                    from push_inscricao
+                    group by conta_id)
+                select conta_id, ultimo from ultimos
+                where (ultimo is null or ultimo < :desde) and (%s)
+                order by ultimo nulls first, conta_id
                 limit :maximo
-                """)
+                """
+                    .formatted(cursor))
             .param("desde", utc(desde))
-            .param("maximo", maximo)
-            .query((rs, linha) -> new ContaId(rs.getObject("conta_id", UUID.class)))
-            .list();
-    return new LinkedHashSet<>(contas);
+            .param("maximo", maximo);
+    if (depoisDe != null) {
+      consulta = consulta.param("conta", depoisDe.conta().valor());
+      Instant ultimo = depoisDe.ultimoAviso();
+      if (ultimo != null) {
+        consulta = consulta.param("ultimo", utc(ultimo));
+      }
+    }
+    return consulta
+        .query((rs, linha) -> {
+          OffsetDateTime ultimo = rs.getObject("ultimo", OffsetDateTime.class);
+          return new InscritaSemAviso(
+              new ContaId(rs.getObject("conta_id", UUID.class)),
+              ultimo == null ? null : ultimo.toInstant());
+        })
+        .list();
   }
 
   private static InscricaoDePush inscricao(ResultSet rs, int linha) throws SQLException {

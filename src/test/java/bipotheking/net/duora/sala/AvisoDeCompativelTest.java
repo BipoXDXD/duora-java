@@ -11,6 +11,7 @@ import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
 import bipotheking.net.duora.perfil.PausaDaConta;
 import bipotheking.net.duora.push.InscricoesDePush;
+import bipotheking.net.duora.sala.dominio.TravaDoAviso;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,6 +22,11 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +59,7 @@ class AvisoDeCompativelTest extends BancoDeTeste {
   @Autowired private EncontrosDeTeste encontros;
   @Autowired private EntregaEspia espia;
   @Autowired private TransactionTemplate transacao;
+  @Autowired private TravaDoAviso trava;
 
   private int endpoints;
 
@@ -217,6 +224,61 @@ class AvisoDeCompativelTest extends BancoDeTeste {
   }
 
   @Test
+  void avisaElegivelDepoisDeUmaRodadaCheiaDeInelegiveis() {
+    naFila(contas.criar("Ana", NASCIMENTO));
+    IntStream.rangeClosed(1, 51).forEach(i -> inscrita(contas.criar("Bia " + i, NASCIMENTO)));
+    ContaId ultimaNaOrdem = ultimaInscritaNaOrdemDoBanco();
+    todasAsInscritas().stream()
+        .filter(conta -> !conta.equals(ultimaNaOrdem))
+        .forEach(pausa::pausar);
+    relogio.avancar(CICLO);
+
+    aviso.executar();
+
+    assertThat(titularesNaOutbox()).containsExactly("push:" + ultimaNaOrdem);
+  }
+
+  @Test
+  void naoAvisaQuemTemConviteAberto() {
+    ContaDeTeste ana = inscrita(contas.criar("Ana", NASCIMENTO));
+    abertura.abrirPrivado(ana.id(), "terraco");
+    naFila(contas.criar("Bia", NASCIMENTO));
+    relogio.avancar(CICLO);
+
+    aviso.executar();
+
+    assertThat(titularesNaOutbox()).isEmpty();
+  }
+
+  @Test
+  void naoAvisaComATravaDeOutraRodada() throws Exception {
+    naFila(contas.criar("Ana", NASCIMENTO));
+    inscrita(contas.criar("Bia", NASCIMENTO));
+    relogio.avancar(CICLO);
+    CountDownLatch travada = new CountDownLatch(1);
+    CountDownLatch liberar = new CountDownLatch(1);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> outra =
+          executor.submit(() ->
+              transacao.executeWithoutResult(_ -> {
+                trava.travar();
+                travada.countDown();
+                aguardar(liberar);
+              }));
+      aguardar(travada);
+
+      aviso.executar();
+      liberar.countDown();
+      outra.get(10, TimeUnit.SECONDS);
+    } finally {
+      executor.shutdownNow();
+    }
+
+    assertThat(titularesNaOutbox()).isEmpty();
+  }
+
+  @Test
   void rollbackNaoDeixaPushNaOutbox() {
     naFila(contas.criar("Ana", NASCIMENTO));
     inscrita(contas.criar("Bia", NASCIMENTO));
@@ -260,6 +322,30 @@ class AvisoDeCompativelTest extends BancoDeTeste {
 
   private List<String> titularesNaOutbox() {
     return jdbc.sql("select titular from outbox where tipo = 'push'").query(String.class).list();
+  }
+
+  /** A última inscrita na ordem do banco ({@code uuid} do PostgreSQL), todas sem aviso. */
+  private ContaId ultimaInscritaNaOrdemDoBanco() {
+    return jdbc.sql("select conta_id from push_inscricao order by conta_id desc limit 1")
+        .query((rs, linha) -> new ContaId(rs.getObject(1, UUID.class)))
+        .single();
+  }
+
+  private List<ContaId> todasAsInscritas() {
+    return jdbc.sql("select distinct conta_id from push_inscricao")
+        .query((rs, linha) -> new ContaId(rs.getObject("conta_id", UUID.class)))
+        .list();
+  }
+
+  private static void aguardar(CountDownLatch trava) {
+    try {
+      if (!trava.await(10, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("A outra thread não chegou");
+      }
+    } catch (InterruptedException interrompida) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(interrompida);
+    }
   }
 
   private List<ContaId> todasAsContas() {
