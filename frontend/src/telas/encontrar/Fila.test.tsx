@@ -6,8 +6,11 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EstadoNaFila, Movimento } from "../../api/fila";
 import type { Canal, EstadoDaConexao } from "../../eventos/canal";
+import { ativarAvisos } from "../../notificacao/avisos";
 import type { DadosDaFila } from "../../rotas/rotas";
 import { Fila } from "./Fila";
+
+vi.mock("../../notificacao/avisos", () => ({ ativarAvisos: vi.fn(), avisosAtivos: vi.fn() }));
 
 const AGORA = new Date("2026-11-28T19:02:05Z");
 
@@ -175,6 +178,23 @@ describe("Fila", () => {
 
     expect(within(status()).getByText("Ninguém compatível agora. Fique nesta tela ou ative os avisos.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Ativar avisos" })).toBeInTheDocument();
+  });
+
+  it("ativarTrocaOTextoDoVazio", async () => {
+    prepararFetch();
+    vi.mocked(ativarAvisos).mockResolvedValue("ativado");
+    renderizar();
+
+    await userEvent.click(screen.getByRole("button", { name: "Ativar avisos" }));
+
+    expect(
+      await within(status()).findByText(
+        "Ninguém compatível agora. Se você sair, avisamos quando alguém compatível estiver esperando.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+    // O botão saiu de cena com o foco: ele vai para o título.
+    expect(screen.getByRole("heading", { level: 1, name: "Na fila" })).toHaveFocus();
   });
 
   it("capacidadeCheiaMostraPosicaoEEstimativa", () => {

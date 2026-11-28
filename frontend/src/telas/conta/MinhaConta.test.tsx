@@ -2,10 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conta, EstadoDaConta } from "../../api/estadoDaConta";
+import { avisosAtivos, desativarAvisos } from "../../notificacao/avisos";
 import { CHAVE, guardarConvitePendente } from "../../rotas/convitePendente";
 import { MinhaConta } from "./MinhaConta";
+
+vi.mock("../../notificacao/avisos", () => ({
+  ativarAvisos: vi.fn(),
+  avisosAtivos: vi.fn(),
+  desativarAvisos: vi.fn(),
+}));
 
 const FALTA_CONFIRMAR = "Falta confirmar sua idade.";
 const SEM_CONTEUDO = { status: 204 };
@@ -99,6 +106,11 @@ async function abrirODialogo() {
   const dialogo = screen.getByRole("dialog", { name: "Excluir sua conta?" });
   return { usuario, dialogo };
 }
+
+beforeEach(() => {
+  vi.mocked(avisosAtivos).mockResolvedValue(false);
+  vi.mocked(desativarAvisos).mockResolvedValue(undefined);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -226,6 +238,80 @@ describe("MinhaConta", () => {
 
     await screen.findByRole("heading", { name: "Tela de entrar" });
     expect(localStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("avisosInativosOferecemAtivar", async () => {
+    prepararFetch();
+    renderizar("ATIVA");
+
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    expect(await within(secao).findByText("Receba um aviso quando alguém compatível estiver esperando.")).toBeVisible();
+    expect(within(secao).getByRole("button", { name: "Ativar avisos" })).toBeInTheDocument();
+  });
+
+  it("avisosAtivosOferecemDesativar", async () => {
+    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    prepararFetch();
+    renderizar("ATIVA");
+
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    expect(
+      await within(secao).findByText("Você recebe um aviso quando alguém compatível está esperando."),
+    ).toBeVisible();
+    expect(within(secao).getByRole("button", { name: "Desativar avisos" })).toBeInTheDocument();
+    expect(within(secao).queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+  });
+
+  it("desativarVoltaAOferecerAtivar", async () => {
+    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    prepararFetch();
+    renderizar("ATIVA");
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+
+    await userEvent.click(await within(secao).findByRole("button", { name: "Desativar avisos" }));
+
+    expect(desativarAvisos).toHaveBeenCalledOnce();
+    const texto = await within(secao).findByText("Receba um aviso quando alguém compatível estiver esperando.");
+    expect(texto).toHaveFocus();
+  });
+
+  it("aguardandoNaoTemAvisos", async () => {
+    prepararFetch();
+    renderizar("AGUARDANDO_VERIFICACAO");
+
+    await botaoSair();
+    expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  });
+
+  it("sairDesinscreveAntesDoLogout", async () => {
+    const ordem: string[] = [];
+    vi.mocked(desativarAvisos).mockImplementation(() => {
+      ordem.push("desativarAvisos");
+      return Promise.resolve();
+    });
+    const pedidos = prepararFetch({
+      sair: () => {
+        ordem.push("logout");
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(ordem).toEqual(["desativarAvisos", "logout"]);
+    expect(pedidos.map(({ url }) => url)).toEqual(["/api/conta/sair"]);
+  });
+
+  it("falhaAoDesativarOsAvisosNaoImpedeSair", async () => {
+    vi.mocked(desativarAvisos).mockRejectedValue(new Error("rede"));
+    prepararFetch();
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    expect(await screen.findByRole("heading", { name: "Tela de entrar" })).toBeInTheDocument();
   });
 
   it("sairEsqueceAFilaEOsEncontrosDoCache", async () => {

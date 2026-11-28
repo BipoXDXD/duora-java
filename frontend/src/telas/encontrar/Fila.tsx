@@ -7,9 +7,11 @@ import { ErroHttp } from "../../api/http";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, DICA, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { canal as canalDaAba, type Canal } from "../../eventos/canal";
 import { useAoReconectar, useEstadoDaConexao, useEvento } from "../../eventos/useEvento";
+import { avisosAtivos as lerAvisosDoNavegador } from "../../notificacao/avisos";
 import { consultaDaFila } from "../../rotas/consultas";
 import type { DadosDaFila } from "../../rotas/rotas";
 import { textoDeEspera } from "../conta/textos";
+import { AtivarAvisos } from "./AtivarAvisos";
 import { entrarNaFilaComPosicao } from "./entrarNaFila";
 import { avancar, etapaInicial, type EtapaDaFila, type EventoDaFila } from "./etapasDaFila";
 import { textoDaEsperaTipica, textoDaVaga, textoDoTempoNaFila } from "./liquidez";
@@ -47,9 +49,7 @@ export interface PropsDaFila {
   ativarAvisos?: (aoMudar: (ativos: boolean) => void) => ReactNode;
 }
 
-// Até os avisos chegarem, a tela trata como desativados e não oferece botão.
-const semAvisos = (): Promise<boolean> => Promise.resolve(false);
-const semBotaoDeAvisos = (): ReactNode => null;
+const botaoDeAvisos = (aoMudar: (ativos: boolean) => void): ReactNode => <AtivarAvisos aoMudar={aoMudar} />;
 
 /** As etapas que trocam o bloco principal da tela: a troca move o foco. */
 type Grupo = "espera" | "abrindo" | "fora";
@@ -97,8 +97,8 @@ function textosDaEspera(estado: EstadoNaFila, avisosAtivos: boolean): string[] {
  */
 export function Fila({
   canal = canalDaAba,
-  lerAvisosAtivos = semAvisos,
-  ativarAvisos = semBotaoDeAvisos,
+  lerAvisosAtivos = lerAvisosDoNavegador,
+  ativarAvisos = botaoDeAvisos,
 }: PropsDaFila): ReactElement {
   const { fila, movimento, localizacao } = useLoaderData<DadosDaFila>();
   const clienteDeConsulta = useQueryClient();
@@ -120,6 +120,7 @@ export function Fila({
   const titulo = useRef<HTMLHeadingElement>(null);
   const avisoDeFora = useRef<HTMLParagraphElement>(null);
   const alerta = useRef<HTMLDivElement>(null);
+  const caixaDosAvisos = useRef<HTMLDivElement>(null);
   const conexao = useEstadoDaConexao(canal);
 
   function despachar(evento: EventoDaFila): EtapaDaFila {
@@ -338,6 +339,17 @@ export function Fila({
     }
   }, [falha]);
 
+  /**
+   * Ativos, o botão sai de cena; se o foco estava nele, vai para o título, e a região viva diz o novo
+   * texto. Uma concessão que chega depois (o foco já em outro lugar) não mexe no foco.
+   */
+  function aoMudarOsAvisos(ativos: boolean) {
+    if (ativos && caixaDosAvisos.current?.contains(document.activeElement)) {
+      titulo.current?.focus();
+    }
+    setAvisosAtivos(ativos);
+  }
+
   function sair() {
     if (etapaAtual.current.tipo !== "naFila") {
       return;
@@ -410,7 +422,7 @@ export function Fila({
 
         {estadoDaEspera !== null && (
           <>
-            {vazio && !avisosAtivos && ativarAvisos(setAvisosAtivos)}
+            {vazio && !avisosAtivos && <div ref={caixaDosAvisos}>{ativarAvisos(aoMudarOsAvisos)}</div>}
             <div className="grid gap-(--e-1)">
               <p className={DICA}>{textoDoTempoNaFila((agora - Date.parse(estadoDaEspera.desde)) / 1000)}</p>
               {esperaTipica !== null && <p className={DICA}>{textoDaEsperaTipica(esperaTipica)}</p>}
