@@ -56,6 +56,18 @@ class MovimentoDaFilaTest {
   }
 
   @Test
+  void picosContamAHoraGravadaDaSaida() {
+    // Gravada, a saída é a hora cheia e a entrada recua a espera: 21:58Z a 22:00Z conta às 19 h.
+    Instant saiuEm = Instant.parse("2026-11-21T22:00:00Z");
+    List<Espera> esperas =
+        IntStream.range(0, 20)
+            .mapToObj(_ -> espera(saiuEm.minus(Duration.ofMinutes(2)), saiuEm, false))
+            .toList();
+
+    assertThat(calcular(esperas).horasDePico()).containsExactly(19);
+  }
+
+  @Test
   void empateVaiParaAHoraMenor() {
     List<Espera> esperas = new ArrayList<>();
     esperas.addAll(entradasAs("2026-11-21T23:10:00Z", 5)); // 20 h

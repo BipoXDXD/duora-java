@@ -291,7 +291,8 @@ class CicloDePareamentoTest extends BancoDeTeste {
 
     ciclo.executar();
 
-    Espera pareada = new Espera(INICIO, INICIO.plus(Duration.ofMinutes(2)), true);
+    // Gravada: saída na hora cheia, entrada recuada a espera arredondada a 30 s.
+    Espera pareada = new Espera(INICIO.minus(Duration.ofMinutes(2)), INICIO, true);
     assertThat(esperas.desde(INICIO)).containsExactly(pareada, pareada);
   }
 
@@ -306,7 +307,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ciclo.executar();
 
     assertThat(esperas.desde(INICIO))
-        .containsExactly(new Espera(INICIO, INICIO.plusSeconds(61), false));
+        .containsExactly(new Espera(INICIO.minusSeconds(60), INICIO, false));
   }
 
   @Test
@@ -332,7 +333,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ciclo.executar();
 
     assertThat(esperas.desde(INICIO))
-        .containsExactly(new Espera(INICIO, INICIO.plusSeconds(61), false));
+        .containsExactly(new Espera(INICIO.minusSeconds(60), INICIO, false));
   }
 
   @Test
@@ -346,7 +347,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ciclo.executar();
 
     assertThat(esperas.desde(INICIO))
-        .containsExactly(new Espera(INICIO, INICIO.plus(Duration.ofMinutes(1)), false));
+        .containsExactly(new Espera(INICIO.minus(Duration.ofMinutes(1)), INICIO, false));
   }
 
   @Test

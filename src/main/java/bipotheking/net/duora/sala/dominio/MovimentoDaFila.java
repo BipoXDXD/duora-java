@@ -16,7 +16,7 @@ public final class MovimentoDaFila {
   /** A espera típica olha as pareadas que terminaram nas últimas 24 horas. */
   static final Duration JANELA_DA_ESPERA = Duration.ofHours(24);
 
-  /** Os horários de pico contam as entradas dos últimos 14 dias. */
+  /** Os horários de pico contam as esperas que terminaram nos últimos 14 dias. */
   public static final Duration JANELA_DOS_PICOS = Duration.ofDays(14);
 
   static final int MINIMO_DE_PAREADAS = 5;
@@ -30,8 +30,9 @@ public final class MovimentoDaFila {
   /**
    * A espera típica é a mediana das pareadas com {@code saiuEm} nas últimas 24 horas, em minutos
    * arredondados para cima; vazia com menos de 5. Os picos são as 3 horas do dia, no fuso dado, com
-   * mais entradas nos últimos 14 dias (empate pela hora menor), em ordem crescente; nenhuma com
-   * menos de 20 entradas.
+   * mais gente na fila nos últimos 14 dias (empate pela hora menor), em ordem crescente; nenhuma
+   * com menos de 20 esperas. Cada espera conta uma vez, na hora da saída: é a única hora que a
+   * espera gravada guarda (a entrada é recuada a partir dela), e as esperas duram minutos.
    */
   public static Movimento calcular(List<Espera> esperas, Instant agora, ZoneId fuso) {
     return new Movimento(esperaTipica(esperas, agora), horasDePico(esperas, agora, fuso));
@@ -60,9 +61,9 @@ public final class MovimentoDaFila {
     Instant desde = agora.minus(JANELA_DOS_PICOS);
     List<Integer> horas =
         esperas.stream()
-            .map(Espera::entrouEm)
-            .filter(entrada -> dentro(entrada, desde, agora))
-            .map(entrada -> entrada.atZone(fuso).getHour())
+            .map(Espera::saiuEm)
+            .filter(saida -> dentro(saida, desde, agora))
+            .map(saida -> saida.atZone(fuso).getHour())
             .toList();
     if (horas.size() < MINIMO_DE_ENTRADAS) {
       return List.of();

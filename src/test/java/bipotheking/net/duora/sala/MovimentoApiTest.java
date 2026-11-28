@@ -71,7 +71,7 @@ class MovimentoApiTest extends BancoDeTeste {
         .andExpect(status().isNoContent());
 
     assertThat(esperas.desde(INICIO))
-        .containsExactly(new Espera(INICIO, INICIO.plus(Duration.ofMinutes(3)), false));
+        .containsExactly(new Espera(INICIO.minus(Duration.ofMinutes(3)), INICIO, false));
     assertThat(colunasDaTabela())
         .containsExactlyInAnyOrder("id", "entrou_em", "saiu_em", "pareada");
   }
