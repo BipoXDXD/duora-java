@@ -1,5 +1,5 @@
 ---
-versao: 2026-11-29
+versao: 2026-11-30
 ---
 
 # Política de privacidade
@@ -22,6 +22,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 - **Gênero e quem você quer conhecer:** dado sensível, tratado só com seu consentimento e só para o pareamento. Nunca aparece para ninguém e é apagado quando você desliga o namoro. Você pode apagar esses dados quando quiser; isso desliga o namoro.
 - **Orientação:** opcional. É dado sensível: só com seu consentimento, nunca entra no pareamento e só aparece para suas conexões se você escolher mostrar.
 - **Localização:** só com seu consentimento. Guardamos uma área de cerca de 5 km e descartamos o ponto exato. Outras pessoas veem só faixas de distância. Se ela não for atualizada por 90 dias, apagamos essa área.
+- **Fila e pareamento:** usamos idade, intenções, ajustes de busca, dados de namoro (com seu consentimento) e a área de cerca de 5 km para achar alguém compatível. Nada disso é copiado para a fila.
 - **Chat e imagens do encontro:** para o encontro acontecer e para a moderação analisar denúncias.
 - **Voz:** passa ao vivo entre as pessoas do encontro e não é gravada.
 - **Denúncias e bloqueios:** para proteger você e quem usa o Duora.

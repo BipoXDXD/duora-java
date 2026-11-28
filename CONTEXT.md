@@ -65,7 +65,7 @@ O assento a quem a peça pertence.
 _Evitar_: autor
 
 **Assento**:
-O lado de um participante no encontro (A ou B).
+O lado de um participante no encontro (A ou B). Quem é pareado ou entra pelo convite reivindica o assento antes de entrar no encontro.
 _Evitar_: jogador, slot
 
 **Composição**:
@@ -119,6 +119,52 @@ _Evitar_: partida, jogo, sala (para o encontro em si)
 **Sala**:
 A partir da Etapa 4, o lugar de espera antes do encontro: a fila e o convite. Não é o encontro.
 _Evitar_: lobby, espera
+
+### Fila e pareamento
+
+**Fila**:
+A espera contínua por um encontro público. A conta sai quando desiste, é pareada ou passa 1 minuto sem a tela aberta. Não guarda preferência nem célula.
+_Evitar_: lobby, matchmaking, sala de espera
+
+**Ciclo**:
+Uma rodada do pareamento, a cada 5 segundos: lê a fila e os perfis em lote, forma os pares e abre os encontros que cabem nas vagas.
+_Evitar_: tick, rodada (sozinho)
+
+**Pareamento**:
+Juntar duas contas da fila que são compatíveis (idade, intenções, distância e namoro) e não têm veto de par.
+_Evitar_: match, combinação
+
+**Veto de par**:
+Par de contas que não volta a ser pareado: disse não, saiu, denunciou, bloqueou, já é conexão ou não decidiu. Não tem direção.
+_Evitar_: bloqueio (o bloqueio é da Etapa 5 e é só uma das causas)
+
+**Encontro público**:
+O encontro que o pareamento abre entre duas contas da fila.
+_Evitar_: encontro aleatório, match
+
+**Encontro privado**:
+O encontro que uma conta abre para alguém que ela escolhe, pelo convite. Não passa pela fila, mas respeita o veto de par.
+_Evitar_: encontro fechado, sala privada
+
+**Convite**:
+O token de uso único que leva ao encontro privado; vale enquanto o encontro espera quem foi convidado.
+_Evitar_: link (o link só carrega o convite)
+
+**Cenário inédito**:
+Cenário que nenhuma das duas contas jogou; o sorteio o prefere.
+_Evitar_: cenário novo, não visitado
+
+**Liquidez**:
+Quanto movimento a fila tem: a espera típica e os horários com mais gente, calculados das esperas concluídas, sem identificar a conta.
+_Evitar_: tráfego, demanda
+
+**Aviso de compatível**:
+O aviso no navegador de que alguém compatível está esperando na fila. Diz só isso, sem nome, foto ou distância.
+_Evitar_: notificação de match, alerta
+
+**Stream**:
+A conexão de tempo real (SSE) de cada aba, que leva os eventos da conta (estado na fila, pareamento) e retoma do último evento ao reconectar.
+_Evitar_: websocket, socket, canal (sozinho)
 
 ### Apresentação
 
