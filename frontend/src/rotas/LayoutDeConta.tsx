@@ -1,9 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Link, Outlet, useMatches } from "react-router";
 import { Rodape } from "../componentes/Rodape";
 import { CASCA } from "../telas/conta/textos";
-import { consultaDasVersoesLegais } from "./consultas";
+import { renovarAvisos } from "../notificacao/avisos";
+import { consultaDaConta, consultaDasVersoesLegais } from "./consultas";
 
 /** handle da rota de um texto longo (os documentos legais): a coluna abre para a largura de leitura. */
 export const LARGURA_DE_LEITURA = { largura: "leitura" } as const;
@@ -46,8 +47,25 @@ export function MolduraDeConta({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Na primeira vez que a conta da sessão aparece ATIVA nesta carga (pelo guarda de uma rota ou pelo
+ * login), renova a inscrição dos avisos no servidor, em silêncio. Só observa o cache: não pede a conta.
+ */
+function useRenovacaoDosAvisos() {
+  const { data: conta } = useQuery({ ...consultaDaConta, enabled: false });
+  const renovada = useRef(false);
+  useEffect(() => {
+    if (renovada.current || conta?.estado !== "ATIVA") {
+      return;
+    }
+    renovada.current = true;
+    void renovarAvisos(conta);
+  }, [conta]);
+}
+
 /** O layout da rota "/": cada tela da casca entra no main da moldura. */
 export function LayoutDeConta() {
+  useRenovacaoDosAvisos();
   return (
     <MolduraDeConta>
       <Outlet />

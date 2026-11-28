@@ -77,6 +77,21 @@ export const ENTRAR_POR_CONVITE = {
   falha: "Não conseguimos entrar agora. Confira a conexão e tente de novo.",
 } as const;
 
+/** O botão que ativa os avisos no navegador (fila e Minha conta) e o texto de cada resultado. */
+export const AVISOS = {
+  ativar: "Ativar avisos",
+  ativando: "Ativando…",
+  resultado: {
+    ativado: "Avisos ativados.",
+    negado:
+      "Os avisos estão bloqueados neste navegador. Libere as notificações do Duora nas configurações do navegador.",
+    adiado: "Tudo bem. Você pode ativar os avisos depois.",
+    indisponivel: "Este navegador não recebe avisos. No iPhone, adicione o Duora à Tela de Início primeiro.",
+    atualizar: "Feche todas as abas do Duora e abra de novo para ativar os avisos.",
+    falhou: "Não conseguimos ativar os avisos. Tente de novo em instantes.",
+  },
+} as const;
+
 /** O 409 JA_EM_ENCONTRO nas telas do convite, como na tela Encontrar. */
 export const JA_EM_ENCONTRO_NO_CONVITE = {
   texto: "Você já está em um encontro.",
