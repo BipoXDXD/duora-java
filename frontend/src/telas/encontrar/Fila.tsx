@@ -407,7 +407,7 @@ export function Fila({
       </h1>
 
       <div className="mt-(--e-6) grid gap-(--e-4) justify-items-start">
-        <div role="status" data-testid="estado-da-fila" className="w-full max-w-[52ch]">
+        <div role="status" aria-label={FILA.estado} className="w-full max-w-[52ch]">
           {/* A região viva fica sempre no layout (sem display:none), senão o leitor pode não anunciar. */}
           {textosDoStatus.length > 0 && (
             <div className="grid gap-(--e-2) px-(--e-4) py-(--e-4) border-l-4 border-ambar rounded-(--raio) bg-noite-950">

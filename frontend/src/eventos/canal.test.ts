@@ -302,6 +302,81 @@ describe("canal", () => {
     expect(fontes).toHaveLength(2);
   });
 
+  it("offlineFechaOStreamEPassaAReconectando", () => {
+    const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+
+    janela.dispatchEvent(new Event("offline"));
+
+    expect(canal.estado()).toBe("reconectando");
+    expect(ultima().readyState).toBe(FECHADA);
+  });
+
+  it("offlineComAbaSubstituidaMantemSubstituido", () => {
+    const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+    ultima().emitir("stream.substituido", "{}");
+
+    janela.dispatchEvent(new Event("offline"));
+    vi.advanceTimersByTime(60_000);
+
+    expect(canal.estado()).toBe("substituido");
+    expect(fontes).toHaveLength(1);
+  });
+
+  it("offlineSemStreamNaoFazNada", () => {
+    const canal = canalDeTeste();
+
+    janela.dispatchEvent(new Event("offline"));
+    vi.advanceTimersByTime(60_000);
+
+    expect(canal.estado()).toBe("conectando");
+    expect(fontes).toHaveLength(0);
+  });
+
+  it("offlineSemOnlineReabrePelaVigia", () => {
+    const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+    janela.dispatchEvent(new Event("offline"));
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(fontes).toHaveLength(2);
+    expect(ultima().readyState).not.toBe(FECHADA);
+  });
+
+  it("onlineDepoisDaVigiaNaoAbreSegundaConexao", () => {
+    const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+    janela.dispatchEvent(new Event("offline"));
+    vi.advanceTimersByTime(60_000);
+
+    janela.dispatchEvent(new Event("online"));
+
+    expect(fontes).toHaveLength(2);
+    expect(fontes.filter((fonte) => fonte.readyState !== FECHADA)).toHaveLength(1);
+  });
+
+  it("onlineDepoisDoOfflineReabreEAvisaAReconexao", () => {
+    const canal = canalDeTeste();
+    const aoReconectar = vi.fn();
+    canal.aoReconectar(aoReconectar);
+    canal.assinar("fila.estado", vi.fn());
+    ultima().abrir();
+    janela.dispatchEvent(new Event("offline"));
+
+    janela.dispatchEvent(new Event("online"));
+    ultima().abrir();
+
+    expect(fontes).toHaveLength(2);
+    expect(aoReconectar).toHaveBeenCalledOnce();
+    expect(canal.estado()).toBe("conectado");
+  });
+
   it("aoReconectarNaoDisparaNaPrimeiraAbertura", () => {
     const canal = canalDeTeste();
     const aoReconectar = vi.fn();
