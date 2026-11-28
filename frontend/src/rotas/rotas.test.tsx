@@ -270,6 +270,22 @@ describe("criarRotas", () => {
     expect(dados).toEqual({ perfil, fila: null, movimento: null, localizacao });
   });
 
+  it("movimentoQueFalhaNaoDerrubaAFila", async () => {
+    const clienteDeConsulta = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const localizacao = { consentida: false, atualizadaEm: null };
+    clienteDeConsulta.setQueryData(["conta"], contaNoEstado("ATIVA"));
+    clienteDeConsulta.setQueryData(["fila"], null);
+    clienteDeConsulta.setQueryData(["perfil", "localizacao"], localizacao);
+    stubarFetch(() => Promise.resolve(new Response(null, { status: 500 })));
+
+    const dados = await carregar(
+      filha(rotasDaCasca("/encontrar/fila", { clienteDeConsulta }), "encontrar/fila"),
+      "/encontrar/fila",
+    );
+
+    expect(dados).toEqual({ fila: null, movimento: null, localizacao });
+  });
+
   it("perfilComContaAguardandoVaiParaVerificacao", async () => {
     const fetchFalso = responderAPI({ "/api/conta": contaNoEstado("AGUARDANDO_VERIFICACAO") });
 
