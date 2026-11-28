@@ -17,8 +17,8 @@ public interface RepositorioDaFila {
 
   Optional<EntradaNaFila> daConta(ContaId conta);
 
-  /** Tira a conta da fila; devolve {@code false} se ela não estava. */
-  boolean remover(ContaId conta);
+  /** Tira a conta da fila; devolve a linha que saiu, ou vazio se ela não estava. */
+  Optional<EntradaNaFila> remover(ContaId conta);
 
   /**
    * A posição da conta entre quem ainda espera, por ordem de chegada (empate pela conta), a partir

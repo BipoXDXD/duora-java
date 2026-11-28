@@ -11,8 +11,10 @@ import bipotheking.net.duora.perfil.Localizacoes;
 import bipotheking.net.duora.perfil.PerfilDeFila;
 import bipotheking.net.duora.perfil.Perfis;
 import bipotheking.net.duora.sala.dominio.EntradaNaFila;
+import bipotheking.net.duora.sala.dominio.Espera;
 import bipotheking.net.duora.sala.dominio.EstimativaDeVaga;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
+import bipotheking.net.duora.sala.dominio.RepositorioDeEsperas;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,6 +41,7 @@ public class Fila {
   static final String EVENTO_ESTADO = "fila.estado";
 
   private final RepositorioDaFila repositorio;
+  private final RepositorioDeEsperas esperas;
   private final Perfis perfis;
   private final ConsultaDeContas contas;
   private final Localizacoes localizacoes;
@@ -52,6 +55,7 @@ public class Fila {
 
   Fila(
       RepositorioDaFila repositorio,
+      RepositorioDeEsperas esperas,
       Perfis perfis,
       ConsultaDeContas contas,
       Localizacoes localizacoes,
@@ -63,6 +67,7 @@ public class Fila {
       ConfigDoPareamento config,
       Clock relogio) {
     this.repositorio = repositorio;
+    this.esperas = esperas;
     this.perfis = perfis;
     this.contas = contas;
     this.localizacoes = localizacoes;
@@ -123,9 +128,17 @@ public class Fila {
     return estado;
   }
 
-  /** Tira a conta da fila; fora dela, não faz nada. */
+  /**
+   * Tira a conta da fila e grava a espera, sem a conta e como não pareada, na mesma transação
+   * (conta de teste não grava); fora da fila, não faz nada.
+   */
   public void desistir(ContaId conta) {
-    repositorio.remover(conta);
+    transacao.executeWithoutResult(_ ->
+        repositorio
+            .remover(conta)
+            .filter(saida -> !saida.deTeste())
+            .ifPresent(saida ->
+                esperas.registrar(Espera.concluida(saida.entrouEm(), relogio.instant(), false))));
   }
 
   /** O estado da conta na fila; vazio se ela não está. */
