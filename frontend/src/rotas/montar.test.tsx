@@ -32,6 +32,7 @@ afterEach(() => {
   tituloDoIndex.remove();
   history.pushState(null, "", "/");
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 async function montarEm(url: string): Promise<void> {
@@ -122,7 +123,6 @@ describe("montarCasca", () => {
     await vi.waitFor(() => {
       expect(haConvitePendente(Date.now())).toBe(true);
     });
-    localStorage.clear();
   });
 
   describe("rotasQueExigemConta", () => {

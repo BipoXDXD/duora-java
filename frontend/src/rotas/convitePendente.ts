@@ -86,6 +86,11 @@ function decodificar(bruto: string): ConviteGuardado | null {
   }
 }
 
+/** O convite guardado e válido, sem gastá-lo: o prazo segue contando da primeira guarda. */
+export function lerConvitePendente(agora: number): string | null {
+  return lerGuardado(agora);
+}
+
 /** Há convite guardado e válido; não o gasta. */
 export function haConvitePendente(agora: number): boolean {
   return lerGuardado(agora) !== null;

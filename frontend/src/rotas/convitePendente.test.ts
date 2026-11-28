@@ -5,6 +5,7 @@ import {
   guardarConvitePendente,
   haConvitePendente,
   lerConviteDoLink,
+  lerConvitePendente,
   tomarConvitePendente,
   VALIDADE_MS,
 } from "./convitePendente";
@@ -69,6 +70,14 @@ describe("convite pendente", () => {
     expect(haConvitePendente(1_001)).toBe(true);
     expect(tomarConvitePendente(1_002)).toBe("abc");
     expect(haConvitePendente(1_003)).toBe(false);
+  });
+
+  it("lerNaoGastaOConvite", () => {
+    guardarConvitePendente("abc", 1_000);
+
+    expect(lerConvitePendente(1_001)).toBe("abc");
+    expect(lerConvitePendente(1_002)).toBe("abc");
+    expect(lerConvitePendente(1_000 + 3_600_000)).toBeNull();
   });
 
   it("esquecerApagaOConvite", () => {

@@ -23,7 +23,7 @@ import {
   consultaDoNamoro,
   consultaDoPerfilPublico,
 } from "./consultas";
-import { guardarConvitePendente, tomarConvitePendente } from "./convitePendente";
+import { guardarConvitePendente, lerConvitePendente, tomarConvitePendente } from "./convitePendente";
 import { ErroDaConta } from "./ErroDaConta";
 import { comContaAtiva, exigirConta } from "./guardas";
 import { CarregandoDaCasca, LARGURA_DE_LEITURA, LayoutDeConta } from "./LayoutDeConta";
@@ -125,16 +125,21 @@ export function criarRotas({
 }: ContextoDaCasca): RouteObject[] {
   /**
    * O convite vem do link (primeira chegada) ou do aparelho (a volta depois de entrar). Sem conta
-   * ATIVA, fica guardado por 1 hora para a volta; com ela, sai do aparelho e vai para a tela. A conta
-   * é lida antes de tomar o convite: se a leitura falha, o "Tentar de novo" ainda o encontra.
+   * ATIVA, o do link fica guardado por 1 hora para a volta, e o do aparelho só é lido: revisitar não
+   * renova o prazo. Com ela, sai do aparelho e vai para a tela. A conta é lida antes de tomar o
+   * convite: se a leitura falha, o "Tentar de novo" ainda o encontra.
    */
   async function carregarConvite(): Promise<DadosDoConvite> {
     const conta = await clienteDeConsulta.query(consultaDaConta);
-    const convite = tomarConviteDoLink() ?? tomarConvitePendente(Date.now());
-    if (convite !== null && conta?.estado !== "ATIVA") {
-      guardarConvitePendente(convite, Date.now());
+    const agora = Date.now();
+    const doLink = tomarConviteDoLink();
+    if (conta?.estado === "ATIVA") {
+      return { conta, convite: doLink ?? tomarConvitePendente(agora) };
     }
-    return { conta, convite };
+    if (doLink !== null) {
+      guardarConvitePendente(doLink, agora);
+    }
+    return { conta, convite: doLink ?? lerConvitePendente(agora) };
   }
 
   return [
@@ -260,7 +265,8 @@ export function criarRotas({
                 const [perfil, fila, movimento, localizacao] = await Promise.all([
                   clienteDeConsulta.query(consultaDoMeuPerfil),
                   clienteDeConsulta.query(consultaDaFila),
-                  clienteDeConsulta.query(consultaDoMovimento).catch(() => null),
+                  // Sem novas tentativas: uma falha transitória não segura a tela.
+                  clienteDeConsulta.query({ ...consultaDoMovimento, retry: false }).catch(() => null),
                   clienteDeConsulta.query(consultaDaLocalizacao),
                 ]);
                 return { perfil, fila, movimento, localizacao };

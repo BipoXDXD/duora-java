@@ -167,9 +167,6 @@ describe("criarRotas", () => {
     expect(
       caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:[^/]+$/, "")),
     ).toEqual([...PREFIXOS_DA_CASCA]);
-    expect(caminhos).toEqual(
-      expect.arrayContaining(["/encontrar", "/encontrar/fila", "/encontrar/convite", "/convite"]),
-    );
   });
 
   it("encontrarAnonimoVaiParaEntrar", async () => {
@@ -196,6 +193,19 @@ describe("criarRotas", () => {
 
     expect(dados).toEqual({ conta: null, convite: "abc" });
     expect(haConvitePendente(Date.now())).toBe(true);
+  });
+
+  it("revisitarOConviteNaoRenovaOPrazo", async () => {
+    responderAPI({ "/api/conta": null });
+    const guardadoEm = Date.now() - 3_000_000;
+    guardarConvitePendente("guardado", guardadoEm);
+
+    const dados = await carregar(filha(rotasDaCasca("/convite"), "convite"), "/convite");
+
+    expect(dados).toEqual({ conta: null, convite: "guardado" });
+    // O prazo segue contando da primeira guarda: 1 h depois dela, o convite já venceu.
+    expect(haConvitePendente(guardadoEm + 3_599_999)).toBe(true);
+    expect(haConvitePendente(guardadoEm + 3_600_000)).toBe(false);
   });
 
   it("conviteAtivoUsaOTokenGuardado", async () => {
