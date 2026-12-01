@@ -119,6 +119,7 @@ export function Fila({
   /** O par cujo assento espera a rede voltar (o GET depois da falha nem respondeu). */
   const esperandoARede = useRef<string | null>(null);
   const montada = useRef(false);
+  const sessaoExpirada = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
   const avisoDeFora = useRef<HTMLParagraphElement>(null);
   const alerta = useRef<HTMLDivElement>(null);
@@ -211,6 +212,9 @@ export function Fila({
   }
 
   function receberEstado(estado: EstadoNaFila) {
+    if (sessaoExpirada.current) {
+      return;
+    }
     clienteDeConsulta.setQueryData(consultaDaFila.queryKey, estado);
     receber({ tipo: "recebeuEstado", estado });
   }
@@ -245,8 +249,14 @@ export function Fila({
 
   // O que chegou enquanto o canal estava caído (inclusive um fila.pareado) vem neste GET.
   function relerAFila(tentarDeNovo: boolean) {
+    if (sessaoExpirada.current) {
+      return;
+    }
     obterFila().then(
       (lida) => {
+        if (sessaoExpirada.current || !montada.current) {
+          return;
+        }
         if (lida === null) {
           clienteDeConsulta.setQueryData(consultaDaFila.queryKey, null);
           receber({ tipo: "leuForaDaFila" });
@@ -256,7 +266,8 @@ export function Fila({
       },
       (erro: unknown) => {
         if (erro instanceof ErroHttp && erro.status === 401) {
-          if (montada.current) {
+          if (montada.current && !sessaoExpirada.current) {
+            sessaoExpirada.current = true;
             clearTimeout(novaTentativa.current);
             clearTimeout(novaLeitura.current);
             esquecerASessao(clienteDeConsulta);
@@ -265,7 +276,7 @@ export function Fila({
           return;
         }
         // Sem resposta: mais uma leitura; depois, a próxima reconexão.
-        if (tentarDeNovo && montada.current) {
+        if (tentarDeNovo && montada.current && !sessaoExpirada.current) {
           novaLeitura.current = setTimeout(() => {
             relerAFila(false);
           }, NOVA_LEITURA_MS);

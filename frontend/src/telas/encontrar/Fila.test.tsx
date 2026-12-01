@@ -472,11 +472,13 @@ it("respostaAntigaDaFilaNaoRepoeCacheDepoisDaSessaoExpirar", async () => {
       return pedidosDaFila === 1 ? primeira : Promise.resolve(json(401, { codigo: "SESSAO_EXPIRADA" }));
     },
   });
-  const { mudar, reconectar, cliente } = renderizar({ loginPendente });
+  const { mudar, reconectar, emitir, cliente } = renderizar({ loginPendente });
   mudar("reconectando");
   await act(() => vi.advanceTimersByTimeAsync(3_000));
   reconectar();
   await act(() => vi.advanceTimersByTimeAsync(0));
+  emitir("fila.estado", ESPERANDO);
+  expect(cliente.getQueryData(["fila"])).toBeUndefined();
   responderPrimeira(json(200, ESPERANDO));
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(cliente.getQueryData(["fila"])).toBeUndefined();
