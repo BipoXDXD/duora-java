@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -148,6 +149,7 @@ public class CicloDePareamento {
     Abertas abertas = new Abertas();
     Instant agora = relogio.instant();
     List<EntradaNaFila> lote = repositorio.travarLote(config.lote());
+    Set<ContaId> conectadas = canal.conectadas(lote.stream().map(EntradaNaFila::conta).toList());
 
     Map<ContaId, EntradaNaFila> esperando = new LinkedHashMap<>();
     Map<String, List<EntradaNaFila>> porEncontro = new LinkedHashMap<>();
@@ -156,7 +158,7 @@ public class CicloDePareamento {
         porEncontro
             .computeIfAbsent(Objects.requireNonNull(entrada.encontroId()), _ -> new ArrayList<>())
             .add(entrada);
-      } else if (presente(entrada, agora)) {
+      } else if (presente(entrada, agora, conectadas)) {
         esperando.put(entrada.conta(), entrada);
       }
     }
@@ -214,10 +216,10 @@ public class CicloDePareamento {
    *
    * @return se a conta continua na fila
    */
-  private boolean presente(EntradaNaFila entrada, Instant agora) {
+  private boolean presente(EntradaNaFila entrada, Instant agora, Set<ContaId> conectadas) {
     ContaId conta = entrada.conta();
     Instant ausenteDesde = entrada.ausenteDesde();
-    if (canal.conectada(conta)) {
+    if (conectadas.contains(conta)) {
       if (ausenteDesde != null) {
         repositorio.marcarAusencia(conta, null);
       }

@@ -2,6 +2,11 @@ package bipotheking.net.duora.sala;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -35,6 +40,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -90,10 +96,27 @@ class CicloDePareamentoTest extends BancoDeTeste {
     espia.esquecer();
   }
 
+  @Test
+  void presencaDoLoteEConsultadaUmaVezSemUmaLeituraPorCandidato() {
+    List<ContaDeTeste> lote = quatroNaFila();
+    CanalDeEventos contado = spy(canal);
+
+    cicloCom(0, config.lote(), abertura, contado).executar();
+
+    verify(contado)
+        .conectadas(
+            argThat(recebidas ->
+                recebidas.size() == lote.size()
+                    && Set.copyOf(recebidas)
+                        .equals(Set.copyOf(lote.stream().map(ContaDeTeste::id).toList()))));
+    verify(contado, never()).conectada(any());
+    lote.forEach(conta -> assertThat(linha(conta).orElseThrow().ausenteDesde()).isNull());
+  }
+
   @AfterEach
   void encerrar() {
     executor.shutdownNow();
-    // As salas vivem em memória e o contexto é dividido: nenhuma ocupa vaga no teste seguinte.
+    // O contexto é dividido: nenhuma sala criada neste caso ocupa vaga no teste seguinte.
     for (ContaId conta : todasAsContas()) {
       abertura.encontroAtivoDe(conta).ifPresent(abertura::cancelar);
     }
@@ -636,6 +659,11 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   private CicloDePareamento cicloCom(int maximo, int lote, AberturaDeEncontro aberturaDoCiclo) {
+    return cicloCom(maximo, lote, aberturaDoCiclo, canal);
+  }
+
+  private CicloDePareamento cicloCom(
+      int maximo, int lote, AberturaDeEncontro aberturaDoCiclo, CanalDeEventos canalDoCiclo) {
     ConfigDoPareamento comMaximo =
         new ConfigDoPareamento(
             config.ciclo(), config.prazoParaEntrar(), config.ausenciaMaxima(), maximo, lote);
@@ -648,7 +676,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
         ocupacao,
         escolha,
         historico,
-        canal,
+        canalDoCiclo,
         transacao,
         comMaximo,
         relogio,
