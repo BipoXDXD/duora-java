@@ -54,7 +54,7 @@ jobs:
       - name: Testar a conferência dos relatórios JUnit
         run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
-        run: ./mvnw -B -q verify
+        run: ./mvnw -B verify
       # O Node é o que o verify acabou de baixar (ou restaurar do cache) em frontend/node.
       - name: Testar os scripts do Android (node --test)
         run: frontend/node/node --test 'scripts/android/*.test.mjs'
