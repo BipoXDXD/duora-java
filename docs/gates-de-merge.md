@@ -1,0 +1,83 @@
+# Gates para autorizar merge
+
+O merge exige revisão independente aprovada e todos os gates abaixo verdes para o commit
+e a base atuais. Nenhum comando de validação usa flags para pular testes ou formatação.
+
+| Gate obrigatório | Comando local | Job da CI |
+| --- | --- | --- |
+| Formatação, compilação, lint/build/Vitest, unidade e API Java | `./mvnw -B verify` | `verify` |
+| Captura Chromium do HEAD e comparação visual histórica | `./mvnw -B -Pvisual verify` | `visual` |
+| Jornadas Chromium | `./mvnw -B -Pe2e verify -Dnavegador=chromium` | `e2e (chromium)` |
+| Jornadas Firefox | `./mvnw -B -Pe2e verify -Dnavegador=firefox` | `e2e (firefox)` |
+| Jornadas WebKit | `./mvnw -B -Pe2e verify -Dnavegador=webkit` | `e2e (webkit)` |
+| Scripts Android | `frontend/node/node --test 'scripts/android/*.test.mjs'` | `verify` |
+| Imagem de produção | `docker build -t duora-java:ci .` e `scripts/ci/checar-imagem.sh duora-java:ci` | `imagem` |
+
+As suítes com Spring exigem Docker/Postgres e libvips. Instale os navegadores da versão do
+Playwright declarada no POM antes dos gates de navegador. No desenvolvimento local, execute
+as suítes pesadas em série sob o lock global e com prevenção de suspensão da máquina.
+
+## Casos visuais e lifecycle
+
+Os três casos permanecem no mesmo arquivo/classe, com os nomes e asserts originais:
+
+| Caso antes e depois (`ComparacaoVisualTest`) | Execução obrigatória |
+| --- | --- |
+| `imagensIguaisTemZeroDiferencas` | `./mvnw -B verify`, Surefire, job `verify` |
+| `umPixelMudadoAlemDoLimiteConta` | `./mvnw -B verify`, Surefire, job `verify` |
+| `capturasIguaisApagamODiffDeUmaRodadaAnterior` | `./mvnw -B verify`, Surefire, job `verify` |
+
+`ReferenciasVisuaisTest` verifica rejeição
+de referências alteradas, ausentes ou omitidas, nomes duplicados ou fora da pasta e PNG extra.
+
+A fábrica real `capturasDeDepoisBatemComAsDeAntes` saiu de `ComparacaoVisualTest` para
+`ComparacaoVisualIT`. Ela não tem condições que possam omitir execução. O perfil `visual`
+limpa somente suas capturas e relatórios na fase `initialize`, executa `VisualIT` na fase
+`integration-test`, executa `ComparacaoVisualIT` na fase `post-integration-test` e verifica
+os dois sumários Failsafe em `verify`. Zero testes, arquivo ausente, manifesto inválido,
+hash diferente ou comparação reprovada fazem o gate falhar.
+
+`VisualIT` produz duas jornadas de captura, uma por viewport. `ComparacaoVisualIT` autentica
+o manifesto histórico e os 22 PNGs e registra um teste dinâmico por arquivo. Todos os estados
+abaixo são comparados nos dois tamanhos, totalizando 22 casos. Para cada PNG do quadro,
+o ID dinâmico continua sendo o próprio nome do arquivo: antes estava em
+`ComparacaoVisualTest#capturasDeDepoisBatemComAsDeAntes`, condicional às pastas; depois está
+em `ComparacaoVisualIT#capturasDeDepoisBatemComAsDeAntes`, obrigatório via
+`./mvnw -B -Pvisual verify`, job `visual`, relatório `target/visual-comparacao-reports`:
+
+| Estado | Desktop | Celular |
+| --- | --- | --- |
+| com-pecas | `com-pecas-1440x900.png` | `com-pecas-390x844.png` |
+| confirmar-saida | `confirmar-saida-1440x900.png` | `confirmar-saida-390x844.png` |
+| convite | `convite-1440x900.png` | `convite-390x844.png` |
+| encerrado | `encerrado-1440x900.png` | `encerrado-390x844.png` |
+| entrada | `entrada-1440x900.png` | `entrada-390x844.png` |
+| entrada-convite | `entrada-convite-1440x900.png` | `entrada-convite-390x844.png` |
+| montagem | `montagem-1440x900.png` | `montagem-390x844.png` |
+| revelado | `revelado-1440x900.png` | `revelado-390x844.png` |
+| selecionando | `selecionando-1440x900.png` | `selecionando-390x844.png` |
+| sinal | `sinal-1440x900.png` | `sinal-390x844.png` |
+| sugerindo | `sugerindo-1440x900.png` | `sugerindo-390x844.png` |
+
+O perfil `e2e` executa as jornadas no motor pedido. Captura e comparação pertencem ao gate
+`visual` separado e obrigatório, evitando uma condição Chromium que omitiria casos em
+Firefox/WebKit. Capturas, diffs e relatórios visuais são publicados mesmo em falha da CI.
+A referência é do macOS e o runner é Ubuntu 24.04: diferenças entre plataformas devem ser
+diagnosticadas por inspeção dos diffs; o build nunca substitui a referência nem amplia limites.
+
+## Serviços reais fora do gate padrão
+
+`VerificacaoAwsSmokeIT` é um smoke opt-in de serviços reais AWS, com custo, credenciais e
+imagens fornecidas para esse fim. `TurnstileChavesDeTesteIT` usa a rede real da Cloudflare.
+Ambos permanecem fora dos gates padrão; isso não comprova os serviços reais. Sua execução
+exige uma tarefa própria e autorização aplicável. Os testes de unidade, API e jornadas usam
+os provedores de teste já definidos pelo projeto. Registre os dois smokes como não executados
+quando não forem realizados; não contabilize sua exclusão como cobertura real.
+
+As exclusões preexistentes são documentadas em [Etapa 2a, Task P2 e dúvidas da trilha C](superpowers/plans/2026-11-23-etapa-2a-contas.md)
+e em [Etapa 2b, restrições globais e smokes reais](superpowers/plans/2026-11-27-etapa-2b-verificacao.md).
+Somente `VisualIT` passa de ferramenta opt-in a gate padrão obrigatório nesta mudança.
+
+O job `imagem` verifica o empacotamento e as propriedades da imagem. O Dockerfile mantém o
+empacotamento com `skipTests`/`skipUnitTests` (Java e Vitest), pois Testcontainers exige Docker;
+os testes completos são obrigação dos jobs anteriores e dos gates acima.
