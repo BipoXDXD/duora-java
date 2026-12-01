@@ -139,7 +139,7 @@ export function MinhaConta(): ReactElement {
    */
   async function desinscreverAntes(acao: () => Promise<void>): Promise<void> {
     await desativarAvisos().catch(() => undefined);
-    setAvisos((atual) => (atual === null ? null : "inativos"));
+    setAvisos((atual) => (atual === "ativos" ? "inativos" : atual));
     await acao();
   }
 
