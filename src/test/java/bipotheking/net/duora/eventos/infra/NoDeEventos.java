@@ -7,7 +7,9 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -18,6 +20,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Um grafo SQL independente; somente o banco é compartilhado entre nós. */
 public final class NoDeEventos implements AutoCloseable {
+  @FunctionalInterface
+  public interface Consulta {
+    void executar(Connection conexao, String sql) throws SQLException;
+  }
+
+  public final String nome = "duora-streams-teste-" + UUID.randomUUID();
+  public volatile Consulta antesDeExecutar = (conexao, sql) -> {};
+  public volatile Consulta depoisDeExecutar = (conexao, sql) -> {};
   public final HikariDataSource pool;
   public final JdbcClient jdbc;
   public final TransactionTemplate transacao;
@@ -38,6 +48,7 @@ public final class NoDeEventos implements AutoCloseable {
     config.setMinimumIdle(0);
     config.setConnectionTimeout(500);
     config.addDataSourceProperty("logServerErrorDetail", "false");
+    config.addDataSourceProperty("ApplicationName", nome);
     pool = new HikariDataSource(config);
     DataSource observado =
         new AbstractDataSource() {
@@ -68,9 +79,39 @@ public final class NoDeEventos implements AutoCloseable {
               if (metodo.getName().equals("prepareStatement")
                   && argumentos[0] instanceof String sql) {
                 comandos.add(sql);
+                try {
+                  PreparedStatement comando =
+                      (PreparedStatement) metodo.invoke(original, argumentos);
+                  return observarComando(original, comando, sql);
+                } catch (InvocationTargetException e) {
+                  throw e.getCause();
+                }
               }
               try {
                 return metodo.invoke(original, argumentos);
+              } catch (InvocationTargetException e) {
+                throw e.getCause();
+              }
+            });
+  }
+
+  private PreparedStatement observarComando(
+      Connection conexao, PreparedStatement comando, String sql) {
+    return (PreparedStatement)
+        Proxy.newProxyInstance(
+            PreparedStatement.class.getClassLoader(),
+            new Class<?>[] {PreparedStatement.class},
+            (proxy, metodo, argumentos) -> {
+              boolean executar = metodo.getName().startsWith("execute");
+              if (executar) {
+                antesDeExecutar.executar(conexao, sql);
+              }
+              try {
+                Object resultado = metodo.invoke(comando, argumentos);
+                if (executar) {
+                  depoisDeExecutar.executar(conexao, sql);
+                }
+                return resultado;
               } catch (InvocationTargetException e) {
                 throw e.getCause();
               }
