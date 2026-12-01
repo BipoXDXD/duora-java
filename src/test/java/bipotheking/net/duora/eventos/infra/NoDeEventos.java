@@ -28,6 +28,7 @@ public final class NoDeEventos implements AutoCloseable {
   public final String nome = "duora-streams-teste-" + UUID.randomUUID();
   public volatile Consulta antesDeExecutar = (conexao, sql) -> {};
   public volatile Consulta depoisDeExecutar = (conexao, sql) -> {};
+  public volatile Runnable antesDeObterConexao = () -> {};
   public final HikariDataSource pool;
   public final JdbcClient jdbc;
   public final TransactionTemplate transacao;
@@ -54,11 +55,13 @@ public final class NoDeEventos implements AutoCloseable {
         new AbstractDataSource() {
           @Override
           public Connection getConnection() throws SQLException {
+            antesDeObterConexao.run();
             return observar(pool.getConnection());
           }
 
           @Override
           public Connection getConnection(String usuario, String senha) throws SQLException {
+            antesDeObterConexao.run();
             return observar(pool.getConnection(usuario, senha));
           }
         };

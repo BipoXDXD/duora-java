@@ -278,6 +278,59 @@ class StreamsJdbcTest extends BancoDeTeste {
             .isEqualTo("0"));
   }
 
+  @Test
+  void mailboxNaoPulaCommitTardioComIdMenorDeOutraConta() throws Exception {
+    UUID instancia = UUID.randomUUID();
+    Registro primeiro = reservar(a, instancia);
+    ContaId outra = contas.criarAtiva().id();
+    UUID outraSessao =
+        jdbc.sql("select id from sessao where conta_id = :conta")
+            .param("conta", outra.valor())
+            .query(UUID.class)
+            .single();
+    jdbc.sql("update sessao set expira_em = clock_timestamp() + interval '1 day' where id = :id")
+        .param("id", outraSessao)
+        .update();
+    Registro segundo =
+        b.streams.abrir(
+            UUID.randomUUID(), instancia, outra, outraSessao, LEASE, Duration.ofMinutes(30));
+    CountDownLatch gravou = new CountDownLatch(1);
+    CountDownLatch permitirCommit = new CountDownLatch(1);
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      Future<?> tardio =
+          executor.submit(() ->
+              a.transacao.executeWithoutResult(status -> {
+                a.streams.publicarEfemero(
+                    conta, new Evento("fila.idMenor", Map.of()), Duration.ofSeconds(10));
+                gravou.countDown();
+                try {
+                  if (!permitirCommit.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("commit não liberado");
+                  }
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                  throw new IllegalStateException(e);
+                }
+              }));
+      try {
+        assertThat(gravou.await(3, TimeUnit.SECONDS)).isTrue();
+        b.streams.publicarEfemero(
+            outra, new Evento("fila.idMaior", Map.of()), Duration.ofSeconds(10));
+        assertThat(b.streams.retirarEfemeros(instancia, 100))
+            .extracting(RepositorioDeStreams.Efemero::stream)
+            .containsExactly(segundo.id());
+        permitirCommit.countDown();
+        tardio.get(3, TimeUnit.SECONDS);
+        assertThat(b.streams.retirarEfemeros(instancia, 100))
+            .extracting(RepositorioDeStreams.Efemero::stream)
+            .containsExactly(primeiro.id());
+        assertThat(b.streams.retirarEfemeros(instancia, 100)).isEmpty();
+      } finally {
+        permitirCommit.countDown();
+      }
+    }
+  }
+
   private Registro reservar(NoDeEventos no, UUID instancia) {
     return no.streams.abrir(
         UUID.randomUUID(), instancia, conta, sessao, LEASE, Duration.ofMinutes(30));
