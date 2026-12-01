@@ -20,12 +20,17 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Fachada transacional. O PostgreSQL é a única autoridade; modelos vivem só nesta operação. */
 @Component
 class Salas {
+  private static final Logger LOG = LoggerFactory.getLogger(Salas.class);
   private final RepositorioDeSalas repositorio;
   private final TempoDasSalas tempo;
   private final LimitesSala limites;
@@ -72,6 +77,7 @@ class Salas {
       Sala sala = new Sala(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
       Visao visao = sala.consultar(Assento.A);
       repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "ANONIMA");
       return new Entrada(token, visao);
     });
   }
@@ -87,6 +93,7 @@ class Salas {
           Sala.pareada(
               Segredos.novoIdDeSala(), criador, reservado, cenario, relogio(agora), limites);
       repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "PAREADA");
       return sala.id();
     });
   }
@@ -101,6 +108,7 @@ class Salas {
       Sala sala =
           Sala.privada(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
       repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "PRIVADA");
       return new Privada(sala.id(), convite);
     });
   }
@@ -444,6 +452,16 @@ class Salas {
 
   private static Clock relogio(Instant agora) {
     return Clock.fixed(agora, ZoneOffset.UTC);
+  }
+
+  private static void registrarCriacao(String id, String tipo) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            LOG.info("Sala {} criada ({})", id, tipo);
+          }
+        });
   }
 
   private static String resumoDescartado() {

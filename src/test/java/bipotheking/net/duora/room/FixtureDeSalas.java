@@ -12,6 +12,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
+import org.springframework.transaction.support.SmartTransactionObject;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Porta de teste explícita; a fachada e o modelo exercitados continuam os de produção. */
@@ -19,13 +20,22 @@ final class FixtureDeSalas {
   private FixtureDeSalas() {}
 
   static Salas criar(Clock relogio, LimitesSala limites) {
+    return ambiente(relogio, limites).salas();
+  }
+
+  record Ambiente(Salas salas, TransactionTemplate transacao) {}
+
+  static Ambiente ambiente(Clock relogio, LimitesSala limites) {
     Memoria memoria = new Memoria(relogio);
-    return new Salas(
-        memoria,
-        relogio::instant,
-        limites,
-        new CatalogoDeCenarios(List.of(Terraco.CENARIO)),
-        new TransactionTemplate(new Transacoes(memoria)));
+    TransactionTemplate transacao = new TransactionTemplate(new Transacoes(memoria));
+    Salas salas =
+        new Salas(
+            memoria,
+            relogio::instant,
+            limites,
+            new CatalogoDeCenarios(List.of(Terraco.CENARIO)),
+            transacao);
+    return new Ambiente(salas, transacao);
   }
 
   static final class Memoria implements RepositorioDeSalas {
@@ -97,24 +107,41 @@ final class FixtureDeSalas {
   private static final class Transacoes extends AbstractPlatformTransactionManager {
     private static final long serialVersionUID = 1L;
     private final transient Memoria memoria;
+    private final transient ThreadLocal<Transacao> corrente = new ThreadLocal<>();
 
     Transacoes(Memoria memoria) {
       this.memoria = memoria;
     }
 
-    private static final class Transacao {
+    private static final class Transacao implements SmartTransactionObject {
       private Map<String, RepositorioDeSalas.Registro> antes;
+      private boolean ativa;
+      private boolean rollbackOnly;
+
+      @Override
+      public boolean isRollbackOnly() {
+        return rollbackOnly;
+      }
     }
 
     @Override
     protected Object doGetTransaction() {
-      return new Transacao();
+      Transacao existente = corrente.get();
+      return existente == null ? new Transacao() : existente;
+    }
+
+    @Override
+    protected boolean isExistingTransaction(Object transaction) {
+      return ((Transacao) transaction).ativa;
     }
 
     @Override
     protected void doBegin(Object transaction, TransactionDefinition definition) {
       memoria.trava.lock();
-      ((Transacao) transaction).antes = new HashMap<>(memoria.registros);
+      Transacao atual = (Transacao) transaction;
+      atual.antes = new HashMap<>(memoria.registros);
+      atual.ativa = true;
+      corrente.set(atual);
     }
 
     @Override
@@ -127,7 +154,13 @@ final class FixtureDeSalas {
     }
 
     @Override
+    protected void doSetRollbackOnly(DefaultTransactionStatus status) {
+      ((Transacao) status.getTransaction()).rollbackOnly = true;
+    }
+
+    @Override
     protected void doCleanupAfterCompletion(Object transaction) {
+      corrente.remove();
       memoria.trava.unlock();
     }
   }
