@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
@@ -126,16 +126,16 @@ describe("CriarConvite", () => {
     expect(pedidosDe(pedidos, CENARIOS)).toHaveLength(1);
   });
 
-  it("criadoPedeAssentoEVaiAoEncontro", async () => {
+  it("criadoAbreEncontroAutenticadoSemPedirAssento", async () => {
     const pedidos = prepararRespostas({ [CRIAR]: CRIADO, [ASSENTO]: { status: 200 } });
     const { usuario, navegarParaPagina } = abrir([TERRACO]);
 
     await usuario.click(await screen.findByRole("button", { name: "Criar convite" }));
 
     await vi.waitFor(() => {
-      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/");
+      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/encontro");
     });
-    expect(pedidos.map((pedido) => pedido.chave)).toEqual([CRIAR, ASSENTO]);
+    expect(pedidos.map((pedido) => pedido.chave)).toEqual([CRIAR]);
   });
 });
 
@@ -144,4 +144,35 @@ it("tituloDaAbaCoincideComOTituloDaTela", async () => {
   abrir([TERRACO]);
   expect(await screen.findByRole("heading", { level: 1, name: "Criar convite" })).toBeVisible();
   expect(document.title).toBe("Criar convite · Duora");
+});
+
+it("criação concluída depois da desmontagem não navega", async () => {
+  let concluir: (resposta: Response) => void = () => {};
+  const pendente = new Promise<Response>((resolve) => {
+    concluir = resolve;
+  });
+  vi.stubGlobal("fetch", () => pendente);
+  const { usuario, navegarParaPagina } = abrir([TERRACO]);
+  await usuario.click(await screen.findByRole("button", { name: "Criar convite" }));
+  cleanup();
+  await act(async () => {
+    concluir(
+      new Response(JSON.stringify(CRIADO.corpo), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await pendente;
+  });
+  expect(navegarParaPagina).not.toHaveBeenCalled();
+});
+
+it("401 na criação exige entrar novamente sem permitir reenvio", async () => {
+  const pedidos = prepararRespostas({ [CRIAR]: erro(401, "SEM_SESSAO") });
+  const { usuario, navegarParaPagina } = abrir([TERRACO]);
+  await usuario.click(await screen.findByRole("button", { name: "Criar convite" }));
+  expect(await screen.findByRole("link", { name: "Entrar de novo" })).toHaveAttribute("href", "/entrar");
+  await usuario.click(botaoCriar());
+  expect(pedidos.map((pedido) => pedido.chave)).toEqual([CRIAR]);
+  expect(navegarParaPagina).not.toHaveBeenCalled();
 });

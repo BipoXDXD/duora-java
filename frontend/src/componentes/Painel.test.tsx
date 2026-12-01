@@ -30,6 +30,7 @@ function acoesFalsas(): AcoesDaSessao {
     recusarAjuste: vi.fn(),
     tocarAbertura: vi.fn(),
     criarOutro: vi.fn(),
+    tentarDeNovo: vi.fn(),
     enviarApelido: vi.fn(),
     limparErroApelido: vi.fn(),
     continuarNoTerraco: vi.fn(),

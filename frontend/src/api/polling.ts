@@ -2,7 +2,7 @@
 // reconhece este módulo pela pilha do setTimeout, então o agendamento precisa morar aqui.
 
 import type { Visao } from "../dominio/visao";
-import { type Api, ErroApi } from "./cliente";
+import { type ApiDoCenario, ErroApi } from "./cliente";
 
 const ESPERA_NORMAL = 2000;
 const ESPERA_OCULTA = 10000;
@@ -13,6 +13,7 @@ export interface GanchosDoPolling {
   /** esperaMs: a próxima tentativa (erro transitório) ou null (erro definitivo; o laço parou). */
   aoFalhar: (erro: unknown, esperaMs: number | null) => void;
   aoRecuperar: () => void;
+  aoSemEncontro?: () => void;
 }
 
 export interface Polling {
@@ -27,7 +28,10 @@ export interface Polling {
  * Consultas encadeadas com setTimeout: a próxima só é agendada quando a anterior termina.
  * Erros transitórios recuam 2→4→8→15 s; os definitivos param o laço.
  */
-export function criarPolling(api: Api, { aoReceber, aoFalhar, aoRecuperar }: GanchosDoPolling): Polling {
+export function criarPolling(
+  api: ApiDoCenario,
+  { aoReceber, aoFalhar, aoRecuperar, aoSemEncontro }: GanchosDoPolling,
+): Polling {
   let ativo = false;
   let emVoo = false;
   let repetirJa = false;
@@ -68,6 +72,8 @@ export function criarPolling(api: Api, { aoReceber, aoFalhar, aoRecuperar }: Gan
         if (!resposta.naoMudou && resposta.visao !== null) {
           etag = resposta.etag;
           aoReceber(resposta.visao);
+        } else if (!resposta.naoMudou) {
+          aoSemEncontro?.();
         }
       }
     } catch (erro) {

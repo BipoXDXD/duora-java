@@ -50,6 +50,9 @@ function aplicarFoco(pedido: PedidoDeFoco, cena: CenaRef | null): void {
     case "link-convite":
       focarPorSeletor("#link-convite");
       return;
+    case "titulo-encontro":
+      focarPorSeletor("#encontro-titulo");
+      return;
     case "titulo-encerrado":
       focarPorSeletor("#encerrado-titulo");
       return;

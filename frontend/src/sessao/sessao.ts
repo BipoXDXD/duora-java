@@ -3,7 +3,7 @@
 // decisão: no lugar de desenhar o DOM, publica um retrato para o useSyncExternalStore, e no lugar
 // de .focus(), deixa um PedidoDeFoco que a tela aplica depois do render.
 
-import { type Api, ErroApi, type Resposta } from "../api/cliente";
+import { type Api, type ApiDoCenario, ErroApi, type Resposta } from "../api/cliente";
 import { criarPolling as criarPollingPadrao, type GanchosDoPolling, type Polling } from "../api/polling";
 import type { CenarioFront } from "../cenario/tipos";
 import { resumirConvite } from "../convite";
@@ -26,7 +26,8 @@ import type { Acao, EstadoDaSessao, EstadoDaTela, PedidoDeFoco } from "./tipos";
 export type { Acao, EstadoDaSessao, EstadoDaTela, PedidoDeFoco, Tela } from "./tipos";
 
 export interface OpcoesDaSessao {
-  api: Api;
+  api: ApiDoCenario;
+  acesso?: "legado" | "conta";
   aviso: Aviso;
   /** O token de #convite= que a página trouxe, já tirado da barra de endereço. */
   convite: string | null;
@@ -34,7 +35,7 @@ export interface OpcoesDaSessao {
   ehToque?: () => boolean;
   /** O cenário em jogo, já carregado antes de o app montar. */
   cenario: CenarioFront;
-  criarPolling?: (api: Api, ganchos: GanchosDoPolling) => Polling;
+  criarPolling?: (api: ApiDoCenario, ganchos: GanchosDoPolling) => Polling;
   /** Agenda o fim de cada destaque; o padrão é o setTimeout. */
   agendar?: Agendar;
 }
@@ -79,6 +80,7 @@ export interface Sessao {
   /** O campo voltou a ter um apelido válido: o erro do servidor some (a validação fica na tela). */
   limparErroApelido: () => void;
   criarOutro: () => void;
+  tentarDeNovo: () => void;
   abrirSaida: () => void;
   fecharSaida: () => void;
   encerrar: () => Promise<void>;
@@ -101,6 +103,7 @@ export type AcoesDaSessao = Pick<
   | "pedirAjuste"
   | "recusarAjuste"
   | "tocarAbertura"
+  | "tentarDeNovo"
   | "criarOutro"
   | "enviarApelido"
   | "limparErroApelido"
@@ -108,7 +111,7 @@ export type AcoesDaSessao = Pick<
 >;
 
 /** Telas sem sala; com visão, a tela sai da fase dela. */
-type TelaSemSala = Extract<EstadoDaTela, { tela: "carregando" | "entrada" | "encerrado" }>;
+type TelaSemSala = Extract<EstadoDaTela, { tela: "carregando" | "entrada" | "encerrado" | "encontro-indisponivel" }>;
 
 /**
  * A tela mostrada sem visão: uma tela sem sala ou, depois de um erro fora da API, a última tela
@@ -190,6 +193,7 @@ function exigirVisao(resposta: Resposta): Visao {
 
 export function criarSessao({
   api,
+  acesso = "legado",
   aviso: avisoDaTela,
   convite,
   cenario,
@@ -248,8 +252,14 @@ export function criarSessao({
       // o texto da ação a anuncia, e não "Bruno aceitou" ou "Bruno cancelou o pedido".
       aplicarVisao(visao, estado.enviando === "ajustar" || estado.enviando === "recusar-ajuste");
     },
+    aoSemEncontro: () => {
+      if (acesso === "conta") mostrarEncontroIndisponivel("sem-encontro");
+    },
     aoFalhar: (erro, esperaMs) => {
       if (esperaMs !== null) {
+        if (acesso === "conta" && estado.visao === null) {
+          mostrarFalhaDoEncontro();
+        }
         semConexao = true;
         // Anunciado uma vez por queda; a contagem muda só na parte visual.
         aviso.avisarComDetalhe(
@@ -339,6 +349,41 @@ export function criarSessao({
       pedirFoco(pedido);
     }
     publicar();
+  }
+
+  function mostrarEncontroIndisponivel(motivo: "sem-encontro" | "sessao-expirada", encerrado = false): void {
+    polling.parar();
+    limparSessao();
+    aviso.avisar("");
+    mostrarSemSala(
+      {
+        tela: "encontro-indisponivel",
+        motivo,
+        titulo:
+          motivo === "sessao-expirada"
+            ? "Sua sessão terminou."
+            : encerrado
+              ? "O encontro terminou."
+              : "Você ainda não está em um encontro.",
+        texto:
+          motivo === "sessao-expirada"
+            ? "Entre de novo para continuar."
+            : "Encontre alguém ou abra um convite para começar.",
+      },
+      { alvo: "titulo-encontro" },
+    );
+  }
+
+  function mostrarFalhaDoEncontro(): void {
+    mostrarSemSala(
+      {
+        tela: "encontro-indisponivel",
+        motivo: "falha",
+        titulo: "Não foi possível carregar o encontro.",
+        texto: "Confira a conexão e tente de novo.",
+      },
+      { alvo: "titulo-encontro" },
+    );
   }
 
   /** comConvite: a página trouxe #convite= (a ação vira "Entrar no terraço"). */
@@ -676,7 +721,10 @@ export function criarSessao({
       aviso.avisar(MENSAGEM_DE_DEFEITO, "erro");
       throw erro;
     }
-    if (CODIGOS_SEM_SALA.has(erro.codigo)) {
+    if (
+      CODIGOS_SEM_SALA.has(erro.codigo) ||
+      (acesso === "conta" && (erro.status === 401 || erro.codigo === "FORA_DE_ENCONTRO"))
+    ) {
       polling.parar();
       encerrarSessao(erro);
       return;
@@ -716,9 +764,10 @@ export function criarSessao({
   }
 
   async function entrarOuCriar(apelido: string): Promise<void> {
-    if (estado.enviando) {
+    if (estado.enviando || acesso === "conta" || !("criarSala" in api) || !("entrar" in api)) {
       return;
     }
+    const legado = api as Api;
     estado.enviando = "entrada";
     // Como o submit do form antigo: cada tentativa começa sem o erro da anterior.
     definirErroApelido("");
@@ -729,7 +778,7 @@ export function criarSessao({
       if (emTroca()) {
         await sairParaTrocar();
       }
-      const resposta = conviteEmMaos ? await api.entrar(conviteEmMaos, apelido) : await api.criarSala(apelido);
+      const resposta = conviteEmMaos ? await legado.entrar(conviteEmMaos, apelido) : await legado.criarSala(apelido);
       if (conviteEmMaos) {
         convitesProprios.add(conviteEmMaos);
       }
@@ -816,12 +865,18 @@ export function criarSessao({
     if (estado.enviando || !estado.visao) {
       return;
     }
+    const minhaEpoca = epoca;
     estado.enviando = "sair";
     publicar();
     polling.parar();
     try {
       await api.sair();
     } catch (erro) {
+      if (minhaEpoca !== epoca) return;
+      if (acesso === "conta" && erro instanceof ErroApi && erro.status === 401) {
+        encerrarSessao(erro);
+        return;
+      }
       if (!semSala(erro)) {
         estado.enviando = null;
         publicar();
@@ -829,6 +884,11 @@ export function criarSessao({
         aviso.avisar(mensagemDeErro(comoErroComCodigo(erro), estado.visao), "erro");
         return;
       }
+    }
+    if (minhaEpoca !== epoca) return;
+    if (acesso === "conta") {
+      mostrarEncontroIndisponivel("sem-encontro", true);
+      return;
     }
     // Sem parceiro, não houve encontro para encerrar: só a espera acabou.
     const motivo = estado.visao.parceiro === null ? "SEM_ENCONTRO" : "VOCE_SAIU";
@@ -855,6 +915,18 @@ export function criarSessao({
 
   /** Erro definitivo da consulta ou de uma ação: decide entre entrada e encerrado. */
   function encerrarSessao(erro: unknown): void {
+    if (acesso === "conta") {
+      if (erro instanceof ErroApi && erro.status === 401) {
+        mostrarEncontroIndisponivel("sessao-expirada");
+      } else if (erro instanceof ErroApi && (erro.status === 404 || erro.status === 410)) {
+        mostrarEncontroIndisponivel("sem-encontro");
+      } else {
+        polling.parar();
+        limparSessao();
+        mostrarFalhaDoEncontro();
+      }
+      return;
+    }
     const estavaNaSala = estado.visao !== null;
     const parceiro = estado.visao?.parceiro?.nome ?? estado.ultimoParceiro;
     const telaDaVez = telaAtual();
@@ -905,11 +977,18 @@ export function criarSessao({
       };
     },
     iniciar() {
+      if (
+        acesso === "conta" &&
+        estado.semVisao.tela === "encontro-indisponivel" &&
+        estado.semVisao.motivo === "sessao-expirada"
+      )
+        return;
       mostrarSemSala({ tela: "carregando" }, null);
       polling.iniciar();
     },
     parar() {
       polling.parar();
+      if (acesso === "conta") epoca += 1;
     },
     escolherPeca,
     escolherLugar,
@@ -954,6 +1033,7 @@ export function criarSessao({
       ),
     enviarApelido: entrarOuCriar,
     async receberConvite(token) {
+      if (acesso === "conta") return;
       // Sem sala, ou com um convite que a aba já viu, não precisa do resumo.
       if (estado.visao === null || convitesProprios.has(token)) {
         receberConviteResumido(token, null);
@@ -975,7 +1055,14 @@ export function criarSessao({
         publicar();
       }
     },
+    tentarDeNovo() {
+      if (estado.semVisao.tela !== "encontro-indisponivel" || estado.semVisao.motivo !== "falha") return;
+      mostrarSemSala({ tela: "carregando" }, null);
+      polling.iniciar();
+      polling.consultarAgora();
+    },
     criarOutro() {
+      if (acesso === "conta") return;
       aviso.avisar("");
       mostrarEntrada(Boolean(estado.convite));
     },

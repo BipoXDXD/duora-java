@@ -9,6 +9,7 @@ export function ehCaminhoDoTerraco(caminho: string): boolean {
 }
 
 export interface DependenciasDoDespacho {
+  iniciarEncontro: (raiz: HTMLElement) => unknown;
   iniciarTerraco: (raiz: HTMLElement, convite: string | null) => unknown;
   /** O main.tsx passa um import() dinâmico: o terraço não baixa React Router nem TanStack Query. */
   carregarCasca: () => Promise<{ montarCasca: (raiz: HTMLElement, local: Location, historia: History) => Root }>;
@@ -21,6 +22,10 @@ export interface DependenciasDoDespacho {
  * fica com aria-busy, e o leitor de tela espera o conteúdo em vez de anunciar uma página vazia.
  */
 export function despachar(local: Location, historia: History, raiz: HTMLElement, deps: DependenciasDoDespacho): void {
+  if (local.pathname === "/encontro") {
+    deps.iniciarEncontro(raiz);
+    return;
+  }
   if (ehCaminhoDoTerraco(local.pathname)) {
     deps.iniciarTerraco(raiz, lerConvite(local, historia));
     return;

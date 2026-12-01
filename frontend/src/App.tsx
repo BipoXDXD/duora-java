@@ -2,7 +2,7 @@
 // sessão aos componentes e guarda os efeitos que o main.js antigo fazia ao iniciar (céu pintado, Esc, som).
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api } from "./api/cliente";
+import { api, apiDoEncontro } from "./api/cliente";
 import { prepararCeuPintado } from "./cena/ceu";
 import { ladoDosMeteoros } from "./cena/meteoros";
 import { criarSom, type Som } from "./cena/som";
@@ -53,8 +53,9 @@ function useSessaoIniciada(sessao: Sessao): void {
 }
 
 /** Um #convite= aberto nesta aba depois da carga (colado na barra, link na mesma aba) vai à sessão. */
-function useConviteNaMesmaAba(sessao: Sessao): void {
+function useConviteNaMesmaAba(sessao: Sessao, habilitado: boolean): void {
   useEffect(() => {
+    if (!habilitado) return;
     const aoMudarHash = () => {
       const convite = lerConvite(location, history);
       if (convite !== null) {
@@ -65,7 +66,7 @@ function useConviteNaMesmaAba(sessao: Sessao): void {
     return () => {
       window.removeEventListener("hashchange", aoMudarHash);
     };
-  }, [sessao]);
+  }, [sessao, habilitado]);
 }
 
 /** .ceu-pintado só quando as imagens do céu carregaram. */
@@ -131,11 +132,27 @@ function useEscCancelaSelecao(sessao: Sessao): void {
   }, [sessao]);
 }
 
-export function App({ convite, cenario }: { convite: string | null; cenario: CenarioFront }) {
+export function App({
+  convite,
+  cenario,
+  acesso = "legado",
+}: {
+  convite: string | null;
+  cenario: CenarioFront;
+  acesso?: "legado" | "conta";
+}) {
   const refAviso = useRef<HTMLParagraphElement>(null);
   const refCena = useRef<CenaRef>(null);
   const [aviso] = useState(criarAvisoAdiado);
-  const [sessao] = useState(() => criarSessao({ api, aviso, convite, cenario }));
+  const [sessao] = useState(() =>
+    criarSessao({
+      api: acesso === "conta" ? apiDoEncontro : api,
+      aviso,
+      convite: acesso === "conta" ? null : convite,
+      cenario,
+      acesso,
+    }),
+  );
   const [som] = useState(() => criarSom(cenario));
 
   useLayoutEffect(() => {
@@ -146,7 +163,7 @@ export function App({ convite, cenario }: { convite: string | null; cenario: Cen
 
   const estado = useSessao(sessao, refCena);
   useSessaoIniciada(sessao);
-  useConviteNaMesmaAba(sessao);
+  useConviteNaMesmaAba(sessao, acesso === "legado");
   const ceuPintado = useCeuPintado(cenario);
   useSomDaSessao(som, cenario, estado);
   useEscCancelaSelecao(sessao);
@@ -166,7 +183,7 @@ export function App({ convite, cenario }: { convite: string | null; cenario: Cen
       >
         <Topo
           mostrarSair={visao !== null}
-          mostrarLinkDaConta={estado.tela !== "carregando"}
+          mostrarLinkDaConta={acesso === "legado" && estado.tela !== "carregando"}
           nomeParceiro={visao?.parceiro?.nome ?? null}
           confirmando={estado.confirmandoSaida}
           enviandoSaida={estado.enviando === "sair"}

@@ -24,6 +24,7 @@ function abrir(url: string): void {
 
 function dependencias(carregarCasca: DependenciasDoDespacho["carregarCasca"] = () => new Promise(() => {})) {
   return {
+    iniciarEncontro: vi.fn<(raiz: HTMLElement) => unknown>(),
     iniciarTerraco: vi.fn<DependenciasDoDespacho["iniciarTerraco"]>(),
     carregarCasca: vi.fn(carregarCasca),
   };
@@ -144,4 +145,14 @@ describe("despachar", () => {
     expect(raiz).not.toHaveAttribute("aria-busy");
     expect(consoleError).toHaveBeenCalled();
   });
+});
+
+it("/encontro escolhe a conta e não consome o convite do fluxo anônimo", () => {
+  abrir("/encontro#convite=antigo");
+  const deps = dependencias();
+  despachar(location, history, raiz, deps);
+  expect(deps.iniciarEncontro).toHaveBeenCalledExactlyOnceWith(raiz);
+  expect(deps.iniciarTerraco).not.toHaveBeenCalled();
+  expect(deps.carregarCasca).not.toHaveBeenCalled();
+  expect(replaceState).not.toHaveBeenCalled();
 });
