@@ -8,6 +8,7 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,8 +40,8 @@ class PrazoDaRevogacaoTest extends FixtureDeStreams {
     CountDownLatch liberarValidacaoAnterior = new CountDownLatch(1);
     CountDownLatch proximaAquisicao = new CountDownLatch(1);
     CountDownLatch permitirAquisicao = new CountDownLatch(1);
-    AtomicBoolean pausarAuxiliar = new AtomicBoolean(true);
-    AtomicBoolean capturarValidacao = new AtomicBoolean(true);
+    AtomicBoolean pausarAuxiliar = new AtomicBoolean();
+    AtomicBoolean capturarValidacao = new AtomicBoolean();
     AtomicBoolean pausarAquisicao = new AtomicBoolean();
     AtomicInteger validacoesSqlBemSucedidas = new AtomicInteger();
     b.antesDeExecutar =
@@ -83,15 +84,19 @@ class PrazoDaRevogacaoTest extends FixtureDeStreams {
             aguardar(permitirAquisicao);
           }
         };
-    streamsB.start();
-    Captura cliente = abrir(streamsB);
-    cliente.bloquearConclusao = true;
-    if (auxiliar == Auxiliar.MAILBOX_COM_WRITER_BLOQUEADO) {
-      cliente.bloquear = true;
-      publicar(a, "fila.emVoo");
-      assertThat(cliente.entrouNoEnvio.await(3, TimeUnit.SECONDS)).isTrue();
-    }
+    Captura cliente = null;
     try {
+      streamsB.start();
+      cliente = abrir(streamsB);
+      cliente.bloquearConclusao = true;
+      if (auxiliar == Auxiliar.MAILBOX_COM_WRITER_BLOQUEADO) {
+        cliente.bloquear = true;
+        publicar(a, "fila.emVoo");
+        assertThat(cliente.entrouNoEnvio.await(3, TimeUnit.SECONDS)).isTrue();
+      }
+      // O transporte continua livre até o send autorizado estar preparado. Só então o paramos.
+      capturarValidacao.set(true);
+      pausarAuxiliar.set(true);
       // A limpeza usa seu período produtivo de 5 s; não reduzimos a cadência para passar no teste.
       assertThat(auxiliarPausado.await(8, TimeUnit.SECONDS)).isTrue();
       assertThat(validacaoAnteriorConcluiuSql.await(3, TimeUnit.SECONDS)).isTrue();
@@ -132,10 +137,12 @@ class PrazoDaRevogacaoTest extends FixtureDeStreams {
       permitirAquisicao.countDown();
       liberarValidacaoAnterior.countDown();
       liberarAuxiliar.countDown();
-      cliente.liberarEnvio.countDown();
-      cliente.liberarConclusao.countDown();
+      if (cliente != null) {
+        cliente.liberarEnvio.countDown();
+        cliente.liberarConclusao.countDown();
+      }
     }
-    cliente.esperarFim();
+    Objects.requireNonNull(cliente).esperarFim();
   }
 
   private static void aguardar(CountDownLatch latch) {

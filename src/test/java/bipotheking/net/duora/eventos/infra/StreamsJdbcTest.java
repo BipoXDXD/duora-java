@@ -212,33 +212,37 @@ class StreamsJdbcTest extends BancoDeTeste {
                 }
                 return registro;
               }));
-      assertThat(reservou.await(3, TimeUnit.SECONDS)).isTrue();
-      Future<?> logout =
-          executor.submit(() ->
-              b.transacao.executeWithoutResult(status -> {
-                b.jdbc.sql("delete from sessao where id = :id").param("id", sessao).update();
-                b.streams.encerrar(conta);
-              }));
       try {
+        assertThat(reservou.await(3, TimeUnit.SECONDS)).isTrue();
+        Future<?> logout =
+            executor.submit(() ->
+                b.transacao.executeWithoutResult(status -> {
+                  b.jdbc.sql("delete from sessao where id = :id").param("id", sessao).update();
+                  b.streams.encerrar(conta);
+                }));
         long limite = System.nanoTime() + Duration.ofSeconds(3).toNanos();
         while (jdbc.sql(
-                    "select count(*) from pg_stat_activity where wait_event_type = 'Lock' "
-                        + "and query like '%update stream_conta set geracao%'")
+                    "select count(*) from pg_stat_activity where application_name = :no "
+                        + "and wait_event_type = 'Lock' and wait_event = 'advisory' "
+                        + "and query like '%pg_advisory_xact_lock%'")
+                .param("no", b.nome)
                 .query(Long.class)
                 .single()
             == 0) {
           assertThat(System.nanoTime())
-              .as("logout aguardando a trava de geração")
+              .as("backend do nó B aguardando a guarda advisory da conta")
               .isLessThan(limite);
           TimeUnit.MILLISECONDS.sleep(5);
         }
+        liberar.countDown();
+        Registro registro = abertura.get(3, TimeUnit.SECONDS);
+        logout.get(3, TimeUnit.SECONDS);
+        assertThat(a.streams.situacao(registro)).isEqualTo(Situacao.INVALIDO);
+        assertThatThrownBy(() -> reservar(a, UUID.randomUUID()))
+            .isInstanceOf(RuntimeException.class);
       } finally {
         liberar.countDown();
       }
-      Registro registro = abertura.get(3, TimeUnit.SECONDS);
-      logout.get(3, TimeUnit.SECONDS);
-      assertThat(a.streams.situacao(registro)).isEqualTo(Situacao.INVALIDO);
-      assertThatThrownBy(() -> reservar(a, UUID.randomUUID())).isInstanceOf(RuntimeException.class);
     }
   }
 

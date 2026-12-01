@@ -18,14 +18,14 @@ class RevogacaoCompartilhadaTest extends FixtureDeStreams {
   void logoutERevogacaoRemotosFechamOciosoEBacklog() throws Exception {
     var outraSessao = segundaSessao();
     Captura cliente = (Captura) streamsB.abrir(outraSessao, OptionalLong.empty());
-    assertThat(cliente.proximo()).contains("fila.inicial");
-    cliente.bloquear = true;
-    publicar(a, "fila.emVoo");
-    assertThat(cliente.entrouNoEnvio.await(3, TimeUnit.SECONDS)).isTrue();
-    publicar(a, "fila.backlog1");
-    publicar(a, "fila.backlog2");
-    streamsA.efemero(sessao.conta(), new Evento("fila.backlogEfemero", Map.of()));
     try {
+      assertThat(cliente.proximo()).contains("fila.inicial");
+      cliente.bloquear = true;
+      publicar(a, "fila.emVoo");
+      assertThat(cliente.entrouNoEnvio.await(3, TimeUnit.SECONDS)).isTrue();
+      publicar(a, "fila.backlogPrimeiro");
+      publicar(a, "fila.backlogSegundo");
+      streamsA.efemero(sessao.conta(), new Evento("fila.backlogEfemero", Map.of()));
       sessoes.sair(sessao.conta(), token);
       cliente.esperarFim();
       assertThat(
