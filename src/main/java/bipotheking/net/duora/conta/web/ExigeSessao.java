@@ -29,6 +29,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
 class ExigeSessao implements HandlerInterceptor {
 
   static final String ATRIBUTO_CONTA = ExigeSessao.class.getName() + ".conta";
+  static final String ATRIBUTO_SESSAO = ExigeSessao.class.getName() + ".sessao";
   private static final String NAO_AUTENTICADO = "Entre para continuar.";
 
   private final List<PathPattern> publicas =
@@ -63,6 +64,7 @@ class ExigeSessao implements HandlerInterceptor {
       throw recusa(CodigoSessao.CADASTRO_INCOMPLETO);
     }
     request.setAttribute(ATRIBUTO_CONTA, sessao.conta());
+    request.setAttribute(ATRIBUTO_SESSAO, sessao);
     return true;
   }
 

@@ -1,7 +1,7 @@
 package bipotheking.net.duora.eventos.web;
 
 import bipotheking.net.duora.conta.ContaAtual;
-import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.SessaoAtiva;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -30,7 +30,7 @@ class EventosController {
   /** Sem buffer no proxy ({@code X-Accel-Buffering}) e sem cache: cada evento sai na hora. */
   @GetMapping(path = "/api/eventos", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
   ResponseEntity<SseEmitter> abrir(
-      @ContaAtual ContaId conta,
+      @ContaAtual SessaoAtiva sessao,
       @RequestHeader(name = "Last-Event-ID", required = false) @Nullable String cabecalho,
       @RequestParam(name = "ultimoId", required = false) @Nullable String consulta) {
     OptionalLong ultimo = numero(cabecalho);
@@ -40,7 +40,7 @@ class EventosController {
     return ResponseEntity.ok()
         .header(HttpHeaders.CACHE_CONTROL, "no-store")
         .header("X-Accel-Buffering", "no")
-        .body(streams.abrir(conta, ultimo));
+        .body(streams.abrir(sessao, ultimo));
   }
 
   /** Um número inteiro maior ou igual a zero; qualquer outra coisa é ignorada. */

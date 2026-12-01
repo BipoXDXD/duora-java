@@ -1,6 +1,7 @@
 package bipotheking.net.duora.eventos;
 
 import bipotheking.net.duora.conta.ContaId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,7 +71,19 @@ public class EntregaEspia implements EntregaDeEventos {
   }
 
   @Override
+  public Set<ContaId> conectadas(Collection<ContaId> contas) {
+    return contas.stream()
+        .filter(conectadas::contains)
+        .collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
+  @Override
   public void encerrar(ContaId conta) {
     encerradas.add(conta);
+  }
+
+  @Override
+  public void encerrarLocalmente(ContaId conta) {
+    encerrar(conta);
   }
 }

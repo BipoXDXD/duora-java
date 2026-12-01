@@ -46,6 +46,9 @@ public class EncontrosFalsos implements AberturaDeEncontro, OcupacaoDeEncontros 
   }
 
   @Override
+  public void travarEstado() {}
+
+  @Override
   public int ativos() {
     return ativos.get();
   }

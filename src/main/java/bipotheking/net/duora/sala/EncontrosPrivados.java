@@ -96,6 +96,7 @@ public class EncontrosPrivados {
   private ConvitePrivado abrir(ContaId conta, Optional<String> cenarioId) {
     limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     repositorioDaFila.travarContasParaEncontro(List.of(conta));
+    encontros.travarEstado();
     if (perfis.publico(conta).isEmpty()) {
       throw CodigoSala.PERFIL_INCOMPLETO.erro();
     }
@@ -154,6 +155,14 @@ public class EncontrosPrivados {
     }
     if (ocupacao.ativos() >= config.maximoSimultaneos()) {
       throw new CapacidadeCheia();
+    }
+    encontros.travarEstado();
+    // O estado/convite é relido pela fachada depois da espera da guarda.
+    if (perfis.publico(convidado).isEmpty()) {
+      throw CodigoSala.PERFIL_INCOMPLETO.erro();
+    }
+    if (perfis.publico(criador.orElseThrow()).isEmpty()) {
+      throw CodigoSala.CONVITE_INVALIDO.erro();
     }
     fila.desistir(convidado);
     EncontroAberto aberto = encontros.entrarPrivado(convite, convidado);

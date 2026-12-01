@@ -19,12 +19,15 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -36,12 +39,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -75,6 +80,7 @@ class EventosApiTest {
   @Autowired private MeterRegistry metricas;
   @Autowired private JsonMapper json;
   @Autowired private Sessoes sessoes;
+  @Autowired private RepositorioBloqueavel bloqueavel;
 
   private final List<ClienteSse> abertos = new ArrayList<>();
   private ContaDeTeste conta;
@@ -87,6 +93,13 @@ class EventosApiTest {
     static final Set<ContaId> QUE_FALHAM = ConcurrentHashMap.newKeySet();
 
     @Bean
+    @Primary
+    RepositorioBloqueavel repositorioBloqueavel(
+        @Qualifier("eventosJdbc") RepositorioDeEventos real) {
+      return new RepositorioBloqueavel(real);
+    }
+
+    @Bean
     EstadoInicial estadoInicialDeTeste() {
       return contaId -> {
         if (QUE_FALHAM.contains(contaId)) {
@@ -97,9 +110,78 @@ class EventosApiTest {
     }
   }
 
+  /** Bloqueia o writer fora de qualquer conexão/lock SQL, sem alterar sua fila nem suas regras. */
+  static final class Bloqueio {
+    final CountDownLatch entrou = new CountDownLatch(1);
+    final CountDownLatch liberar = new CountDownLatch(1);
+  }
+
+  static final class RepositorioBloqueavel implements RepositorioDeEventos {
+    final Map<ContaId, Bloqueio> bloqueios = new ConcurrentHashMap<>();
+    private final RepositorioDeEventos real;
+
+    RepositorioBloqueavel(RepositorioDeEventos real) {
+      this.real = real;
+    }
+
+    @Override
+    public List<EventoGravado> depoisDe(ContaId conta, long seq, int limite) {
+      Bloqueio bloqueio = bloqueios.get(conta);
+      if (bloqueio != null) {
+        bloqueio.entrou.countDown();
+        try {
+          if (!bloqueio.liberar.await(5, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("writer de teste não liberado");
+          }
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException(e);
+        }
+      }
+      return real.depoisDe(conta, seq, limite);
+    }
+
+    @Override
+    public void travarConta(ContaId conta) {
+      real.travarConta(conta);
+    }
+
+    @Override
+    public long gravar(ContaId conta, Evento evento, Instant agora) {
+      return real.gravar(conta, evento, agora);
+    }
+
+    @Override
+    public OptionalLong menorSeq(ContaId conta) {
+      return real.menorSeq(conta);
+    }
+
+    @Override
+    public OptionalLong maiorSeq(ContaId conta) {
+      return real.maiorSeq(conta);
+    }
+
+    @Override
+    public Map<ContaId, Long> maioresSeq(Collection<ContaId> contas) {
+      return real.maioresSeq(contas);
+    }
+
+    @Override
+    public int apagarDaConta(ContaId conta) {
+      return real.apagarDaConta(conta);
+    }
+  }
+
   @BeforeEach
   void preparar() {
     conta = contas.criarAtiva();
+    // O lease usa tempo SQL; a sessão desta fixture SSE não depende da data fixa do Clock de
+    // testes.
+    jdbc.sql(
+            "update sessao set expira_em = clock_timestamp() + interval '30 days' where conta_id ="
+                + " :conta")
+        .param("conta", conta.id().valor())
+        .update();
   }
 
   @AfterEach
@@ -359,17 +441,25 @@ class EventosApiTest {
     String ultimoRecebido = cliente.proximo().id();
     double estourosAntes = metricas.counter("duora.eventos.estouros").count();
 
-    // A tabela travada prende o escritor na leitura do banco; os efêmeros enchem a fila.
-    transacao.executeWithoutResult(status -> {
-      jdbc.sql("lock table evento_conta in access exclusive mode").update();
-      for (int n = 1; n <= 3; n++) {
-        canal.publicar(conta.id(), new Evento("fila.estado", Map.of("n", n)));
-      }
+    Bloqueio bloqueio = new Bloqueio();
+    bloqueavel.bloqueios.put(conta.id(), bloqueio);
+    try {
       entrega.acordar(conta.id());
-      for (int n = 0; n <= 100; n++) {
-        canal.publicarEfemero(conta.id(), new Evento(MARCADOR, Map.of()));
-      }
-    });
+      assertThat(bloqueio.entrou.await(5, TimeUnit.SECONDS)).isTrue();
+      // Todos os efêmeros ficam visíveis juntos; o poll enche a fila enquanto o writer espera.
+      transacao.executeWithoutResult(status -> {
+        for (int n = 1; n <= 3; n++) {
+          canal.publicar(conta.id(), new Evento("fila.estado", Map.of("n", n)));
+        }
+        for (int n = 0; n <= 100; n++) {
+          canal.publicarEfemero(conta.id(), new Evento(MARCADOR, Map.of()));
+        }
+      });
+      esperarAte(() -> metricas.counter("duora.eventos.estouros").count() == estourosAntes + 1);
+    } finally {
+      bloqueavel.bloqueios.remove(conta.id());
+      bloqueio.liberar.countDown();
+    }
 
     cliente.esperarFim();
     assertThat(metricas.counter("duora.eventos.estouros").count()).isEqualTo(estourosAntes + 1);

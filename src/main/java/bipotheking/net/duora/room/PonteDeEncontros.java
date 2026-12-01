@@ -14,11 +14,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Hospeda os encontros de {@code sala} nas salas em memória até a Etapa 5. O encontro é a sala
+ * Hospeda os encontros de {@code sala} no armazenamento compartilhado de salas. O encontro é a sala
  * ligada a contas (pareada pela fila ou privada por convite), e o id do encontro é o id da sala. O
  * convite privado nunca vai para o log.
  */
@@ -38,6 +36,11 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
     this.catalogo = catalogo;
   }
 
+  @Override
+  public void travarEstado() {
+    salas.travarEstado();
+  }
+
   /**
    * @throws IllegalArgumentException se o cenário não existe
    * @throws IllegalStateException se uma das contas não tem perfil público (não está ativa)
@@ -50,8 +53,7 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   }
 
   /**
-   * Dentro de uma transação, a sala acompanha o desfecho dela: se a transação voltar atrás, a sala
-   * é cancelada e não fica órfã.
+   * A criação participa da transação corrente; rollback SQL desfaz a sala e suas projeções.
    *
    * @throws IllegalArgumentException se o cenário não existe
    * @throws IllegalStateException se a conta não tem perfil público (não está ativa)
@@ -61,13 +63,11 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   public ConvitePrivado abrirPrivado(ContaId criador, String cenarioId) {
     Cenario cenario = cenario(cenarioId);
     Salas.Privada privada = salas.criarPrivada(criador, apelido(criador), cenario);
-    seVoltarAtras(() -> salas.cancelar(privada.id()));
     return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
   }
 
   /**
-   * Dentro de uma transação, a entrada acompanha o desfecho dela: se a transação voltar atrás, o
-   * convite volta a valer.
+   * A entrada participa da transação corrente; rollback SQL restaura o convite e a reserva.
    *
    * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
    *     está mais aberto; {@code JA_EM_ENCONTRO} se o convidado já está num encontro
@@ -76,7 +76,6 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   @Override
   public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
     Salas.EntradaPrivada entrada = salas.entrarPrivado(convite, convidado, apelido(convidado));
-    seVoltarAtras(() -> salas.devolverConvite(entrada.id(), convidado));
     return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
   }
 
@@ -122,25 +121,7 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   }
 
   private List<Instant> inicioDasVagas() {
-    return salas.encontrosAtivos().stream()
-        .flatMap(sala -> sala.ocupaVagaDesde().stream())
-        .toList();
-  }
-
-  /** Desfaz o efeito em memória se a transação em curso não chegar ao commit. */
-  private static void seVoltarAtras(Runnable desfazer) {
-    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      return;
-    }
-    TransactionSynchronizationManager.registerSynchronization(
-        new TransactionSynchronization() {
-          @Override
-          public void afterCompletion(int status) {
-            if (status != STATUS_COMMITTED) {
-              desfazer.run();
-            }
-          }
-        });
+    return salas.inicioDasVagas();
   }
 
   private Cenario cenario(String cenarioId) {

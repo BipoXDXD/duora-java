@@ -9,13 +9,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class SalasDeTeste {
 
-  private final Salas salas;
+  private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-  SalasDeTeste(Salas salas) {
-    this.salas = salas;
+  SalasDeTeste(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+    this.jdbc = jdbc;
   }
 
   public void esquecerTodas() {
-    salas.esquecerTodas();
+    jdbc.sql("delete from sala_compartilhada").update();
   }
 }
