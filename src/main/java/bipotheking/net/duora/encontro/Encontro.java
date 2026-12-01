@@ -324,7 +324,7 @@ final class Encontro {
 
   /**
    * Troca o token do assento da conta pelo do resumo dado; na primeira vez de B, B entra no jogo.
-   * Encontro encerrada ou conta de fora: {@code ENCONTRO_INEXISTENTE}.
+   * Encontro encerrado ou conta de fora: {@code ENCONTRO_INEXISTENTE}.
    */
   Reivindicacao reivindicar(ContaId conta, String resumoNovo) {
     Instant agora;
