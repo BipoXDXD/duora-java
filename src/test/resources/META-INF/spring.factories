@@ -1,0 +1,5 @@
+org.springframework.test.context.ContextCustomizerFactory=\
+bipotheking.net.duora.e2e.IsolamentoSqlDasJornadas
+
+org.springframework.test.context.TestExecutionListener=\
+bipotheking.net.duora.e2e.IsolamentoSqlDasJornadas
