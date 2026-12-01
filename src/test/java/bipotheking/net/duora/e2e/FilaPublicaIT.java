@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -61,9 +62,11 @@ class FilaPublicaIT extends ContaE2eBase {
   }
 
   @AfterEach
-  void tirarDaFila() {
-    criadas.forEach(fila::desistir);
-    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
+  void tirarDaFila() throws Throwable {
+    List<Executable> etapas = new ArrayList<>();
+    criadas.forEach(conta -> etapas.add(() -> fila.desistir(conta)));
+    etapas.addAll(EncontroDaContaPagina.limpezas(paginas, raiz()));
+    LimpezaDeJornada.executar(etapas);
   }
 
   @Test

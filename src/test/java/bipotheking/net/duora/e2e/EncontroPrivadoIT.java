@@ -27,8 +27,8 @@ class EncontroPrivadoIT extends ContaE2eBase {
   private final List<EncontroDaContaPagina> paginas = new ArrayList<>();
 
   @AfterEach
-  void conferirTransporteDaConta() {
-    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
+  void conferirTransporteDaConta() throws Throwable {
+    LimpezaDeJornada.executar(EncontroDaContaPagina.limpezas(paginas, raiz()));
   }
 
   @Test

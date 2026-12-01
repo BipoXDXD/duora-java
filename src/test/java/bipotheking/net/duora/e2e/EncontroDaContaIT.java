@@ -17,8 +17,12 @@ import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.RequestOptions;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +34,17 @@ import org.springframework.context.annotation.Import;
  */
 @Import(EncontrosDeTeste.class)
 class EncontroDaContaIT extends ContaE2eBase {
+
+  private final Map<TerracoPagina, EncontroDaContaPagina> paginas = new LinkedHashMap<>();
+  private final Set<EncontroDaContaPagina> sessoesEncerradas = new HashSet<>();
+
+  @AfterEach
+  void conferirEEncerrarEncontrosProprios() throws Throwable {
+    var responsaveis =
+        paginas.values().stream().filter(p -> !sessoesEncerradas.contains(p)).toList();
+    LimpezaDeJornada.executar(
+        EncontroDaContaPagina.limpezas(paginas.values(), responsaveis, raiz()));
+  }
 
   @Autowired private ContasDeTeste contas;
   @Autowired private PerfisDeTeste perfis;
@@ -48,8 +63,8 @@ class EncontroDaContaIT extends ContaE2eBase {
     encontros.parear(contaDaAna, contaDoBruno);
     TerracoPagina ana = comConta(participantes, contaDaAna);
     TerracoPagina bruno = comConta(participantes, contaDoBruno);
-    var transporteDaAna = new EncontroDaContaPagina(ana);
-    var transporteDoBruno = new EncontroDaContaPagina(bruno);
+    var transporteDaAna = transporte(ana);
+    var transporteDoBruno = transporte(bruno);
 
     transporteDaAna.abrir(raiz());
     transporteDoBruno.abrir(raiz());
@@ -82,7 +97,7 @@ class EncontroDaContaIT extends ContaE2eBase {
     assertThat(paginaDaAna.parceiro("Bruno")).isVisible();
     assertThat(paginaDoBruno.parceiro("Ana")).isVisible();
     TerracoPagina cris = comConta(participantes, comPerfil("Cris"));
-    var transporte = new EncontroDaContaPagina(cris);
+    var transporte = transporte(cris);
 
     transporte.abrir(raiz());
 
@@ -114,7 +129,7 @@ class EncontroDaContaIT extends ContaE2eBase {
     TerracoPagina bruno = comConta(participantes, contaDoBruno);
     bruno.abrir(raiz() + "encontro");
     TerracoPagina ana = comConta(participantes, contaDaAna);
-    var transporte = new EncontroDaContaPagina(ana);
+    var transporte = transporte(ana);
     transporte.abrir(raiz());
     assertThat(ana.parceiro("Bruno")).isVisible();
 
@@ -136,6 +151,8 @@ class EncontroDaContaIT extends ContaE2eBase {
               }
             });
 
+    // O 401 real confirma que só o par ainda autenticado pode cumprir a saída deste encontro.
+    sessoesEncerradas.add(transporte);
     assertThat(titulo(ana.page(), "Sua sessão terminou.")).isFocused();
     assertThat(ana.page().getByLabel("Seu apelido")).hasCount(0);
     assertThat(ana.botaoPronto()).hasCount(0);
@@ -161,7 +178,13 @@ class EncontroDaContaIT extends ContaE2eBase {
   }
 
   private TerracoPagina comConta(Participantes participantes, ContaDeTeste conta) {
-    return Contas.comConta(participantes.novo(), conta, raiz());
+    TerracoPagina pagina = Contas.comConta(participantes.novo(), conta, raiz());
+    transporte(pagina);
+    return pagina;
+  }
+
+  private EncontroDaContaPagina transporte(TerracoPagina pagina) {
+    return paginas.computeIfAbsent(pagina, EncontroDaContaPagina::new);
   }
 
   private static com.microsoft.playwright.Locator titulo(Page pagina, String texto) {

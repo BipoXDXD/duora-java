@@ -12,8 +12,10 @@ import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.RequestOptions;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.function.Executable;
 
 /** Observa o transporte real sem interceptar respostas nem criar o cookie do terraço legado. */
 final class EncontroDaContaPagina {
@@ -67,18 +69,35 @@ final class EncontroDaContaPagina {
   }
 
   /** Libera só o encontro da conta deste contexto, pela saída real e idempotente da aplicação. */
-  void encerrar(String raiz) {
+  void encerrar(String raiz) throws Throwable {
     APIResponse resposta =
         cenario
             .page()
             .context()
             .request()
             .post(raiz + "api/encontro/sair", RequestOptions.create().setHeader("X-Duora", "1"));
-    try {
-      assertThat(resposta.status()).as("saída autenticada da fixture").isEqualTo(204);
-    } finally {
-      resposta.dispose();
-    }
+    LimpezaDeJornada.executar(
+        List.of(
+            () -> assertThat(resposta.status()).as("saída autenticada da fixture").isEqualTo(204),
+            resposta::dispose));
+  }
+
+  static List<Executable> limpezas(Collection<EncontroDaContaPagina> paginas, String raiz) {
+    return limpezas(paginas, paginas, raiz);
+  }
+
+  /**
+   * Toda observação ocorre antes da saída; sessão encerrada transfere a saída ao par ainda
+   * autenticado.
+   */
+  static List<Executable> limpezas(
+      Collection<EncontroDaContaPagina> observadores,
+      Collection<EncontroDaContaPagina> responsaveisPelaSaida,
+      String raiz) {
+    List<Executable> etapas = new ArrayList<>();
+    observadores.forEach(pagina -> etapas.add(pagina::semTransporteLegado));
+    responsaveisPelaSaida.forEach(pagina -> etapas.add(() -> pagina.encerrar(raiz)));
+    return etapas;
   }
 
   /** A autenticação usa só a sessão da conta: nenhuma leitura, criação ou entrada anônima. */

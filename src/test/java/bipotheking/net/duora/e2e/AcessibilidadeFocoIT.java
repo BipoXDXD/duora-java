@@ -51,7 +51,8 @@ import org.springframework.test.annotation.DirtiesContext;
  * 15 s).
  */
 // Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
-// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
+// @DirtiesContext encerra o contexto; o limite real de encontros permanece; o teardown devolve só
+// as vagas da própria jornada.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(AcessibilidadeFocoIT.RelogioConfig.class)
@@ -100,13 +101,8 @@ class AcessibilidadeFocoIT {
   private final List<EncontroDaContaPagina> encontrosDaConta = new ArrayList<>();
 
   @AfterEach
-  void conferirTransporteDaConta() {
-    try {
-      encontrosDaConta.forEach(EncontroDaContaPagina::semTransporteLegado);
-    } finally {
-      // O limite real é de dez encontros; não deixar um caso consumir a vaga do próximo.
-      encontrosDaConta.forEach(encontro -> encontro.encerrar(raiz(porta)));
-    }
+  void conferirTransporteDaConta() throws Throwable {
+    LimpezaDeJornada.executar(EncontroDaContaPagina.limpezas(encontrosDaConta, raiz(porta)));
   }
 
   @Autowired private RelogioAdiantavel relogio;
