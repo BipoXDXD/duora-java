@@ -530,7 +530,8 @@ class DuasInstanciasTest {
     CountDownLatch travou = new CountDownLatch(1);
     CountDownLatch liberar = new CountDownLatch(1);
     AtomicInteger pid = new AtomicInteger();
-    try (var executor = Executors.newFixedThreadPool(2)) {
+    AtomicInteger pidAlheio = new AtomicInteger();
+    try (var executor = Executors.newFixedThreadPool(3)) {
       Future<?> guarda =
           executor.submit(() ->
               aplicacoes
@@ -551,34 +552,97 @@ class DuasInstanciasTest {
                   }));
       try {
         assertThat(travou.await(10, TimeUnit.SECONDS)).isTrue();
+        // Outro consumidor real da registry em A, sem a barreira da conta, como o Varredor.
+        Future<?> alheio =
+            executor.submit(() ->
+                aplicacoes
+                    .a()
+                    .contexto
+                    .getBean(TransactionTemplate.class)
+                    .executeWithoutResult(_ -> {
+                      pidAlheio.set(
+                          aplicacoes
+                              .a()
+                              .jdbc
+                              .sql("select pg_backend_pid()")
+                              .query(Integer.class)
+                              .single());
+                      aplicacoes.a().contexto.getBean(AberturaDeEncontro.class).travarEstado();
+                    }));
+        esperar(() ->
+            pidAlheio.get() > 0
+                && aplicacoes
+                    .b()
+                    .jdbc
+                    .sql("select :holder = any(pg_blocking_pids(:waiter))")
+                    .param("holder", pid.get())
+                    .param("waiter", pidAlheio.get())
+                    .query(Boolean.class)
+                    .single());
+        assertThat(pidsDaExclusaoEsperando(dona.id(), pid.get()))
+            .as("waiter alheio de A não comprova exclusão da conta")
+            .isEmpty();
         Future<Resposta> exclusao =
             executor.submit(() ->
                 aplicacoes
                     .a()
                     .pedir("POST", "/api/conta/exclusao", dona.cookie(), Map.of("confirmo", true)));
-        esperar(() ->
-            aplicacoes
-                    .b()
-                    .jdbc
-                    .sql(
-                        "select count(*) from pg_stat_activity where :pid ="
-                            + " any(pg_blocking_pids(pid))")
-                    .param("pid", pid.get())
-                    .query(Long.class)
-                    .single()
-                > 0);
+        esperar(() -> !pidsDaExclusaoEsperando(dona.id(), pid.get()).isEmpty());
+        assertThat(pidsDaExclusaoEsperando(dona.id(), pid.get()))
+            .as("backend da exclusão identificado pela conta, distinto do waiter alheio")
+            .hasSize(1)
+            .doesNotContain(pidAlheio.get());
         // A conta ainda está ativa; o DELETE dos eventos ainda não começou.
         aplicacoes.b().publicar(dona.id(), "fila.antesDaExclusao", Map.of());
         assertThat(contarContas("evento_conta", dona.id())).isGreaterThan(1);
         long inicio = System.nanoTime();
         liberar.countDown();
         guarda.get(10, TimeUnit.SECONDS);
+        alheio.get(10, TimeUnit.SECONDS);
         exclusao.get(10, TimeUnit.SECONDS).status(204);
         return inicio;
       } finally {
         liberar.countDown();
       }
     }
+  }
+
+  /** A exclusão segura a barreira da conta antes de esperar a registry, no mesmo backend/tx. */
+  private List<Integer> pidsDaExclusaoEsperando(ContaId conta, int holder) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql(
+            """
+            select atividade.pid
+            from pg_stat_activity atividade
+            join pg_locks conta on conta.pid = atividade.pid
+            join pg_locks registry on registry.pid = atividade.pid
+              and registry.virtualtransaction = conta.virtualtransaction
+            where atividade.datname = current_database()
+              and atividade.application_name = :aplicacao
+              and atividade.state = 'active' and atividade.wait_event_type = 'Lock'
+              and :holder = any(pg_blocking_pids(atividade.pid))
+              and conta.locktype = 'advisory' and conta.granted and conta.mode = 'ExclusiveLock'
+              and conta.database = (select oid from pg_database where datname = current_database())
+              and conta.objsubid = 2
+              and conta.classid::bigint = (hashtext('duora.encontros.conta:')::bigint & 4294967295)
+              and conta.objid::bigint = :chaveConta
+              and registry.locktype = 'advisory' and not registry.granted
+              and registry.mode = 'ExclusiveLock' and registry.objsubid = 2
+              and registry.database = conta.database
+              and registry.classid::bigint = (hashtext('duora.salas.registry')::bigint & 4294967295)
+              and registry.objid::bigint = 0
+            """)
+        .param(
+            "aplicacao",
+            Objects.requireNonNull(
+                aplicacoes.a().contexto.getEnvironment().getProperty("spring.application.name")))
+        .param("holder", holder)
+        // pg_locks expõe as duas chaves int como oid sem sinal.
+        .param("chaveConta", Integer.toUnsignedLong(conta.valor().hashCode()))
+        .query(Integer.class)
+        .list();
   }
 
   private void verificarRevogacao(ClienteSse cliente, ContaDeTeste dona, long inicio)
