@@ -36,7 +36,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class FilaPublicaIT extends ContaE2eBase {
 
   static final String TEXTO_VAZIO =
-      "Ninguém compatível agora. Fique nesta tela ou ative os avisos.";
+      "Ninguém compatível agora. Fique nesta tela para encontrar alguém.";
   static final Preferencias SO_AMIZADE = preferencias(Intencao.AMIZADE, Optional.empty());
 
   private static final Preferencias SO_NAMORO =
@@ -103,6 +103,7 @@ class FilaPublicaIT extends ContaE2eBase {
     assertThat(ana.page().getByText("Conexão instável. Tentando reconectar…")).isVisible();
     ana.page().waitForTimeout(Math.max(0, QUEDA_CURTA_MS - (System.currentTimeMillis() - queda)));
     ana.page().context().setOffline(false);
+    assertThat(ana.page().getByText("Conexão instável. Tentando reconectar…")).hasCount(0);
 
     bruno.abrir(raiz()).entrarNaFilaPublica();
 

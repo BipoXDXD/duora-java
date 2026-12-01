@@ -11,7 +11,7 @@ import { ativarAvisos } from "../../notificacao/avisos";
 import type { DadosDaFila } from "../../rotas/rotas";
 import { Fila } from "./Fila";
 
-vi.mock("../../notificacao/avisos", () => ({ ativarAvisos: vi.fn(), avisosAtivos: vi.fn() }));
+vi.mock("../../notificacao/avisos", () => ({ ativarAvisos: vi.fn(), situacaoDosAvisos: vi.fn() }));
 
 const AGORA = new Date("2026-11-28T19:02:05Z");
 
@@ -117,6 +117,8 @@ interface Cenario {
   fila?: EstadoNaFila | null;
   movimento?: Movimento | null;
   avisosAtivos?: boolean;
+  pushDesligado?: boolean;
+  loginPendente?: Promise<void>;
   ativarAvisos?: () => ReactNode;
   /** Chegou por navegação na casca (não pela primeira carga). */
   chegouNavegando?: boolean;
@@ -126,6 +128,8 @@ function renderizar({
   fila = ESPERANDO,
   movimento = SEM_MOVIMENTO,
   avisosAtivos = false,
+  pushDesligado = false,
+  loginPendente,
   ativarAvisos,
   chegouNavegando = false,
 }: Cenario = {}) {
@@ -141,12 +145,15 @@ function renderizar({
         element: (
           <Fila
             canal={falso.canal}
-            lerAvisosAtivos={() => Promise.resolve(avisosAtivos)}
+            lerSituacaoDosAvisos={() =>
+              Promise.resolve(pushDesligado ? "desligados" : avisosAtivos ? "ativos" : "inativos")
+            }
             {...(ativarAvisos === undefined ? {} : { ativarAvisos })}
           />
         ),
       },
       { path: "/encontrar", element: <h1>Tela de encontrar</h1> },
+      { path: "/entrar", loader: () => loginPendente ?? null, element: <h1>Tela de entrar</h1> },
     ],
     {
       initialEntries: [chegouNavegando ? "/encontrar" : "/encontrar/fila"],
@@ -161,7 +168,7 @@ function renderizar({
   );
   // A chegada por navegação: o teste aguarda antes de conferir o foco.
   const chegada = chegouNavegando ? act(() => roteador.navigate("/encontrar/fila")) : Promise.resolve();
-  return { ...falso, chegada };
+  return { ...falso, chegada, cliente };
 }
 
 function status(): HTMLElement {
@@ -194,11 +201,13 @@ describe("Fila", () => {
     expect(within(status()).getByText("No máximo um aviso por dia, nunca entre 22h e 8h.")).toBeInTheDocument();
   });
 
-  it("estadoVazioSemAvisosOfereceAtivar", () => {
+  it("estadoVazioSemAvisosOfereceAtivar", async () => {
     prepararFetch();
     renderizar({ ativarAvisos: () => <button type="button">Ativar avisos</button> });
 
-    expect(within(status()).getByText("Ninguém compatível agora. Fique nesta tela ou ative os avisos.")).toBeVisible();
+    expect(
+      await within(status()).findByText("Ninguém compatível agora. Fique nesta tela ou ative os avisos."),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "Ativar avisos" })).toBeInTheDocument();
   });
 
@@ -207,7 +216,7 @@ describe("Fila", () => {
     vi.mocked(ativarAvisos).mockResolvedValue("ativado");
     renderizar();
 
-    await userEvent.click(screen.getByRole("button", { name: "Ativar avisos" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Ativar avisos" }));
 
     expect(
       await within(status()).findByText(
@@ -371,19 +380,32 @@ describe("Fila", () => {
     expect([noPrazo <= 6, assentosPedidos(espiao)]).toEqual([true, noPrazo]);
   });
 
-  it("offlineNaoRepeteOAssentoAteReconectar", async () => {
+  it("assentoSemRespostaTentaDeNovoComOCanalEstavel", async () => {
     vi.useFakeTimers();
     const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
     const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
     espiarLocation();
-    const falso = renderizar({ fila: PAREADO });
+    renderizar({ fila: PAREADO });
 
-    await avancarSegundos(30);
-    const offline = assentosPedidos(espiao);
-    falso.reconectar();
+    await avancarSegundos(5);
+
+    expect(assentosPedidos(espiao)).toBeGreaterThan(1);
+  });
+
+  it("reconexaoNoMeioDaEsperaNaoDobraAsTentativas", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
+    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
+    espiarLocation();
+    const falso = renderizar({ fila: PAREADO });
     await avancarSegundos(1);
 
-    expect([offline, assentosPedidos(espiao)]).toEqual([1, 2]);
+    falso.reconectar();
+    await avancarSegundos(3);
+
+    // 1ª no início, 2ª na reconexão; a espera de 2 s da 1ª foi trocada pela de 4 s da 2ª.
+    expect(assentosPedidos(espiao)).toBe(2);
   });
 });
 
@@ -399,3 +421,66 @@ async function avancarSegundos(segundos: number) {
     });
   }
 }
+
+describe("recuperação da fila", () => {
+  it("pushDesligadoNaoConvidaAAtivar", async () => {
+    prepararFetch();
+    renderizar({ pushDesligado: true });
+    expect(
+      await within(status()).findByText("Ninguém compatível agora. Fique nesta tela para encontrar alguém."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+  });
+  it("sessaoExpiradaDuranteAQuedaLimpaCacheEVaiAoLogin", async () => {
+    vi.useFakeTimers();
+    prepararFetch({ "GET /api/fila": () => Promise.resolve(json(401, { codigo: "SESSAO_EXPIRADA" })) });
+    const { mudar, cliente } = renderizar();
+    cliente.setQueryData(["conta"], { estado: "ATIVA" });
+    cliente.setQueryData(["perfil"], { apelido: "Lua" });
+    mudar("reconectando");
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+    expect(cliente.getQueryData(["conta"])).toBeUndefined();
+    expect(cliente.getQueryData(["perfil"])).toBeUndefined();
+  });
+  it("falhaTransitoriaDuranteAQuedaPermiteRecuperar", async () => {
+    vi.useFakeTimers();
+    const fetch = prepararFetch({ "GET /api/fila": () => Promise.resolve(json(503)) });
+    const { mudar } = renderizar();
+    mudar("reconectando");
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByText("Conexão instável. Tentando reconectar…")).toBeVisible();
+    expect(pedidos(fetch)).toContain("GET /api/fila");
+    expect(screen.queryByRole("heading", { name: "Tela de entrar" })).not.toBeInTheDocument();
+  });
+});
+
+it("respostaAntigaDaFilaNaoRepoeCacheDepoisDaSessaoExpirar", async () => {
+  vi.useFakeTimers();
+  let responderPrimeira: (r: Response) => void = () => undefined;
+  const primeira = new Promise<Response>((resolver) => {
+    responderPrimeira = resolver;
+  });
+  let concluirLogin: () => void = () => undefined;
+  const loginPendente = new Promise<void>((resolver) => {
+    concluirLogin = resolver;
+  });
+  let pedidosDaFila = 0;
+  prepararFetch({
+    "GET /api/fila": () => {
+      pedidosDaFila++;
+      return pedidosDaFila === 1 ? primeira : Promise.resolve(json(401, { codigo: "SESSAO_EXPIRADA" }));
+    },
+  });
+  const { mudar, reconectar, cliente } = renderizar({ loginPendente });
+  mudar("reconectando");
+  await act(() => vi.advanceTimersByTimeAsync(3_000));
+  reconectar();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  responderPrimeira(json(200, ESPERANDO));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(cliente.getQueryData(["fila"])).toBeUndefined();
+  concluirLogin();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+});

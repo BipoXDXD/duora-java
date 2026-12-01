@@ -9,7 +9,7 @@ import { MarcaDoSelo } from "../../componentes/SeloVerificado";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import { esquecerASessao } from "../../rotas/consultas";
-import { avisosAtivos, desativarAvisos } from "../../notificacao/avisos";
+import { situacaoDosAvisos, desativarAvisos, type SituacaoDosAvisos } from "../../notificacao/avisos";
 import { esquecerConvitePendente } from "../../rotas/convitePendente";
 import { AtivarAvisos } from "../encontrar/AtivarAvisos";
 import { CONFIRMAR, MINHA_CONTA } from "./textos";
@@ -53,7 +53,7 @@ export function MinhaConta(): ReactElement {
   const [falhaAoExcluir, setFalhaAoExcluir] = useState<string | null>(null);
   const tituloDaExcluida = useRef<HTMLHeadingElement>(null);
   /** Se os avisos estão ativos neste navegador; null enquanto a leitura não chega. */
-  const [avisos, setAvisos] = useState<boolean | null>(null);
+  const [avisos, setAvisos] = useState<SituacaoDosAvisos | null>(null);
   const [desativando, setDesativando] = useState(false);
   const desativandoAgora = useRef(false);
   const secaoDosAvisos = useRef<HTMLElement>(null);
@@ -76,7 +76,7 @@ export function MinhaConta(): ReactElement {
       return;
     }
     let viva = true;
-    avisosAtivos().then(
+    situacaoDosAvisos().then(
       (ativos) => {
         if (viva) {
           setAvisos(ativos);
@@ -84,7 +84,7 @@ export function MinhaConta(): ReactElement {
       },
       () => {
         if (viva) {
-          setAvisos(false);
+          setAvisos("inativos");
         }
       },
     );
@@ -103,7 +103,7 @@ export function MinhaConta(): ReactElement {
   /** O botão que tinha o foco sai de cena; uma concessão que chega depois não mexe no foco. */
   function mudarOsAvisos(ativos: boolean) {
     focarTextoDosAvisos.current = secaoDosAvisos.current?.contains(document.activeElement) ?? false;
-    setAvisos(ativos);
+    setAvisos(ativos ? "ativos" : "inativos");
   }
 
   function desativar() {
@@ -139,7 +139,7 @@ export function MinhaConta(): ReactElement {
    */
   async function desinscreverAntes(acao: () => Promise<void>): Promise<void> {
     await desativarAvisos().catch(() => undefined);
-    setAvisos((atual) => (atual === null ? null : false));
+    setAvisos((atual) => (atual === null ? null : "inativos"));
     await acao();
   }
 
@@ -268,7 +268,7 @@ export function MinhaConta(): ReactElement {
           </Link>
         </section>
       )}
-      {ativa && (
+      {ativa && avisos !== "desligados" && (
         <section
           ref={secaoDosAvisos}
           aria-labelledby={ID_DOS_AVISOS}
@@ -284,9 +284,9 @@ export function MinhaConta(): ReactElement {
                 tabIndex={-1}
                 className="m-0 text-texto-2 leading-[1.5] max-w-[46ch] focus:not-focus-visible:[outline:none]"
               >
-                {avisos ? MINHA_CONTA.avisosAtivos : MINHA_CONTA.avisosInativos}
+                {avisos === "ativos" ? MINHA_CONTA.avisosAtivos : MINHA_CONTA.avisosInativos}
               </p>
-              {avisos ? (
+              {avisos === "ativos" ? (
                 <button
                   type="button"
                   className={BOTAO_SECUNDARIO_SEM_MARGEM}

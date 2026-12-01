@@ -6,7 +6,10 @@ import type { Conta } from "../api/estadoDaConta";
 import { inscrever, obterChavePublica, removerInscricao, type InscricaoDoNavegador } from "../api/push";
 import { corpoDaInscricao, MENSAGEM_DE_CAPACIDADES } from "../sw/notificacao";
 
-export type ResultadoDosAvisos = "ativado" | "negado" | "adiado" | "indisponivel" | "atualizar" | "falhou";
+export type ResultadoDosAvisos =
+  "ativado" | "negado" | "adiado" | "indisponivel" | "telaDeInicio" | "desligado" | "atualizar" | "falhou";
+
+export type SituacaoDosAvisos = "ativos" | "inativos" | "desligados";
 
 /** Quanto o worker tem para dizer que trata push; sem resposta, é um worker antigo no controle. */
 export const ESPERA_DO_WORKER_MS = 1000;
@@ -43,6 +46,7 @@ export interface AmbienteDosAvisos {
     getRegistration(): Promise<RegistroDoWorker | undefined>;
   } | null;
   temPushManager: boolean;
+  iosForaDaTelaDeInicio?: boolean;
   /** null sem a API Notification. */
   notificacao: {
     readonly permission: NotificationPermission;
@@ -63,6 +67,12 @@ function ambienteDoNavegador(): AmbienteDosAvisos {
   const permissoes = temNavegador && "permissions" in navigator ? navigator.permissions : null;
   return {
     trabalhador,
+    iosForaDaTelaDeInicio:
+      temNavegador &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+      !(typeof matchMedia !== "undefined" && matchMedia("(display-mode: standalone)").matches) &&
+      !("standalone" in navigator && navigator.standalone === true),
     temPushManager: typeof PushManager !== "undefined",
     notificacao: typeof Notification === "undefined" ? null : Notification,
     permissoes: permissoes === null ? null : { query: (descritor) => permissoes.query(descritor) },
@@ -192,6 +202,9 @@ export async function ativarAvisos(
   ambiente: AmbienteDosAvisos = ambienteDoNavegador(),
 ): Promise<ResultadoDosAvisos> {
   const { trabalhador, notificacao } = ambiente;
+  if (ambiente.iosForaDaTelaDeInicio) {
+    return "telaDeInicio";
+  }
   if (trabalhador === null || notificacao === null || !ambiente.temPushManager) {
     return "indisponivel";
   }
@@ -203,7 +216,7 @@ export async function ativarAvisos(
     return "falhou";
   }
   if (chave === null) {
-    return "indisponivel";
+    return "desligado";
   }
   if (notificacao.permission === "denied") {
     return "negado";
@@ -243,6 +256,16 @@ export async function avisosAtivos(ambiente: AmbienteDosAvisos = ambienteDoNaveg
     return false;
   }
   return (await inscricaoAtual(ambiente)) !== null;
+}
+
+/** Sem chave o servidor desligou os avisos, mesmo que exista uma inscrição antiga no aparelho. */
+export async function situacaoDosAvisos(
+  ambiente: AmbienteDosAvisos = ambienteDoNavegador(),
+): Promise<SituacaoDosAvisos> {
+  if ((await ambiente.api.obterChavePublica()) === null) {
+    return "desligados";
+  }
+  return (await avisosAtivos(ambiente)) ? "ativos" : "inativos";
 }
 
 /**

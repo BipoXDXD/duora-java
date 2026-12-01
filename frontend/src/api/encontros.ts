@@ -41,7 +41,16 @@ export async function entrarPorConvite(convite: string, chave: string): Promise<
   return lerResposta(EsquemaEntradaPorConvite, resposta.status, resposta.dados);
 }
 
+/**
+ * Quanto o pedido do assento espera: numa conexão meio aberta (troca de antena) ele ficaria preso
+ * por minutos, e o par se desfaz aos 60 s. O cancelamento é uma falha como outra: quem pediu tenta de
+ * novo.
+ */
+const PRAZO_DO_ASSENTO_MS = 10_000;
+
 /** Pede o cookie duora_assento; a Visao do corpo é ignorada (a sala lê a sua). */
 export async function pedirAssento(encontroId: string): Promise<void> {
-  await requisitarHttp("POST", `/encontros/${encodeURIComponent(encontroId)}/assento`);
+  await requisitarHttp("POST", `/encontros/${encodeURIComponent(encontroId)}/assento`, {
+    sinal: AbortSignal.timeout(PRAZO_DO_ASSENTO_MS),
+  });
 }

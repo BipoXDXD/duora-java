@@ -4,6 +4,7 @@ import { MENSAGEM_DE_CAPACIDADES } from "../sw/notificacao";
 import {
   ativarAvisos,
   avisosAtivos,
+  situacaoDosAvisos,
   desativarAvisos,
   ESPERA_DO_WORKER_MS,
   renovarAvisos,
@@ -123,10 +124,10 @@ describe("ativarAvisos", () => {
     expect(api.inscrever).not.toHaveBeenCalled();
   });
 
-  it("pushDesligadoNoServidorIndisponivel", async () => {
+  it("pushDesligadoNoServidorNaoPedePermissao", async () => {
     const { ambiente, notificacao } = ambienteFalso({ chave: null });
 
-    expect(await ativarAvisos(undefined, ambiente)).toBe("indisponivel");
+    expect(await ativarAvisos(undefined, ambiente)).toBe("desligado");
     expect(notificacao.requestPermission).not.toHaveBeenCalled();
   });
 
@@ -323,5 +324,31 @@ describe("renovarAvisos", () => {
 
     await expect(renovarAvisos(ATIVA, ambiente)).resolves.toBeUndefined();
     expect(api.inscrever).toHaveBeenCalledOnce();
+  });
+});
+
+describe("situação dos avisos", () => {
+  it("servidorDesligadoMesmoComInscricaoAntiga", async () => {
+    const { ambiente } = ambienteFalso({ chave: null, permissao: "granted", existente: inscricaoFalsa() });
+    expect(await situacaoDosAvisos(ambiente)).toBe("desligados");
+  });
+  it("servidorLigadoSemInscricao", async () => {
+    const { ambiente, notificacao } = ambienteFalso();
+    expect(await situacaoDosAvisos(ambiente)).toBe("inativos");
+    expect(notificacao.requestPermission).not.toHaveBeenCalled();
+  });
+  it("servidorLigadoComInscricao", async () => {
+    const { ambiente } = ambienteFalso({ permissao: "granted", existente: inscricaoFalsa() });
+    expect(await situacaoDosAvisos(ambiente)).toBe("ativos");
+  });
+  it("falhaTransitoriaNaoViraServidorDesligado", async () => {
+    const { ambiente } = ambienteFalso();
+    ambiente.api.obterChavePublica = () => Promise.reject(new Error("rede"));
+    await expect(situacaoDosAvisos(ambiente)).rejects.toThrow("rede");
+  });
+  it("iosForaDaTelaDeInicioRecebeInstrucaoPropria", async () => {
+    const { ambiente, notificacao } = ambienteFalso();
+    expect(await ativarAvisos(undefined, { ...ambiente, iosForaDaTelaDeInicio: true })).toBe("telaDeInicio");
+    expect(notificacao.requestPermission).not.toHaveBeenCalled();
   });
 });

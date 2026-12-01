@@ -7,8 +7,8 @@ import { ErroHttp } from "../../api/http";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, DICA, FOCAVEL_POR_SCRIPT, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { canal as canalDaAba, type Canal } from "../../eventos/canal";
 import { useAoReconectar, useEstadoDaConexao, useEvento } from "../../eventos/useEvento";
-import { avisosAtivos as lerAvisosDoNavegador } from "../../notificacao/avisos";
-import { consultaDaFila } from "../../rotas/consultas";
+import { situacaoDosAvisos, type SituacaoDosAvisos } from "../../notificacao/avisos";
+import { consultaDaFila, esquecerASessao } from "../../rotas/consultas";
 import type { DadosDaFila } from "../../rotas/rotas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
@@ -40,8 +40,8 @@ const ALERTA = [
 export interface PropsDaFila {
   /** O canal SSE (o da aba, por padrão; os testes passam um em memória). */
   canal?: Canal;
-  /** Se os avisos já estão ativos neste navegador. */
-  lerAvisosAtivos?: () => Promise<boolean>;
+  /** Se o servidor oferece avisos e se este navegador já os ativou. */
+  lerSituacaoDosAvisos?: () => Promise<SituacaoDosAvisos>;
   /**
    * O que oferece ativar os avisos no estado vazio (o AtivarAvisos); `aoMudar(true)` troca o texto
    * do vazio pelo dos avisos ativos.
@@ -82,11 +82,13 @@ function falhaAoEntrar(erro: unknown): string {
 }
 
 /** O texto da espera; a vaga sem posição não acontece (o esquema exige) e cai no vazio. */
-function textosDaEspera(estado: EstadoNaFila, avisosAtivos: boolean): string[] {
+function textosDaEspera(estado: EstadoNaFila, avisos: SituacaoDosAvisos | null): string[] {
   if (estado.situacao === "AGUARDANDO_VAGA" && estado.posicao !== null) {
     return [textoDaVaga(estado.posicao, estado.estimativaMinutos)];
   }
-  return avisosAtivos ? [FILA.vazioComAvisos, FILA.limiteDosAvisos] : [FILA.vazioSemAvisos];
+  return avisos === "ativos"
+    ? [FILA.vazioComAvisos, FILA.limiteDosAvisos]
+    : [avisos === "inativos" ? FILA.vazioSemAvisos : FILA.vazioSemPush];
 }
 
 /**
@@ -97,7 +99,7 @@ function textosDaEspera(estado: EstadoNaFila, avisosAtivos: boolean): string[] {
  */
 export function Fila({
   canal = canalDaAba,
-  lerAvisosAtivos = lerAvisosDoNavegador,
+  lerSituacaoDosAvisos = situacaoDosAvisos,
   ativarAvisos = botaoDeAvisos,
 }: PropsDaFila): ReactElement {
   const { fila, movimento, localizacao } = useLoaderData<DadosDaFila>();
@@ -107,7 +109,7 @@ export function Fila({
   // A etapa de agora, sem esperar o render: é a trava síncrona contra o duplo toque e o par repetido.
   const etapaAtual = useRef(etapa);
   const [falha, setFalha] = useState<string | null>(null);
-  const [avisosAtivos, setAvisosAtivos] = useState(false);
+  const [avisos, setAvisos] = useState<SituacaoDosAvisos | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
   const [instavelHaTempo, setInstavelHaTempo] = useState(false);
   const novaTentativa = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -171,11 +173,11 @@ export function Fila({
       return;
     }
     if (lida === "semResposta") {
-      // Sem rede, um timer só repetiria a falha: a volta vem pelo aoReconectar ou pelo online.
+      // A volta da rede (aoReconectar, online) tenta já; o timer cobre o canal estável, que não
+      // reconecta.
       esperandoARede.current = proxima.encontroId;
-    } else {
-      tentarDeNovoDepois(proxima.encontroId);
     }
+    tentarDeNovoDepois(proxima.encontroId);
   }
 
   /**
@@ -192,6 +194,8 @@ export function Fila({
       return;
     }
     doPar.feitas += 1;
+    // Uma espera por vez: a da tentativa anterior (se a rede voltou antes dela) sai de cena.
+    clearTimeout(novaTentativa.current);
     novaTentativa.current = setTimeout(() => {
       void abrirOEncontro(encontroId);
     }, espera);
@@ -250,7 +254,16 @@ export function Fila({
           receberEstado(lida);
         }
       },
-      () => {
+      (erro: unknown) => {
+        if (erro instanceof ErroHttp && erro.status === 401) {
+          if (montada.current) {
+            clearTimeout(novaTentativa.current);
+            clearTimeout(novaLeitura.current);
+            esquecerASessao(clienteDeConsulta);
+            void navegar("/entrar", { replace: true });
+          }
+          return;
+        }
         // Sem resposta: mais uma leitura; depois, a próxima reconexão.
         if (tentarDeNovo && montada.current) {
           novaLeitura.current = setTimeout(() => {
@@ -283,7 +296,9 @@ export function Fila({
     if (inicial.tipo === "pareado") {
       void abrirOEncontro(inicial.encontroId);
     }
-    lerAvisosAtivos().then(setAvisosAtivos, () => undefined);
+    lerSituacaoDosAvisos().then(setAvisos, () => {
+      if (montada.current) setAvisos("inativos");
+    });
   });
   useEffect(() => {
     montada.current = true;
@@ -311,12 +326,16 @@ export function Fila({
     };
   }, [esperando]);
 
+  const conferirSessao = useEffectEvent(() => {
+    relerAFila(true);
+  });
   useEffect(() => {
     if (conexao !== "reconectando") {
       return;
     }
     const id = setTimeout(() => {
       setInstavelHaTempo(true);
+      conferirSessao();
     }, AVISO_DE_INSTABILIDADE_MS);
     return () => {
       clearTimeout(id);
@@ -348,7 +367,7 @@ export function Fila({
     if (ativos && caixaDosAvisos.current?.contains(document.activeElement)) {
       titulo.current?.focus();
     }
-    setAvisosAtivos(ativos);
+    setAvisos(ativos ? "ativos" : "inativos");
   }
 
   function sair() {
@@ -387,7 +406,7 @@ export function Fila({
   const esperaTipica = vazio && movimento !== null ? movimento.esperaTipicaMinutos : null;
   const textosDoStatus =
     estadoDaEspera !== null
-      ? textosDaEspera(estadoDaEspera, avisosAtivos)
+      ? textosDaEspera(estadoDaEspera, avisos)
       : grupo === "abrindo"
         ? [FILA.pareado]
         : etapa.tipo === "foraDaFila" && etapa.motivo === "assentoPerdido"
@@ -423,7 +442,7 @@ export function Fila({
 
         {estadoDaEspera !== null && (
           <>
-            {vazio && !avisosAtivos && <div ref={caixaDosAvisos}>{ativarAvisos(aoMudarOsAvisos)}</div>}
+            {vazio && avisos === "inativos" && <div ref={caixaDosAvisos}>{ativarAvisos(aoMudarOsAvisos)}</div>}
             <div className="grid gap-(--e-1)">
               <p className={DICA}>{textoDoTempoNaFila((agora - Date.parse(estadoDaEspera.desde)) / 1000)}</p>
               {esperaTipica !== null && <p className={DICA}>{textoDaEsperaTipica(esperaTipica)}</p>}

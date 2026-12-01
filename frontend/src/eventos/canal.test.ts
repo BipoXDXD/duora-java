@@ -260,7 +260,7 @@ describe("canal", () => {
     expect(fontes).toHaveLength(2);
   });
 
-  it("substituidoNaoReabreAteVoltarAVisibilidade", () => {
+  it("substituidoSoReabreNaRetomadaExplicita", () => {
     const canal = canalDeTeste();
     canal.assinar("fila.estado", vi.fn());
     ultima().abrir();
@@ -273,8 +273,14 @@ describe("canal", () => {
     expect(fontes).toHaveLength(1);
 
     ficarVisivel();
+    janela.dispatchEvent(new Event("focus"));
+    janela.dispatchEvent(new Event("online"));
 
+    expect(fontes).toHaveLength(1);
+    expect(canal.estado()).toBe("substituido");
+    canal.retomar();
     expect(fontes).toHaveLength(2);
+    expect(canal.estado()).toBe("reconectando");
   });
 
   it("retomarReabre", () => {
@@ -328,12 +334,17 @@ describe("canal", () => {
 
   it("offlineSemStreamNaoFazNada", () => {
     const canal = canalDeTeste();
+    canal.assinar("fila.estado", vi.fn());
+    janela.dispatchEvent(new Event("offline"));
+    expect(canal.estado()).toBe("reconectando");
+    const fontesAntes = fontes.length;
+    vi.advanceTimersByTime(30_000);
 
     janela.dispatchEvent(new Event("offline"));
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(30_000);
 
-    expect(canal.estado()).toBe("conectando");
-    expect(fontes).toHaveLength(0);
+    expect(canal.estado()).toBe("reconectando");
+    expect(fontes).toHaveLength(fontesAntes + 1);
   });
 
   it("offlineSemOnlineReabrePelaVigia", () => {

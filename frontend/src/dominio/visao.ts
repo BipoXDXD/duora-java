@@ -1,6 +1,8 @@
 // O terraço do ponto de vista de quem pede, campo a campo como o room/Visao.java serializa.
 // Campos anuláveis do contrato chegam como null (o Jackson não omite nulos).
 
+export type MotivoEncerramento = "SAIU" | "EXPIROU" | "CANCELADA" | "CONTA_EXCLUIDA";
+
 export type Fase = "AGUARDANDO_PAR" | "MONTANDO" | "REVELADO";
 
 export type Assento = "A" | "B";

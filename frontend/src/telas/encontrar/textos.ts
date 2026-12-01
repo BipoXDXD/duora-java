@@ -33,6 +33,7 @@ export const FILA = {
   vazioComAvisos: "Ninguém compatível agora. Se você sair, avisamos quando alguém compatível estiver esperando.",
   limiteDosAvisos: "No máximo um aviso por dia, nunca entre 22h e 8h.",
   vazioSemAvisos: "Ninguém compatível agora. Fique nesta tela ou ative os avisos.",
+  vazioSemPush: "Ninguém compatível agora. Fique nesta tela para encontrar alguém.",
   pareado: "Encontramos alguém. Abrindo o encontro…",
   assentoPerdido: "O encontro não começou a tempo e você saiu da fila.",
   conexaoInstavel: "Conexão instável. Tentando reconectar…",
@@ -46,7 +47,7 @@ export const FILA = {
 } as const;
 
 export const CRIAR_CONVITE = {
-  titulo: "Encontro privado",
+  titulo: "Criar convite",
   tituloDaAba: "Criar convite · Duora",
   explicacao: "Escolha o cenário e crie um convite. O link vale para uma pessoa e uma entrada.",
   legenda: "Cenário",
@@ -88,7 +89,9 @@ export const AVISOS = {
     negado:
       "Os avisos estão bloqueados neste navegador. Libere as notificações do Duora nas configurações do navegador.",
     adiado: "Tudo bem. Você pode ativar os avisos depois.",
-    indisponivel: "Este navegador não recebe avisos. No iPhone, adicione o Duora à Tela de Início primeiro.",
+    indisponivel: "Este navegador não recebe avisos.",
+    telaDeInicio: "No iPhone, adicione o Duora à Tela de Início para receber avisos.",
+    desligado: "Os avisos não estão disponíveis agora.",
     atualizar: "Feche todas as abas do Duora e abra de novo para ativar os avisos.",
     falhou: "Não conseguimos ativar os avisos. Tente de novo em instantes.",
   },
@@ -99,3 +102,5 @@ export const JA_EM_ENCONTRO_NO_CONVITE = {
   texto: "Você já está em um encontro.",
   voltar: "Voltar ao encontro",
 } as const;
+
+export const ENCERRAMENTO = { contaExcluida: "A outra pessoa saiu do Duora." } as const;
