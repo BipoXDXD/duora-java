@@ -6,15 +6,17 @@ e a base atuais. Nenhum comando de validação usa flags para pular testes ou fo
 | Gate obrigatório | Comando local | Job da CI |
 | --- | --- | --- |
 | Formatação, compilação, lint/build/Vitest, unidade e API Java | `./mvnw -B verify` | `verify` |
-| Captura Chromium do HEAD e comparação visual histórica | `./mvnw -B -Pvisual verify` | `visual` |
+| Captura Chromium do HEAD e comparação visual histórica em macOS arm64 | `./mvnw -B -Pvisual verify` | `visual` |
 | Jornadas Chromium | `./mvnw -B -Pe2e verify -Dnavegador=chromium` | `e2e (chromium)` |
 | Jornadas Firefox | `./mvnw -B -Pe2e verify -Dnavegador=firefox` | `e2e (firefox)` |
 | Jornadas WebKit | `./mvnw -B -Pe2e verify -Dnavegador=webkit` | `e2e (webkit)` |
 | Scripts Android | `frontend/node/node --test 'scripts/android/*.test.mjs'` | `verify` |
 | Imagem de produção | `docker build -t duora-java:ci .` e `scripts/ci/checar-imagem.sh duora-java:ci` | `imagem` |
 
-As suítes com Spring exigem Docker/Postgres e libvips. Instale os navegadores da versão do
-Playwright declarada no POM antes dos gates de navegador. No desenvolvimento local, execute
+As suítes com Spring exigem PostgreSQL 18 e libvips. Os jobs Linux usam Testcontainers/Docker;
+o job visual macOS prepara seu PostgreSQL efêmero conforme descrito abaixo. Localmente, a
+configuração padrão continua usando Docker. Instale os navegadores da versão do Playwright
+declarada no POM antes dos gates de navegador. No desenvolvimento local, execute
 as suítes pesadas em série sob o lock global e com prevenção de suspensão da máquina.
 
 ## Casos visuais e lifecycle
@@ -95,8 +97,10 @@ em `ComparacaoVisualIT#capturasDeDepoisBatemComAsDeAntes`, obrigatório via
 O perfil `e2e` executa as jornadas no motor pedido. Captura e comparação pertencem ao gate
 `visual` separado e obrigatório, evitando uma condição Chromium que omitiria casos em
 Firefox/WebKit. Capturas, diffs e relatórios visuais são publicados mesmo em falha da CI.
-A referência é do macOS e o runner é Ubuntu 24.04: diferenças entre plataformas devem ser
-diagnosticadas por inspeção dos diffs; o build nunca substitui a referência nem amplia limites.
+A referência é do macOS. O job visual usa o runner padrão `xcode-27` arm64 para aproximar o
+ambiente histórico; compatibilidade dos pixels precisa ser demonstrada pelo run real.
+Diferenças devem ser diagnosticadas por inspeção dos diffs; o build nunca substitui a referência
+nem amplia limites.
 
 ## Serviços reais fora do gate padrão
 
@@ -147,3 +151,37 @@ próximo commit: a matriz inteira precisa concluir e publicar os relatórios.
 O timeout visual permanece em 20 minutos. A execução visual desse run revelou uma falha de
 herança do lifecycle, corrigida controlando a execução `default`; aumentar seu prazo não
 corrigiria a seleção e a ordem.
+
+## Ambiente do gate visual histórico
+
+Somente o job `visual` usa `xcode-27`, runner hospedado padrão macOS arm64. `verify`, a matriz
+E2E completa nos três motores e `imagem` continuam em Ubuntu 24.04. O repositório é público;
+[GitHub documenta a gratuidade dos runners padrão em repositórios públicos](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+O [inventário de xcode-27](https://raw.githubusercontent.com/actions/runner-images/main/images/macos/xcode-27-arm64-Readme.md)
+consultado informa macOS 27.0.1, imagem 20261123.0387.2; o controle local verde usou 27.2.1.
+Isso aproxima major/arquitetura, sem garantir equivalência de rasterização, tempos ou pixels.
+
+No runner efêmero, Homebrew instala `vips` e [`postgresql@18`](https://formulae.brew.sh/formula/postgresql@18).
+`initdb` cria um cluster próprio sob `RUNNER_TEMP`, com autenticação SCRAM e a credencial
+sintética `test/test` já esperada pelas fixtures de concorrência. `pg_ctl` inicia somente esse
+cluster em `127.0.0.1:55432`, sem socket Unix, e cria o banco sintético `duora`. O job fornece
+`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` e `SPRING_DATASOURCE_PASSWORD` explícitos;
+não altera a URL padrão versionada nem o pool de quatro conexões ou o limite de transação
+ociosa de 30s. A etapa `always()` de cleanup encerra somente esse cluster; não usa serviço
+Homebrew persistente. Nenhuma credencial real é usada.
+
+O comando continua `./mvnw -B -Pvisual verify`, incluindo unidade/API, duas capturas e todas
+as 22 comparações, seguido do checker que rejeita falhas/erros/skips e publica os XMLs completos.
+A instalação Playwright preserva o plugin `org.codehaus.mojo:exec-maven-plugin:3.7.0:java`.
+As chaves Node/pnpm do job incluem sistema e arquitetura. O cache de navegadores usa
+`~/Library/Caches/ms-playwright`, [caminho padrão documentado para macOS](https://playwright.dev/java/docs/browsers#managing-browser-binaries),
+e chave específica de xcode-27/sistema/arquitetura. Os caches Linux permanecem como antes.
+
+`visual-macos-ambiente` preserva versões de runner, Java, Chromium, PostgreSQL e vips, hashes
+das três fontes web e log do PostgreSQL, inclusive em falha. O diagnóstico SQL registra também
+`lc_collate`, `lc_ctype` e `server_encoding`: o cluster usa UTF-8/locale C e não pressupõe
+igualdade de collation com a imagem Debian usada no Linux. O prazo inicial continua em
+20 minutos; só a execução real pode demonstrar que cobre preparação e gate completos.
+As referências, os 22 hashes e os limites 32/0,001 permanecem intocados. Destaques temporários
+controlados por JavaScript ainda podem variar por tempo de execução; essa hipótese exige
+inspeção se houver reprovação, sem mascarar elementos ou aceitar uma nova baseline.
