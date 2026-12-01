@@ -18,6 +18,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,12 +33,32 @@ class FilaJdbc implements RepositorioDaFila {
   /** Chave da trava do ciclo ({@code pg_try_advisory_xact_lock}). */
   private static final String CHAVE_DO_CICLO = "duora.ciclo-de-pareamento";
 
+  /** Duas chaves inteiras: espaço distinto das travas de um inteiro de eventos e fotos. */
+  private static final String NAMESPACE_DOS_ENCONTROS = "duora.encontros.conta:";
+
   private final JdbcClient jdbc;
   private final JsonMapper json;
 
   FilaJdbc(JdbcClient jdbc, JsonMapper json) {
     this.jdbc = jdbc;
     this.json = json;
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void travarContasParaEncontro(Collection<ContaId> contas) {
+    // Ordena a chave efetiva: até uma colisão entre UUIDs mantém a mesma ordem de aquisição.
+    contas.stream()
+        .map(ContaId::valor)
+        .map(UUID::hashCode)
+        .distinct()
+        .sorted()
+        .forEach(chave ->
+            jdbc.sql("select pg_advisory_xact_lock(hashtext(:namespace), :conta)")
+                .param("namespace", NAMESPACE_DOS_ENCONTROS)
+                .param("conta", chave)
+                .query((rs, linha) -> Boolean.TRUE)
+                .single());
   }
 
   @Override

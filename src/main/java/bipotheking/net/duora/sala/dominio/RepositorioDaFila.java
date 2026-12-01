@@ -12,6 +12,15 @@ import org.jspecify.annotations.Nullable;
 /** A fila de espera (tabela {@code fila_espera}, V53). */
 public interface RepositorioDaFila {
 
+  /**
+   * Serializa criação/aceitação de encontro com a exclusão das contas até o fim da transação. Usa
+   * namespace próprio, deduplica e ordena as chaves efetivas para conjuntos. Quem materializa sala
+   * ou histórico relê os perfis depois desta barreira; a exclusão a toma antes dos deletes.
+   *
+   * @throws org.springframework.transaction.IllegalTransactionStateException sem transação
+   */
+  void travarContasParaEncontro(Collection<ContaId> contas);
+
   /** Põe a conta na fila; se ela já está, nada muda e devolve {@code false}. */
   boolean inserir(ContaId conta, Instant entrouEm, boolean deTeste);
 

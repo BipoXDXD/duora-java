@@ -1,5 +1,5 @@
 ---
-versao: 2026-11-30
+versao: 2026-12-01
 ---
 
 # Política de privacidade

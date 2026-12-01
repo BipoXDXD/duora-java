@@ -8,8 +8,10 @@ import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
 import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
 import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -44,6 +46,7 @@ public class EncontrosPrivados {
   private final LimitesDeContaNova limitesDeContaNova;
   private final LimiteDeTaxa limiteDeTaxa;
   private final ConfigDoPareamento config;
+  private final RepositorioDaFila repositorioDaFila;
 
   EncontrosPrivados(
       Idempotencia idempotencia,
@@ -56,7 +59,8 @@ public class EncontrosPrivados {
       Fila fila,
       LimitesDeContaNova limitesDeContaNova,
       LimiteDeTaxa limiteDeTaxa,
-      ConfigDoPareamento config) {
+      ConfigDoPareamento config,
+      RepositorioDaFila repositorioDaFila) {
     this.idempotencia = idempotencia;
     this.perfis = perfis;
     this.encontros = encontros;
@@ -68,6 +72,7 @@ public class EncontrosPrivados {
     this.limitesDeContaNova = limitesDeContaNova;
     this.limiteDeTaxa = limiteDeTaxa;
     this.config = config;
+    this.repositorioDaFila = repositorioDaFila;
   }
 
   /**
@@ -90,6 +95,7 @@ public class EncontrosPrivados {
 
   private ConvitePrivado abrir(ContaId conta, Optional<String> cenarioId) {
     limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
+    repositorioDaFila.travarContasParaEncontro(List.of(conta));
     if (perfis.publico(conta).isEmpty()) {
       throw CodigoSala.PERFIL_INCOMPLETO.erro();
     }
@@ -133,6 +139,14 @@ public class EncontrosPrivados {
     }
     Optional<MotivoVeto> veto = vetos.motivo(ParDeContas.de(convidado, criador.orElse(NINGUEM)));
     if (criador.isEmpty() || veto.filter(motivo -> motivo != MotivoVeto.CONECTADOS).isPresent()) {
+      throw CodigoSala.CONVITE_INVALIDO.erro();
+    }
+    repositorioDaFila.travarContasParaEncontro(List.of(criador.orElseThrow(), convidado));
+    // A exclusão pode ter terminado enquanto a requisição esperava a barreira.
+    if (perfis.publico(convidado).isEmpty()) {
+      throw CodigoSala.PERFIL_INCOMPLETO.erro();
+    }
+    if (perfis.publico(criador.orElseThrow()).isEmpty()) {
       throw CodigoSala.CONVITE_INVALIDO.erro();
     }
     if (encontros.encontroAtivoDe(convidado).isPresent()) {

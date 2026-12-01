@@ -38,7 +38,7 @@ class SalaAoExcluirContaTest extends BancoDeTeste {
             chamada -> {
               throw new IllegalStateException("falha simulada no registro de salas");
             });
-    SalaAoExcluirConta gancho = new SalaAoExcluirConta(jdbc, indisponivel);
+    SalaAoExcluirConta gancho = new SalaAoExcluirConta(jdbc, indisponivel, fila);
 
     assertThatCode(() -> transacao.executeWithoutResult(_ -> gancho.excluir(lia)))
         .doesNotThrowAnyException();
