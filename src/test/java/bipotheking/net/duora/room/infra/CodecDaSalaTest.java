@@ -8,14 +8,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
@@ -25,12 +29,35 @@ import org.springframework.http.MediaType;
 class CodecDaSalaTest extends BancoDeTeste {
 
   private static final String APELIDO = "NomeReservadoDoCodec";
+  @Autowired private ContasDeTeste contas;
+  @Autowired private AberturaDeEncontro encontros;
+
+  private record SalaPreparada(Cookie assento, String convite) {
+    @Override
+    public String toString() {
+      return "SalaPreparada[***]";
+    }
+  }
 
   @ParameterizedTest
-  @ValueSource(strings = {"versao", "cenario", "peca", "lugar", "projecao"})
+  @ValueSource(
+      strings = {
+        "versao",
+        "cenario",
+        "peca",
+        "lugar",
+        "projecao",
+        "apelido-longo",
+        "apelido-espacos",
+        "apelido-controle",
+        "anonima-sem-convite",
+        "privada-b-sem-reserva"
+      })
   void snapshotDesconhecidoOuInconsistenteFalhaSemCarga(String defeito, CapturedOutput logs)
       throws Exception {
-    Cookie assento = criar();
+    SalaPreparada preparada =
+        "privada-b-sem-reserva".equals(defeito) ? criarPrivadaCompleta() : null;
+    Cookie assento = preparada == null ? criar() : preparada.assento();
     switch (defeito) {
       case "versao" -> jdbc.sql("update sala_compartilhada set versao_snapshot = 99").update();
       case "cenario" ->
@@ -56,19 +83,88 @@ class CodecDaSalaTest extends BancoDeTeste {
                       '{participantes,A,resumoToken}', to_jsonb(repeat('f', 64)))
                   """)
               .update();
+      case "apelido-longo", "apelido-espacos", "apelido-controle" -> {
+        String apelido =
+            switch (defeito) {
+              case "apelido-longo" -> "abcdefghijklmnopqrstu";
+              case "apelido-espacos" -> " " + APELIDO + " ";
+              default -> "Nome\tPrivado";
+            };
+        jdbc.sql(
+                "update sala_compartilhada set snapshot = jsonb_set(snapshot,"
+                    + " '{participantes,A,apelido}', to_jsonb(cast(:apelido as text)))")
+            .param("apelido", apelido)
+            .update();
+      }
+      case "anonima-sem-convite" -> {
+        jdbc.sql("delete from sala_convite").update();
+        jdbc.sql("update sala_compartilhada set convite_valor = null").update();
+      }
+      case "privada-b-sem-reserva" -> {
+        jdbc.sql(
+                "update sala_compartilhada set convite_valor = :convite, ocupa_vaga_desde = null,"
+                    + " snapshot = jsonb_set(snapshot, '{reservado}', 'null'::jsonb)")
+            .param("convite", preparada.convite())
+            .update();
+        jdbc.sql(
+                "insert into sala_convite (tipo, convite_resumo, sala_id) select tipo,"
+                    + " resumo_convite, id from sala_compartilhada")
+            .update();
+      }
       default -> throw new AssertionError(defeito);
     }
+    String anterior = impressaoDoAggregate();
 
     mvc.perform(get("/api/sala").cookie(assento))
         .andExpect(status().isInternalServerError())
         .andExpect(content().string(not(containsString(APELIDO))))
         .andExpect(content().string(not(containsString("composicao"))));
     assertThat(logs.getAll()).doesNotContain(APELIDO, "peca-inexistente", "lugar-inexistente");
+    assertThat(logs.getAll()).doesNotContain("abcdefghijklmnopqrstu", "Nome\tPrivado");
+    assertThat(impressaoDoAggregate()).isEqualTo(anterior);
     assertThat(
             jdbc.sql("select versao_snapshot from sala_compartilhada")
                 .query(Integer.class)
                 .single())
         .isEqualTo("versao".equals(defeito) ? 99 : 1);
+  }
+
+  private String impressaoDoAggregate() {
+    return jdbc.sql(
+            """
+            select md5(jsonb_build_object('sala', to_jsonb(s),
+              'assentos', (select jsonb_agg(to_jsonb(a) order by a.assento) from sala_assento a where a.sala_id = s.id),
+              'contas', (select jsonb_agg(to_jsonb(a) order by a.assento) from sala_conta_ativa a where a.sala_id = s.id),
+              'convite', (select to_jsonb(c) from sala_convite c where c.sala_id = s.id))::text)
+            from sala_compartilhada s
+            """)
+        .query(String.class)
+        .single();
+  }
+
+  private SalaPreparada criarPrivadaCompleta() throws Exception {
+    var ana = contas.criar(APELIDO, LocalDate.of(1990, 1, 1));
+    var bruno = contas.criar("Bruno", LocalDate.of(1990, 1, 1));
+    var convite = encontros.abrirPrivado(ana.id(), "terraco");
+    encontros.entrarPrivado(convite.convite(), bruno.id());
+    Cookie criador = assento(convite.encontroId(), ana.cookie());
+    assento(convite.encontroId(), bruno.cookie());
+    return new SalaPreparada(criador, convite.convite());
+  }
+
+  private Cookie assento(String id, String sessao) throws Exception {
+    String[] partes = sessao.split("=", 2);
+    String cookie =
+        mvc.perform(
+                post("/api/encontros/{id}/assento", id)
+                    .header(MesmaOrigem.CABECALHO, "1")
+                    .cookie(new Cookie(partes[0], partes[1])))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getHeader("Set-Cookie");
+    assertThat(cookie).isNotNull();
+    return new Cookie("duora_assento", cookie.split(";", 2)[0].split("=", 2)[1]);
   }
 
   @Test

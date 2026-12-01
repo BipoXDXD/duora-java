@@ -21,6 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class CodecDaSalaPuroTest {
@@ -138,6 +140,117 @@ class CodecDaSalaPuroTest {
             Map.of(Assento.A, "c".repeat(64)));
 
     assertThatThrownBy(() -> codec.conferir(divergente, Map.of(Assento.A, ANA, Assento.B, BRUNO)))
+        .hasNoCause()
+        .hasMessage("Estado persistido de sala inválido");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"abcdefghijklmnopqrstu", " NomePrivado ", "Nome\tPrivado", "Nome\u200ePrivado"})
+  void apelidoPersistidoPrecisaSerValidoECanonico(String apelido) {
+    Pessoa invalida = new Pessoa(Assento.A, apelido, A.resumoToken(), ANA);
+    Conteudo conteudo =
+        new Conteudo(Estado.inicial(), Map.of(Assento.A, invalida), B, Set.of(), Map.of());
+
+    assertThatThrownBy(
+            () -> codec.conferir(registro(conteudo), Map.of(Assento.A, ANA, Assento.B, BRUNO)))
+        .isInstanceOf(IllegalStateException.class)
+        .hasNoCause()
+        .hasMessage("Estado persistido de sala inválido");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "anonima-sem-convite",
+        "privada-b-sem-reserva",
+        "b-nao-reivindicado",
+        "reserva-divergente"
+      })
+  void conviteReservaBOcupacaoEReivindicacaoDevemSerCoerentes(String defeito) {
+    Map<Assento, Instant> contatos = Map.of(Assento.A, INICIO, Assento.B, INICIO);
+    Conteudo conteudo =
+        new Conteudo(
+            new Estado(new Fase.Montando(), 0, Composicao.vazia(), Set.of(), Optional.empty()),
+            Map.of(Assento.A, A, Assento.B, B),
+            B,
+            Set.of(Assento.A, Assento.B),
+            contatos);
+    Registro registro = registro(conteudo);
+    Map<Assento, UUID> contas = Map.of(Assento.A, ANA, Assento.B, BRUNO);
+    switch (defeito) {
+      case "anonima-sem-convite" -> {
+        Pessoa anonima = new Pessoa(Assento.A, "Ana", A.resumoToken(), null);
+        conteudo =
+            new Conteudo(
+                Estado.inicial(),
+                Map.of(Assento.A, anonima),
+                null,
+                Set.of(),
+                Map.of(Assento.A, INICIO));
+        registro =
+            new Registro(
+                "0000000000000001",
+                "ANONIMA",
+                "terraco",
+                INICIO,
+                INICIO,
+                null,
+                "d".repeat(64),
+                null,
+                null,
+                null,
+                conteudo,
+                Map.of(Assento.A, A.resumoToken()));
+        contas = Map.of();
+      }
+      case "privada-b-sem-reserva" -> {
+        conteudo =
+            new Conteudo(
+                conteudo.estado(),
+                conteudo.participantes(),
+                null,
+                conteudo.reivindicados(),
+                contatos);
+        registro =
+            new Registro(
+                registro.id(),
+                "PRIVADA",
+                "terraco",
+                INICIO,
+                INICIO,
+                null,
+                registro.resumoConvite(),
+                "c".repeat(22),
+                null,
+                null,
+                conteudo,
+                registro.assentosEmitidos());
+      }
+      case "b-nao-reivindicado" -> {
+        conteudo =
+            new Conteudo(
+                conteudo.estado(), conteudo.participantes(), B, Set.of(Assento.A), contatos);
+        registro = registro(conteudo);
+      }
+      case "reserva-divergente" -> {
+        Pessoa divergente = new Pessoa(Assento.B, "NomeDiferente", B.resumoToken(), BRUNO);
+        conteudo =
+            new Conteudo(
+                conteudo.estado(),
+                conteudo.participantes(),
+                divergente,
+                conteudo.reivindicados(),
+                contatos);
+        registro = registro(conteudo);
+      }
+      default -> throw new AssertionError(defeito);
+    }
+    Registro corrompido = registro;
+    Map<Assento, UUID> projecao = contas;
+
+    assertThatThrownBy(() -> codec.conferir(corrompido, projecao))
+        .isInstanceOf(IllegalStateException.class)
         .hasNoCause()
         .hasMessage("Estado persistido de sala inválido");
   }
