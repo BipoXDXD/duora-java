@@ -227,13 +227,21 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
 
     agir(ana, "pecas", pedido)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"));
+        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.versao").value(versao + 1));
     agir(ana, "pecas", pedido)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.versao").value(versao + 1));
+    String mudancaObsoleta =
+        "{\"peca\":\"telescopio\",\"lugar\":\"C2\",\"versaoEsperada\":" + versao + "}";
+    agir(ana, "pecas", mudancaObsoleta)
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.codigo").value("VERSAO_OBSOLETA"));
     consultar(bia)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"));
+        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.versao").value(versao + 1));
   }
 
   @Test
