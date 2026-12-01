@@ -8,6 +8,8 @@ import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Terraco;
+import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.BancoDeTeste;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
@@ -60,6 +62,22 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertThat(depois.pecas())
         .filteredOn(p -> p instanceof Visao.PecaDoParceiro outra && "C1".equals(outra.lugar()))
         .hasSize(1);
+    sala(noA.salas(), bruno).colocar(Assento.B, Terraco.LANTERNA, Optional.of(Terraco.R2), 1);
+    sala(noB.salas(), ana).sinalizar(Assento.A, Terraco.LANTERNA, Terraco.L2);
+    noA.close();
+    noA = novoNo();
+    assertThat(consultar(noA.salas(), bruno).sinal().lugar()).isEqualTo("L2");
+    sala(noA.salas(), bruno).colocar(Assento.B, Terraco.BANCO, Optional.of(Terraco.C2), 2);
+    sala(noB.salas(), ana).colocar(Assento.A, Terraco.MANTA, Optional.of(Terraco.L1), 3);
+    sala(noB.salas(), ana).confirmar(Assento.A, true, 4);
+    assertThat(consultar(noA.salas(), bruno).prontos().parceiro()).isTrue();
+    sala(noA.salas(), bruno).confirmar(Assento.B, true, 4);
+    assertThat(consultar(noB.salas(), ana).fase()).isEqualTo("REVELADO");
+    sala(noB.salas(), ana).pedirAjuste(Assento.A);
+    assertThat(consultar(noA.salas(), bruno).ajuste().deAssento()).isEqualTo(Assento.A);
+    sala(noA.salas(), bruno).pedirAjuste(Assento.B);
+    assertThat(consultar(noB.salas(), ana).fase()).isEqualTo("MONTANDO");
+    assertThat(consultar(noA.salas(), bruno).versao()).isEqualTo(5);
   }
 
   @Test
@@ -112,6 +130,62 @@ class SalasCompartilhadasTest extends BancoDeTeste {
   }
 
   @Test
+  void quarentaLapidesAnonimasSaoContadasNosDoisNos() {
+    Salas.Entrada primeira = null;
+    Salas.Entrada ultima = null;
+    for (int i = 0; i < 40; i++) {
+      Salas salas = (i % 2 == 0 ? noA : noB).salas();
+      ultima = salas.criar(Apelido.de("Visitante"), Terraco.CENARIO);
+      if (primeira == null) {
+        primeira = ultima;
+      }
+      sala(salas, ultima).sair();
+      relogio.avancar(Duration.ofSeconds(1));
+    }
+    assertThat(noA.salas().total()).isEqualTo(40);
+    assertThat(noB.salas().total()).isEqualTo(40);
+
+    noB.salas().criar(Apelido.de("Nova"), Terraco.CENARIO);
+
+    Salas.Entrada removida = primeira;
+    Salas.Entrada mantida = ultima;
+    assertCodigo(() -> consultar(noA.salas(), removida), Codigo.SALA_INEXISTENTE);
+    assertCodigo(() -> consultar(noB.salas(), mantida), Codigo.SALA_ENCERRADA);
+    assertThat(noA.salas().total()).isEqualTo(40);
+  }
+
+  @Test
+  void quarentaEncontrosNaoConsomemCotaDasAnonimas() {
+    for (int i = 0; i < 40; i++) {
+      (i % 2 == 0 ? noA : noB)
+          .salas()
+          .criarPrivada(contas.criarAtiva().id(), Apelido.de("Pessoa"), Terraco.CENARIO);
+    }
+    for (int i = 0; i < 20; i++) {
+      (i % 2 == 0 ? noA : noB).salas().criar(Apelido.de("Visitante"), Terraco.CENARIO);
+    }
+
+    assertThat(noA.salas().total()).isEqualTo(60);
+    assertThat(noB.salas().total()).isEqualTo(60);
+    var outra = contas.criarAtiva().id();
+    assertCodigo(
+        () -> noA.salas().criarPrivada(outra, Apelido.de("Outra"), Terraco.CENARIO),
+        Codigo.LIMITE_SALAS);
+  }
+
+  @Test
+  void umaContaNaoCriaEncontrosEmDoisNos() {
+    var ana = contas.criarAtiva().id();
+    noA.salas().criarPrivada(ana, Apelido.de("Ana"), Terraco.CENARIO);
+
+    assertThatThrownBy(() -> noB.salas().criarPrivada(ana, Apelido.de("Ana"), Terraco.CENARIO))
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
+            erro -> assertThat(erro.codigo()).isEqualTo(CodigoSala.JA_EM_ENCONTRO));
+    assertThat(noB.salas().total()).isEqualTo(1);
+  }
+
+  @Test
   void conviteGlobalTemUmSoVencedor() throws Exception {
     Salas.Entrada entrada = noA.salas().criar(Apelido.de("Ana"), Terraco.CENARIO);
     CountDownLatch prontas = new CountDownLatch(2);
@@ -151,6 +225,31 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertCodigo(() -> consultar(noA.salas(), criada), Codigo.SALA_ENCERRADA);
     relogio.avancar(Duration.ofMinutes(5));
     assertCodigo(() -> consultar(noB.salas(), criada), Codigo.SALA_INEXISTENTE);
+  }
+
+  @Test
+  void presencaVisualVenceNoMesmoInstanteEmOutroNo() {
+    Salas.Entrada ana = noA.salas().criar(Apelido.de("Ana"), Terraco.CENARIO);
+    Salas.Entrada bruno =
+        assertDoesNotThrow(() -> noB.salas().entrar(ana.visao().convite(), Apelido.de("Bruno")));
+    assertThat(consultar(noA.salas(), ana).parceiro().conectado()).isTrue();
+    relogio.avancar(Duration.ofSeconds(15));
+    assertThat(consultar(noB.salas(), ana).parceiro().conectado()).isFalse();
+    assertThat(consultar(noA.salas(), bruno).parceiro().conectado()).isTrue();
+  }
+
+  @Test
+  void reservaPrivadaValeExatamenteSessentaSegundos() {
+    var ana = contas.criarAtiva().id();
+    var bruno = contas.criarAtiva().id();
+    Salas.Privada criada = noA.salas().criarPrivada(ana, Apelido.de("Ana"), Terraco.CENARIO);
+    Salas.Entrada criador = noA.salas().reivindicar(criada.id(), ana);
+    assertDoesNotThrow(
+        () -> noB.salas().entrarPrivado(criada.convite().valor(), bruno, Apelido.de("Bruno")));
+    relogio.avancar(Duration.ofSeconds(60));
+    assertThat(consultar(noB.salas(), criador).fase()).isEqualTo("AGUARDANDO_PAR");
+    relogio.avancar(Duration.ofNanos(1));
+    assertCodigo(() -> consultar(noA.salas(), criador), Codigo.SALA_ENCERRADA);
   }
 
   private NosDeSalasDeTeste novoNo() {
