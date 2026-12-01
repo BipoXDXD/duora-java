@@ -125,6 +125,18 @@ class AutorizacaoDosEnvelopesTest extends FixtureDeStreams {
           .isTrue();
       assertThat(cliente.tentativas).hasValue(enviadosAntes);
       if (revogacao == Revogacao.EXCLUIR) {
+        assertThat(
+                jdbc.sql("select count(*) from stream_conta where conta_id = :conta")
+                    .param("conta", sessao.conta().valor())
+                    .query(Long.class)
+                    .single())
+            .isOne();
+        assertThat(
+                jdbc.sql("select count(*) from stream_sse where id = :id")
+                    .param("id", registro.id())
+                    .query(Long.class)
+                    .single())
+            .isOne();
         a.streams.publicarEfemero(
             sessao.conta(), new Evento("fila.mailbox", Map.of()), Duration.ofSeconds(10));
         assertThat(

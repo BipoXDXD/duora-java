@@ -22,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Por onde os módulos mandam eventos de tempo real às contas. O durável é gravado na transação de
  * quem publica, com a trava da conta segurada até o commit (o {@code seq} de cada conta cresce na
  * ordem do commit), e os streams só são acordados depois do commit: um rollback não grava nem avisa
- * ninguém. O efêmero vai direto aos streams abertos, sem gravar.
+ * ninguém. O efêmero usa uma mailbox SQL temporária por conexão, sem id nem replay durável.
  */
 @Component
 public class CanalDeEventos {
@@ -84,7 +84,7 @@ public class CanalDeEventos {
     publicar(List.of(new Envio(conta, evento)));
   }
 
-  /** Manda o evento aos streams abertos da conta agora, sem gravar e sem {@code id}. */
+  /** Publica em mailbox temporária dos streams existentes, sem {@code id} nem replay durável. */
   public void publicarEfemero(ContaId conta, Evento evento) {
     entrega.efemero(conta, evento);
   }

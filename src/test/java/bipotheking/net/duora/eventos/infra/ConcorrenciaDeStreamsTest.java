@@ -130,6 +130,27 @@ class ConcorrenciaDeStreamsTest extends BancoDeTeste {
                 // Há payload ligado ao lease invisível: a limpeza precisa removê-lo por cascade.
                 b.streams.publicarEfemero(
                     conta, new Evento("fila.primeiro", Map.of()), Duration.ofSeconds(10));
+                assertThat(
+                        b.jdbc
+                            .sql("select count(*) from stream_conta where conta_id = :conta")
+                            .param("conta", conta.valor())
+                            .query(Long.class)
+                            .single())
+                    .isOne();
+                assertThat(
+                        b.jdbc
+                            .sql("select count(*) from stream_sse where id = :id")
+                            .param("id", registro.id())
+                            .query(Long.class)
+                            .single())
+                    .isOne();
+                assertThat(
+                        b.jdbc
+                            .sql("select count(*) from stream_efemero where stream_id = :id")
+                            .param("id", registro.id())
+                            .query(Long.class)
+                            .single())
+                    .isOne();
                 reservou.countDown();
                 aguardar(permitirCommitReserva);
                 return registro;

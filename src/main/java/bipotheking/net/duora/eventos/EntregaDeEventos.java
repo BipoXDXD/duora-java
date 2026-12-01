@@ -14,7 +14,7 @@ public interface EntregaDeEventos {
   /** Há eventos gravados novos para a conta: os streams dela leem a partir do último enviado. */
   void acordar(ContaId conta);
 
-  /** Manda o evento aos streams abertos da conta, sem gravar e sem {@code id}. */
+  /** Usa mailbox temporária por conexão existente, sem {@code id} nem replay durável. */
   void efemero(ContaId conta, Evento evento);
 
   /** Se a conta tem algum lease válido em qualquer instância. */

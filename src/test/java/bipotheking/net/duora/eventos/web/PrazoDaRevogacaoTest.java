@@ -95,6 +95,8 @@ class PrazoDaRevogacaoTest extends FixtureDeStreams {
       // A limpeza usa seu período produtivo de 5 s; não reduzimos a cadência para passar no teste.
       assertThat(auxiliarPausado.await(8, TimeUnit.SECONDS)).isTrue();
       assertThat(validacaoAnteriorConcluiuSql.await(3, TimeUnit.SECONDS)).isTrue();
+      assertThat(a.streams.conectadas(List.of(sessao.conta()))).containsExactly(sessao.conta());
+      assertThat(cliente.conclusaoAcionada.getCount()).isOne();
       int antes = validacoesSqlBemSucedidas.get();
       sessoes.sair(sessao.conta(), token);
       long commitDaRevogacao = System.nanoTime();

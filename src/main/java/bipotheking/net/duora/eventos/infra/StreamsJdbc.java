@@ -43,18 +43,42 @@ class StreamsJdbc implements RepositorioDeStreams {
     this.json = json;
   }
 
+  /**
+   * Existe antes da primeira geração. Cada caminho atual toma uma única conta por transação
+   * (reentradas da exclusão usam a mesma conta); não há lote de chaves hash nesta guarda. Um futuro
+   * fluxo com várias contas precisa ordenar/deduplicar as chaves efetivas primeiro.
+   */
+  private void travarConta(ContaId conta) {
+    jdbc.sql(
+            "select pg_advisory_xact_lock(hashtext('duora.streams.conta'), hashtext(cast(:conta as"
+                + " text)))")
+        .param("conta", conta.valor())
+        .query((rs, linha) -> Boolean.TRUE)
+        .single();
+  }
+
+  private void travarStreamsDaConta(ContaId conta) {
+    jdbc.sql("select id from stream_sse where conta_id = :conta order by ordem for update")
+        .param("conta", conta.valor())
+        .query(UUID.class)
+        .list();
+  }
+
+  private void travarStreamsDaInstancia(UUID instancia, Collection<UUID> streams, boolean excluir) {
+    jdbc.sql(
+            "select id from stream_sse where instancia_id = :instancia and id in (:ids) "
+                + (excluir ? "order by ordem for update" : "order by ordem for no key update"))
+        .param("instancia", instancia)
+        .param("ids", streams)
+        .query(UUID.class)
+        .list();
+  }
+
   @Override
   public Registro abrir(
       UUID id, UUID instancia, ContaId conta, UUID sessao, Duration lease, Duration maxima) {
     return transacoes.executar(() -> {
-      jdbc.sql("insert into stream_conta (conta_id) values (:conta) on conflict do nothing")
-          .param("conta", conta.valor())
-          .update();
-      long geracao =
-          jdbc.sql("select geracao from stream_conta where conta_id = :conta for update")
-              .param("conta", conta.valor())
-              .query(Long.class)
-              .single();
+      travarConta(conta);
       boolean valida =
           jdbc.sql(
                   """
@@ -69,6 +93,16 @@ class StreamsJdbc implements RepositorioDeStreams {
       if (!valida) {
         throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
       }
+      // A recusa não deixa geração, nem se o chamador capturar o erro numa transação externa.
+      jdbc.sql("insert into stream_conta (conta_id) values (:conta) on conflict do nothing")
+          .param("conta", conta.valor())
+          .update();
+      long geracao =
+          jdbc.sql("select geracao from stream_conta where conta_id = :conta for update")
+              .param("conta", conta.valor())
+              .query(Long.class)
+              .single();
+      travarStreamsDaConta(conta);
       jdbc.sql(
               """
               insert into stream_sse
@@ -125,6 +159,9 @@ class StreamsJdbc implements RepositorioDeStreams {
       return Map.of();
     }
     return transacoes.executar(() -> {
+      // O WHERE temporal de um UPDATE não garante requalificação após uma espera lock-only.
+      // Primeiro todos os row locks; só o comando seguinte consulta clock_timestamp().
+      travarStreamsDaInstancia(instancia, streams, false);
       Map<UUID, Situacao> resultado = new HashMap<>();
       streams.forEach(id -> resultado.put(id, Situacao.INVALIDO));
       jdbc.sql(
@@ -177,6 +214,7 @@ class StreamsJdbc implements RepositorioDeStreams {
   @Override
   public void encerrar(ContaId conta) {
     transacoes.executar(() -> {
+      travarConta(conta);
       jdbc.sql("update stream_conta set geracao = geracao + 1 where conta_id = :conta")
           .param("conta", conta.valor())
           .update();
@@ -186,10 +224,12 @@ class StreamsJdbc implements RepositorioDeStreams {
   @Override
   public void excluir(ContaId conta) {
     transacoes.executar(() -> {
+      travarConta(conta);
       jdbc.sql("select geracao from stream_conta where conta_id = :conta for update")
           .param("conta", conta.valor())
           .query(Long.class)
           .optional();
+      travarStreamsDaConta(conta);
       jdbc.sql("delete from stream_sse where conta_id = :conta")
           .param("conta", conta.valor())
           .update();
@@ -205,6 +245,8 @@ class StreamsJdbc implements RepositorioDeStreams {
       return;
     }
     transacoes.executar(() -> {
+      // DELETE já obtém todos os locks exclusivos na ordem; não faz upgrades fora de ordem.
+      travarStreamsDaInstancia(instancia, streams, true);
       jdbc.sql("delete from stream_sse where instancia_id = :instancia and id in (:ids)")
           .param("instancia", instancia)
           .param("ids", streams)
@@ -215,6 +257,11 @@ class StreamsJdbc implements RepositorioDeStreams {
   @Override
   public void fecharInstancia(UUID instancia) {
     transacoes.executar(() -> {
+      jdbc.sql(
+              "select id from stream_sse where instancia_id = :instancia order by ordem for update")
+          .param("instancia", instancia)
+          .query(UUID.class)
+          .list();
       jdbc.sql("delete from stream_sse where instancia_id = :instancia")
           .param("instancia", instancia)
           .update();
@@ -225,6 +272,7 @@ class StreamsJdbc implements RepositorioDeStreams {
   public void publicarEfemero(ContaId conta, Evento evento, Duration validade) {
     String dados = json.writeValueAsString(evento.dados());
     transacoes.executar(() -> {
+      travarConta(conta);
       if (jdbc.sql("select geracao from stream_conta where conta_id = :conta for update")
           .param("conta", conta.valor())
           .query(Long.class)
@@ -238,7 +286,8 @@ class StreamsJdbc implements RepositorioDeStreams {
                   + " from stream_sse s "
                   + JOINS
                   + "where s.conta_id = :conta and not s.substituido and "
-                  + VALIDO)
+                  + VALIDO
+                  + " order by s.ordem")
           .param("nome", evento.nome())
           .param("dados", dados)
           .param("ttl", validade.toMillis())
@@ -273,24 +322,70 @@ class StreamsJdbc implements RepositorioDeStreams {
 
   @Override
   public int expirar(int limite) {
-    return transacoes.executar(() -> {
-      int apagados =
+    int leasesEGeracoes = transacoes.executar(() -> expirarLeasesEGeracoes(limite));
+    // Esta transação só toma locks de mailbox e termina aqui: nunca sobe depois a geração/lease.
+    // Na manutenção própria, a fase anterior já commitou. Se houver transação externa, a
+    // ordem continua geração -> lease -> mailbox; esta fase nunca adquire outro ancestral.
+    return leasesEGeracoes
+        + transacoes.executar(() ->
+            jdbc.sql(
+                    """
+                    delete from stream_efemero where id in (
+                      select id from stream_efemero where vence_em <= clock_timestamp()
+                      order by id limit :limite for update skip locked)
+                    """)
+                .param("limite", limite)
+                .update());
+  }
+
+  private int expirarLeasesEGeracoes(int limite) {
+    String valido =
+        "exists (select 1 from stream_conta g, sessao se, conta c "
+            + "where g.conta_id = s.conta_id and se.id = s.sessao_id and se.conta_id = s.conta_id "
+            + "and c.id = s.conta_id and "
+            + VALIDO
+            + ")";
+    List<UUID> contas =
+        jdbc.sql(
+                "select g.conta_id from stream_conta g join conta c on c.id = g.conta_id "
+                    + "where c.estado = 'EXCLUIDA' or exists (select 1 from stream_sse s "
+                    + "where s.conta_id = g.conta_id and not "
+                    + valido
+                    + ") "
+                    + "order by g.conta_id limit :limite for update of g skip locked")
+            .param("limite", limite)
+            .query(UUID.class)
+            .list();
+    String semGeracao =
+        "not exists (select 1 from stream_conta ausente where ausente.conta_id = s.conta_id)";
+    var selecionar =
+        jdbc.sql(
+                "select s.id from stream_sse s where ("
+                    + (contas.isEmpty() ? semGeracao : "s.conta_id in (:contas) or " + semGeracao)
+                    + ") and not "
+                    + valido
+                    + " order by s.ordem limit :limite for update of s skip locked")
+            .param("limite", limite);
+    if (!contas.isEmpty()) {
+      selecionar.param("contas", contas);
+    }
+    List<UUID> streams = selecionar.query(UUID.class).list();
+    int apagados =
+        streams.isEmpty()
+            ? 0
+            : jdbc.sql("delete from stream_sse s where s.id in (:ids) and not " + valido)
+                .param("ids", streams)
+                .update();
+    if (!contas.isEmpty()) {
+      // Defesa para resíduos antigos; a exclusão normal já remove estas linhas na própria tx.
+      apagados +=
           jdbc.sql(
-                  "delete from stream_efemero where id in (select id from stream_efemero where"
-                      + " vence_em <= clock_timestamp() limit :limite)")
-              .param("limite", limite)
+                  "delete from stream_conta g where g.conta_id in (:contas) and exists (select 1"
+                      + " from conta c where c.id = g.conta_id and c.estado = 'EXCLUIDA') and not"
+                      + " exists (select 1 from stream_sse s where s.conta_id = g.conta_id)")
+              .param("contas", contas)
               .update();
-      return apagados
-          + jdbc.sql(
-                  "delete from stream_sse where id in (select s.id from stream_sse s where not"
-                      + " exists (select 1 from stream_sse v join stream_conta g on g.conta_id ="
-                      + " v.conta_id join sessao se on se.id = v.sessao_id and se.conta_id ="
-                      + " v.conta_id join conta c on c.id = v.conta_id where v.id = s.id and"
-                      + " v.geracao = g.geracao and c.estado = 'ATIVA' and se.expira_em >"
-                      + " clock_timestamp() and v.vence_em > clock_timestamp() and v.termina_em >"
-                      + " clock_timestamp()) limit :limite)")
-              .param("limite", limite)
-              .update();
-    });
+    }
+    return apagados;
   }
 }
