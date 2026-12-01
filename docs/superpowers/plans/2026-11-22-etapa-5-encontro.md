@@ -6,6 +6,17 @@
 
 > **Emenda 2026-11-22 (paridade com o mercado, spec "Etapa 5"):** Tasks 11–18 novas: ações rápidas dentro da cena; "Tem certeza?" e "Isso te incomodou?"; alertas de troca de contato, link e golpe via PIX; triagem automática das imagens (Falconsai via ONNX Runtime Java); fluxo de abuso infantil com remoção, preservação e reporte; clipe de voz de 60 s só no aparelho; quebra-gelos nos objetos da cena; cartão-postal; feedback pós-encontro (trazido da Etapa 11). As Tasks 5, 6 e 7 ganham ajustes pequenos marcados como "(paridade)".
 
+## Execução incremental atual — 2026-12-01
+
+O suporte multi-instância posterior da Etapa 4 ([ADR 0010](../../adr/0010-estado-compartilhado-de-salas-e-streams.md)) prevalece sobre qualquer premissa antiga de autoridade em memória. A primeira entrega das Tasks 1–2 reutiliza esse PostgreSQL compartilhado, seus snapshots, locks e barreiras, sem criar outro armazenamento ou alterar o formato persistido.
+
+- **Backend e domínio:** nomes `room` → `encontro` e identidade da sessão da conta nos endpoints `/api/encontro`. O `@ContaAtual` pode entregar a `SessaoAtiva` já existente; a ação revalida UUID, conta, expiração e estado na mesma transação, depois da trava do encontro, mantendo o lock da sessão até o commit. Não se reconstrói token nem se emite cookie de assento para adaptar a conta.
+- **Interface e cliente:** `/encontro` monta o cenário com transporte de conta. Fila e convites chegam a essa página sem `POST /assento`. Estados sem encontro (204), sessão expirada (401) e falha temporária são distintos; uma resposta tardia não pode reabrir a sessão depois de 401 ou desmontagem.
+- **Compatibilidade da migração:** o terraço legado e seus testes permanecem temporariamente durante essa entrega. A retirada definitiva da criação anônima e a extração completa de domínio continuam na Task 1; não se apagam testes ou referências visuais para obter verde.
+- **Prova do recorte:** consulta 401/204/200/304, terceiro sem acesso mesmo com cookie alheio, ação real do par, erro de versão, saída idempotente e revogação concorrente. Manter as provas já existentes de estado compartilhado e regressão do terraço. Focos leves não substituem os gates completos do candidato integrado.
+
+Essa divisão permite dois autores em áreas disjuntas (Java e frontend), com contratos explícitos e revisão independente. Não antecipa chat, voz, imagens, duração ou decisão privada, e não declara as Tasks 1–2 completas antes da migração e das provas correspondentes. O PR #4 e suas evidências permanecem congelados; esta preparação é somente local, sem PR novo ou deploy.
+
 **Arquitetura:**
 - `room/` vira `encontro/`. O **domínio puro** fica em `encontro/dominio/` (sem Spring, JDBC nem Jackson): `Retrato`, `Participante`, a fase do encontro como **State** (`sealed interface FaseDoEncontro` com `switch` exaustivo) e `RegrasDoEncontro`. A aplicação (`Encontro` com o lock, `Encontros`, controllers) e a persistência (`encontro/persistencia/`) ficam em volta.
 - O `Retrato` continua imutável e trocado sob o lock do encontro, agora com **write-through**: cada mudança aceita grava `encontro.estado` (`jsonb`) com `UPDATE ... SET versao = versao + 1 ... WHERE id = ? AND versao = ?` antes de ser publicada; 0 linhas ⇒ 409 `VERSAO_OBSOLETA` e releitura. No boot, os encontros abertos voltam do banco.

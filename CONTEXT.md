@@ -113,7 +113,7 @@ _Evitar_: animação, FX
 ### Encontro
 
 **Encontro**:
-A sessão de um par num cenário, da entrada à decisão. Até a Etapa 5 ele ainda se chama "sala" no código.
+A sessão de um par num cenário, da entrada à decisão. A Etapa 5 migra o nome "sala" do código legado para **encontro**; a **sala** do módulo de espera continua sendo a fila ou o convite antes dessa sessão.
 _Evitar_: partida, jogo, sala (para o encontro em si)
 
 **Sala**:
