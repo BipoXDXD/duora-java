@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { criarConvite, entrarPorConvite, obterCenariosDoConvite, pedirAssento } from "./encontros";
+import { conferirEncontro, criarConvite, entrarPorConvite, obterCenariosDoConvite, pedirAssento } from "./encontros";
 
 function responder(status: number, corpo?: unknown) {
   const fetchFalso = vi.fn<typeof fetch>(() => {
@@ -105,5 +105,28 @@ describe("obterCenariosDoConvite", () => {
 
     expect(cenarios).toEqual([{ id: "terraco", nome: "Terraço" }]);
     expect(chamada(fetchFalso)).toMatchObject({ url: "/api/encontros/privados/cenarios", metodo: "GET" });
+  });
+});
+
+describe("conferirEncontro", () => {
+  it("confere a conta no GET sem emitir pedido de assento", async () => {
+    const fetch = responder(200, { encontroId: "enc-1" });
+    await conferirEncontro("enc-1");
+    expect(chamada(fetch)).toMatchObject({ url: "/api/encontro", metodo: "GET", corpo: undefined });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { status: 204, corpo: undefined },
+    { status: 200, corpo: { encontroId: "outro-encontro" } },
+  ])("sem o par correspondente não abre encontro alheio: $status", async ({ status, corpo }) => {
+    const fetch = responder(status, corpo);
+    await expect(conferirEncontro("enc-1")).rejects.toMatchObject({ status: 404, codigo: "FORA_DE_ENCONTRO" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("401 é preservado para interromper a fila", async () => {
+    responder(401, { codigo: "SEM_SESSAO" });
+    await expect(conferirEncontro("enc-1")).rejects.toMatchObject({ status: 401, codigo: "SEM_SESSAO" });
   });
 });

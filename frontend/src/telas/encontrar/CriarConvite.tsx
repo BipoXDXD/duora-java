@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link } from "react-router";
-import { criarConvite, pedirAssento } from "../../api/encontros";
+import { criarConvite } from "../../api/encontros";
 import { ErroHttp, novaChaveDeIdempotencia } from "../../api/http";
 import {
   BOTAO_PRIMARIO,
@@ -58,7 +58,7 @@ interface Props {
 
 /**
  * Cria o convite do encontro privado. Com mais de um cenário, a pessoa escolhe um ou deixa sortear
- * (o padrão); com um só, ele aparece escrito. Criado o convite, pede o assento e abre o encontro,
+ * (o padrão); com um só, ele aparece escrito. Criado o convite, abre o encontro com a sessão da conta,
  * onde fica o link para copiar. A chave de idempotência vale para uma escolha: a nova tentativa
  * depois de uma falha de rede não abre um segundo convite.
  */
@@ -75,19 +75,32 @@ export function CriarConvite({
   const chave = useRef(novaChaveDeIdempotencia());
   // Trava síncrona: o isPending só chega no render seguinte.
   const emVoo = useRef(false);
+  const montada = useRef(true);
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   const alerta = useRef<HTMLParagraphElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   useFocoNaChegada(titulo);
 
   const criar = useMutation({
     mutationFn: async (cenario: string | null) => {
-      const criado = await criarConvite(cenario, chave.current);
-      await pedirAssento(criado.encontroId);
+      await criarConvite(cenario, chave.current);
     },
     onSuccess: () => {
-      navegarParaPagina("/");
+      if (montada.current) navegarParaPagina("/encontro");
     },
     onError: (erro) => {
+      if (!montada.current) return;
+      if (erro instanceof ErroHttp && erro.status === 401) {
+        setSessaoExpirada(true);
+        setFalha({ texto: "Sua sessão terminou. Entre de novo para continuar.", jaEmEncontro: false });
+        return;
+      }
       emVoo.current = false;
       setFalha(falhaDe(erro));
       if (erro instanceof ErroHttp && erro.codigo === "CENARIO_INVALIDO") {
@@ -109,7 +122,7 @@ export function CriarConvite({
   }
 
   // Depois do sucesso o botão segue indisponível: a página está trocando.
-  const indisponivel = criar.isPending || criar.isSuccess;
+  const indisponivel = sessaoExpirada || criar.isPending || criar.isSuccess;
 
   function enviar() {
     // Indisponível fica no foco e na leitura, mas ignora o clique.
@@ -174,13 +187,18 @@ export function CriarConvite({
           aria-disabled={indisponivel ? true : undefined}
           onClick={enviar}
         >
-          {indisponivel ? TEXTOS.criando : TEXTOS.criar}
+          {criar.isPending || criar.isSuccess ? TEXTOS.criando : TEXTOS.criar}
         </button>
         <p ref={alerta} tabIndex={-1} className={ALERTA} role="alert">
           {falha?.texto ?? ""}
         </p>
+        {sessaoExpirada && (
+          <a href="/entrar" className={LINK_DE_ACAO}>
+            Entrar de novo
+          </a>
+        )}
         {falha?.jaEmEncontro === true && (
-          <a href="/" className={LINK_DE_ACAO}>
+          <a href="/encontro" className={LINK_DE_ACAO}>
             {JA_EM_ENCONTRO_NO_CONVITE.voltar}
           </a>
         )}

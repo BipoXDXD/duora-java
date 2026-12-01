@@ -3,7 +3,7 @@
 // entrar devolvem só JSON; o cookie do assento vem de pedirAssento.
 
 import * as v from "valibot";
-import { requisitarHttp } from "./http";
+import { ErroHttp, requisitarHttp } from "./http";
 import { lerResposta } from "./lerResposta";
 
 const EsquemaCenario = v.strictObject({ id: v.string(), nome: v.string() });
@@ -53,4 +53,15 @@ export async function pedirAssento(encontroId: string): Promise<void> {
   await requisitarHttp("POST", `/encontros/${encodeURIComponent(encontroId)}/assento`, {
     sinal: AbortSignal.timeout(PRAZO_DO_ASSENTO_MS),
   });
+}
+
+/** Confere a sessão e o par atual antes de abrir o documento, sem emitir cookie de assento. */
+export async function conferirEncontro(encontroId: string): Promise<void> {
+  const resposta = await requisitarHttp("GET", "/encontro", {
+    sinal: AbortSignal.timeout(PRAZO_DO_ASSENTO_MS),
+  });
+  const dados = resposta.dados as { encontroId?: unknown } | null;
+  if (resposta.status !== 200 || dados?.encontroId !== encontroId) {
+    throw new ErroHttp({ status: 404, codigo: "FORA_DE_ENCONTRO" });
+  }
 }

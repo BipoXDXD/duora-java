@@ -39,9 +39,7 @@ export interface Resposta {
   etag: string | null;
 }
 
-export interface Api {
-  criarSala: (apelido: string) => Promise<Resposta>;
-  entrar: (convite: string, apelido: string) => Promise<Resposta>;
+export interface ApiDoCenario {
   obterSala: (etag: string | null) => Promise<Resposta>;
   moverPeca: (peca: string, lugar: string | null, versaoEsperada: number) => Promise<Resposta>;
   sinalizar: (peca: string, lugar: string) => Promise<Resposta>;
@@ -53,6 +51,11 @@ export interface Api {
   /** Toca a própria lanterna da abertura; o servidor acende as duas se o outro tocou na janela. */
   tocarAbertura: () => Promise<Resposta>;
   sair: () => Promise<Resposta>;
+}
+
+export interface Api extends ApiDoCenario {
+  criarSala: (apelido: string) => Promise<Resposta>;
+  entrar: (convite: string, apelido: string) => Promise<Resposta>;
 }
 
 /** Campos de erro que só a API do terraço manda, além do código. */
@@ -104,6 +107,7 @@ async function requisitar(
 }
 
 export const api: Api = {
+  ...acoesDoCenario("/sala"),
   criarSala: (apelido) => requisitar("POST", "/salas", { corpo: { apelido } }),
   entrar: (convite, apelido) => requisitar("POST", "/salas/entrar", { corpo: { convite, apelido } }),
   obterSala: async (etag) => {
@@ -114,12 +118,22 @@ export const api: Api = {
     }
     return resposta;
   },
-  moverPeca: (peca, lugar, versaoEsperada) =>
-    requisitar("POST", "/sala/pecas", { corpo: { peca, lugar, versaoEsperada } }),
-  sinalizar: (peca, lugar) => requisitar("POST", "/sala/sinal", { corpo: { peca, lugar } }),
-  marcarPronto: (versao, pronto) => requisitar("POST", "/sala/pronto", { corpo: { versao, pronto } }),
-  pedirAjuste: () => requisitar("POST", "/sala/ajustar"),
-  recusarAjuste: () => requisitar("POST", "/sala/ajustar/recusar"),
-  tocarAbertura: () => requisitar("POST", "/sala/abertura"),
-  sair: () => requisitar("POST", "/sala/sair"),
 };
+
+/** Dois transportes reais para a mesma composição; só o legado sabe criar e entrar por apelido. */
+function acoesDoCenario(caminho: string): ApiDoCenario {
+  return {
+    obterSala: (etag) => requisitar("GET", caminho, { etag }),
+    moverPeca: (peca, lugar, versaoEsperada) =>
+      requisitar("POST", `${caminho}/pecas`, { corpo: { peca, lugar, versaoEsperada } }),
+    sinalizar: (peca, lugar) => requisitar("POST", `${caminho}/sinal`, { corpo: { peca, lugar } }),
+    marcarPronto: (versao, pronto) => requisitar("POST", `${caminho}/pronto`, { corpo: { versao, pronto } }),
+    pedirAjuste: () => requisitar("POST", `${caminho}/ajustar`),
+    recusarAjuste: () => requisitar("POST", `${caminho}/ajustar/recusar`),
+    tocarAbertura: () => requisitar("POST", `${caminho}/abertura`),
+    sair: () => requisitar("POST", `${caminho}/sair`),
+  };
+}
+
+/** A identidade é a sessão da conta, sem pedido nem cookie de assento. 204 é encontro ausente. */
+export const apiDoEncontro: ApiDoCenario = acoesDoCenario("/encontro");

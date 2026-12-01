@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link, useLoaderData } from "react-router";
-import { entrarPorConvite, pedirAssento } from "../../api/encontros";
+import { entrarPorConvite } from "../../api/encontros";
 import type { Conta } from "../../api/estadoDaConta";
 import { ErroHttp, novaChaveDeIdempotencia } from "../../api/http";
 import { BOTAO_PRIMARIO, DICA, FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
@@ -111,17 +111,30 @@ function Entrada({
   const [esperando, setEsperando] = useState(false);
   // Trava síncrona: o isPending só chega no render seguinte.
   const emVoo = useRef(false);
+  const montada = useRef(true);
+  const [sessaoExpirada, setSessaoExpirada] = useState(false);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   const alerta = useRef<HTMLParagraphElement>(null);
 
   const entrar = useMutation({
     mutationFn: async () => {
-      const entrada = await entrarPorConvite(convite, chave);
-      await pedirAssento(entrada.encontroId);
+      await entrarPorConvite(convite, chave);
     },
     onSuccess: () => {
-      navegarParaPagina("/");
+      if (montada.current) navegarParaPagina("/encontro");
     },
     onError: (erro) => {
+      if (!montada.current) return;
+      if (erro instanceof ErroHttp && erro.status === 401) {
+        setSessaoExpirada(true);
+        setFalha({ texto: "Sua sessão terminou. Entre de novo para continuar.", jaEmEncontro: false, esperaS: null });
+        return;
+      }
       emVoo.current = false;
       const nova = falhaDe(erro);
       setFalha(nova);
@@ -150,7 +163,7 @@ function Entrada({
   }, [esperando, esperaS]);
 
   const pedindo = entrar.isPending || entrar.isSuccess;
-  const indisponivel = pedindo || esperando;
+  const indisponivel = sessaoExpirada || pedindo || esperando;
 
   function enviar() {
     // Indisponível fica no foco e na leitura, mas ignora o clique.
@@ -176,8 +189,13 @@ function Entrada({
       <p ref={alerta} tabIndex={-1} className={ALERTA} role="alert">
         {falha?.texto ?? ""}
       </p>
+      {sessaoExpirada && (
+        <a href="/entrar" className={LINK_DE_ACAO}>
+          Entrar de novo
+        </a>
+      )}
       {falha?.jaEmEncontro === true && (
-        <a href="/" className={LINK_DE_ACAO}>
+        <a href="/encontro" className={LINK_DE_ACAO}>
           {JA_EM_ENCONTRO_NO_CONVITE.voltar}
         </a>
       )}

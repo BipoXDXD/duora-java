@@ -5,6 +5,7 @@ import type { AcoesDaSessao } from "../sessao/sessao";
 import type { EstadoDaSessao } from "../sessao/tipos";
 import type { TelaCheia } from "../useTelaCheia";
 import { Acoes, BotaoSom } from "./Acoes";
+import { EstadoDoEncontro } from "../encontro/EstadoDoEncontro";
 import { Convite } from "./Convite";
 import { Encerrado } from "./Encerrado";
 import { Entrada } from "./Entrada";
@@ -119,6 +120,12 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
             />
           </div>
         ),
+      };
+    case "encontro-indisponivel":
+      return {
+        visaoDoPar: null,
+        instrucao: null,
+        conteudo: <EstadoDoEncontro estado={estado} aoTentarDeNovo={acoes.tentarDeNovo} />,
       };
     case "encerrado":
       return {

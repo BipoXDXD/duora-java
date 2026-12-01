@@ -15,6 +15,7 @@ export async function iniciarApp(
   raiz: HTMLElement,
   convite: string | null,
   carregar: (id: string) => Promise<CenarioFront> = carregarCenario,
+  acesso: "legado" | "conta" = "legado",
 ): Promise<Root> {
   let cenario: CenarioFront;
   try {
@@ -23,11 +24,16 @@ export async function iniciarApp(
     console.error("Não foi possível carregar o cenário:", erro);
     return montar(raiz, <ErroDeCenario />);
   }
-  return montar(raiz, <App convite={convite} cenario={cenario} />);
+  return montar(raiz, <App convite={convite} cenario={cenario} acesso={acesso} />);
 }
 
 function montar(raiz: HTMLElement, tela: ReactElement): Root {
   const root = createRoot(raiz);
   root.render(<StrictMode>{tela}</StrictMode>);
   return root;
+}
+
+/** Documento próprio do encontro com conta; não lê #convite= nem pede o assento legado. */
+export function iniciarEncontro(raiz: HTMLElement): Promise<Root> {
+  return iniciarApp(raiz, null, carregarCenario, "conta");
 }
