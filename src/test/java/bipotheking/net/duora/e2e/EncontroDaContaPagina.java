@@ -1,10 +1,19 @@
 package bipotheking.net.duora.e2e;
 
+import static bipotheking.net.duora.e2e.TerracoPagina.Peca.BANCO;
+import static bipotheking.net.duora.e2e.TerracoPagina.Peca.TELESCOPIO;
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.microsoft.playwright.APIResponse;
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.RequestOptions;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** Observa o transporte real sem interceptar respostas nem criar o cookie do terraço legado. */
 final class EncontroDaContaPagina {
@@ -24,6 +33,52 @@ final class EncontroDaContaPagina {
 
   TerracoPagina abrir(String raiz) {
     return cenario.abrir(raiz + "encontro");
+  }
+
+  /** Cria pela UI autenticada, no cenário dos testes; nenhuma resposta positiva é simulada. */
+  String criarConvite(String raiz) {
+    return EncontrarPagina.de(cenario).abrir(raiz).criarConvite("Terraço das Estrelas Cadentes");
+  }
+
+  String linkDoConvite() {
+    Locator campo = cenario.page().getByLabel("Link para a outra pessoa");
+    assertThat(campo).hasValue(Pattern.compile("/convite#convite=.+"));
+    return campo.inputValue();
+  }
+
+  void entrarPorConvite(String convite) {
+    EncontrarPagina.de(cenario).abrirConvite(convite).entrarNoEncontro();
+  }
+
+  /** Preserva os assentos A/B esperados pelas asserções de composição e foco já existentes. */
+  static void entrarEmPar(EncontroDaContaPagina ana, EncontroDaContaPagina bruno, String raiz) {
+    String convite = ana.criarConvite(raiz);
+    bruno.entrarPorConvite(convite);
+    assertThat(ana.cenario.itemDoInventario(TELESCOPIO)).isVisible();
+    assertThat(bruno.cenario.itemDoInventario(BANCO)).isVisible();
+  }
+
+  Locator tituloEncerrado() {
+    return cenario
+        .page()
+        .getByRole(
+            AriaRole.HEADING,
+            new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true));
+  }
+
+  /** Libera só o encontro da conta deste contexto, pela saída real e idempotente da aplicação. */
+  void encerrar(String raiz) {
+    APIResponse resposta =
+        cenario
+            .page()
+            .context()
+            .request()
+            .post(raiz + "api/encontro/sair", RequestOptions.create().setHeader("X-Duora", "1"));
+    try {
+      assertThat(resposta.status()).as("saída autenticada da fixture").isEqualTo(204);
+    } finally {
+      resposta.dispose();
+    }
   }
 
   /** A autenticação usa só a sessão da conta: nenhuma leitura, criação ou entrada anônima. */
