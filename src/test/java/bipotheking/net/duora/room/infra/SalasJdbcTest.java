@@ -1,20 +1,28 @@
 package bipotheking.net.duora.room.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 
 /** As projeções SQL restringem credenciais e são eliminadas junto do aggregate. */
 class SalasJdbcTest extends BancoDeTeste {
+
+  @Autowired private ContasDeTeste contas;
+  @Autowired private AberturaDeEncontro encontros;
 
   @Test
   void hashDeTokenEmitidoEUnicoESemValorBruto() throws Exception {
@@ -43,6 +51,38 @@ class SalasJdbcTest extends BancoDeTeste {
       assertThat(jdbc.sql("select count(*) from " + tabela).query(Integer.class).single()).isZero();
     }
     mvc.perform(get("/api/sala").cookie(assento)).andExpect(status().isNotFound());
+  }
+
+  /** Defesa referencial para DELETE físico; a exclusão pública lógica tem provas próprias. */
+  @Test
+  void removerContaFisicamenteApagaProjecaoAtivaPorCascade() {
+    var conta = contas.criar("Ana", LocalDate.of(1995, 3, 4));
+    var convite = encontros.abrirPrivado(conta.id(), "terraco");
+    assertThat(
+            jdbc.sql("select sala_id from sala_conta_ativa where conta_id = :conta")
+                .param("conta", conta.id().valor())
+                .query(String.class)
+                .single())
+        .isEqualTo(convite.encontroId());
+
+    assertThatCode(() ->
+            jdbc.sql("delete from conta where id = :conta")
+                .param("conta", conta.id().valor())
+                .update())
+        .doesNotThrowAnyException();
+
+    assertThat(
+            jdbc.sql("select count(*) from sala_conta_ativa where conta_id = :conta")
+                .param("conta", conta.id().valor())
+                .query(Integer.class)
+                .single())
+        .isZero();
+    assertThat(
+            jdbc.sql("select count(*) from conta where id = :conta")
+                .param("conta", conta.id().valor())
+                .query(Integer.class)
+                .single())
+        .isZero();
   }
 
   private Cookie criar() throws Exception {
