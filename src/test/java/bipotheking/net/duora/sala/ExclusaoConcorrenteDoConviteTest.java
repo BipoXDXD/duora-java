@@ -73,14 +73,17 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
   void exclusaoDisputandoComApelidoJaLidoNaoDeixaConviteNemHistorico() throws Exception {
     CountDownLatch apelidoLido = new CountDownLatch(1);
     AtomicInteger leituras = new AtomicInteger();
-    doAnswer(chamada -> {
-      Object lido = chamada.callRealMethod();
-      if (ana.equals(chamada.getArgument(0)) && leituras.incrementAndGet() == 2) {
-        apelidoLido.countDown();
-        aguardar(continuar);
-      }
-      return lido;
-    }).when(perfis).publico(any(ContaId.class));
+    doAnswer(
+            chamada -> {
+              Object lido = chamada.callRealMethod();
+              if (ana.equals(chamada.getArgument(0)) && leituras.incrementAndGet() == 2) {
+                apelidoLido.countDown();
+                aguardar(continuar);
+              }
+              return lido;
+            })
+        .when(perfis)
+        .publico(any(ContaId.class));
     Future<ConvitePrivado> criacao = executor.submit(() -> criar(ana));
     assertThat(apelidoLido.await(5, TimeUnit.SECONDS)).isTrue();
     AtomicInteger pid = new AtomicInteger();
@@ -102,17 +105,19 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
   }
 
   @Test
-  void exclusaoDisputandoComAceitacaoNaoPermiteRegravarHistoricoDepoisDaLimpeza()
-      throws Exception {
+  void exclusaoDisputandoComAceitacaoNaoPermiteRegravarHistoricoDepoisDaLimpeza() throws Exception {
     ConvitePrivado convite = criar(ana);
     CountDownLatch antesDoHistorico = new CountDownLatch(1);
-    doAnswer(chamada -> {
-      if (ana.equals(chamada.getArgument(0))) {
-        antesDoHistorico.countDown();
-        aguardar(continuar);
-      }
-      return chamada.callRealMethod();
-    }).when(historico).registrar(any(ContaId.class), anyString());
+    doAnswer(
+            chamada -> {
+              if (ana.equals(chamada.getArgument(0))) {
+                antesDoHistorico.countDown();
+                aguardar(continuar);
+              }
+              return chamada.callRealMethod();
+            })
+        .when(historico)
+        .registrar(any(ContaId.class), anyString());
     Future<EncontroAberto> entrada =
         executor.submit(() -> privados.entrar(bruno, convite.convite(), null));
     assertThat(antesDoHistorico.await(5, TimeUnit.SECONDS)).isTrue();
@@ -161,8 +166,10 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
       status.setRollbackOnly();
     });
 
-    EncontroAberto aberto = executor.submit(() -> privados.entrar(bruno, convite.convite(), null))
-        .get(10, TimeUnit.SECONDS);
+    EncontroAberto aberto =
+        executor
+            .submit(() -> privados.entrar(bruno, convite.convite(), null))
+            .get(10, TimeUnit.SECONDS);
 
     assertThat(aberto.a()).isEqualTo(ana);
     assertThat(historico.jogados(ana)).containsExactly("terraco");
@@ -175,17 +182,19 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
 
   private void assertConviteInutilizavel(ConvitePrivado convite) {
     assertThatThrownBy(() -> privados.entrar(bruno, convite.convite(), null))
-        .isInstanceOfSatisfying(ErroDeNegocio.class,
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
             erro -> assertThat(erro.codigo()).isEqualTo(CodigoSala.CONVITE_INVALIDO));
   }
 
   private Future<?> excluirEmOutraRequisicao(
       ContaId conta, AtomicInteger pid, CountDownLatch excluindo) {
-    return executor.submit(() -> transacao.executeWithoutResult(_ -> {
-      pid.set(jdbc.sql("select pg_backend_pid()").query(Integer.class).single());
-      excluindo.countDown();
-      exclusao.excluir(conta, true);
-    }));
+    return executor.submit(() ->
+        transacao.executeWithoutResult(_ -> {
+          pid.set(jdbc.sql("select pg_backend_pid()").query(Integer.class).single());
+          excluindo.countDown();
+          exclusao.excluir(conta, true);
+        }));
   }
 
   /** Não solta a criação por sleep: espera a exclusão comitar ou bloquear numa trava real. */
@@ -196,9 +205,14 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
         apagando.get();
         return;
       }
-      boolean bloqueada = jdbc.sql("""
-          select exists(select 1 from pg_stat_activity where pid = :pid and wait_event_type = 'Lock')
-          """).param("pid", pid).query(Boolean.class).single();
+      boolean bloqueada =
+          jdbc.sql(
+                  """
+                  select exists(select 1 from pg_stat_activity where pid = :pid and wait_event_type = 'Lock')
+                  """)
+              .param("pid", pid)
+              .query(Boolean.class)
+              .single();
       if (bloqueada) {
         return;
       }
