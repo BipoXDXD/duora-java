@@ -34,9 +34,11 @@ class StreamsEntreNosBaselineTest extends BancoDeTeste {
     a.start();
     b.start();
     try {
-      Method abrir = java.util.Arrays.stream(StreamsSse.class.getDeclaredMethods())
-          .filter(metodo -> metodo.getName().equals("abrir"))
-          .findFirst().orElseThrow();
+      Method abrir =
+          java.util.Arrays.stream(StreamsSse.class.getDeclaredMethods())
+              .filter(metodo -> metodo.getName().equals("abrir"))
+              .findFirst()
+              .orElseThrow();
       abrir.setAccessible(true);
       Object identidade = abrir.getParameterTypes()[0].equals(ContaId.class) ? conta.id() : sessao;
       abrir.invoke(a, identidade, OptionalLong.empty());
