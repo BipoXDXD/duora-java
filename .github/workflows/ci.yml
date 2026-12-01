@@ -64,6 +64,63 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  visual:
+    name: Captura Chromium e comparação visual (22 referências históricas)
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Calcular as chaves de cache do front
+        id: front
+        run: scripts/ci/versoes-do-front.sh
+      - name: Restaurar o Node e o pnpm do front
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: frontend/node
+          key: ${{ steps.front.outputs.chave-node }}
+      - name: Restaurar o store do pnpm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: ${{ steps.front.outputs.chave-store }}
+      - name: Restaurar o Chromium do Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.65.1-chromium-chromium-${{ env.ImageOS }}-${{ env.ImageVersion }}
+      - name: Baixar a imagem do Postgres 18
+        run: docker pull postgres:18
+      - name: Instalar o libvips
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvips-tools
+          vips --version
+      - name: Instalar o Chromium e suas dependências
+        run: >-
+          ./mvnw -B -q exec:java -e
+          -Dexec.mainClass=com.microsoft.playwright.CLI
+          -Dexec.classpathScope=test
+          -Dexec.args="install --with-deps chromium"
+      - name: Capturar o HEAD e comparar todas as referências históricas
+        run: ./mvnw -B -Pvisual verify
+      - name: Publicar capturas, diferenças e relatórios visuais
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-chromium
+          path: |
+            target/visual-capturas
+            target/visual-captura-reports
+            target/visual-comparacao-reports
+          if-no-files-found: error
+          retention-days: 14
+
   e2e:
     name: Jornadas no navegador (${{ matrix.navegador }})
     needs: verify
@@ -116,9 +173,9 @@ jobs:
           -Dexec.mainClass=com.microsoft.playwright.CLI
           -Dexec.classpathScope=test
           -Dexec.args="install --with-deps ${{ matrix.navegador }} chromium"
-      - name: Rodar as jornadas E2E (testes unitários já rodaram no verify)
+      - name: Rodar as jornadas E2E com todos os testes e verificações
         run: >-
-          ./mvnw -B -Pe2e -DskipUnitTests=true -Dspotless.check.skip=true verify
+          ./mvnw -B -Pe2e verify
           -Dnavegador=${{ matrix.navegador }}
       - name: Publicar capturas e relatórios das jornadas
         if: always()

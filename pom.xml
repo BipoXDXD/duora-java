@@ -32,7 +32,8 @@
         <!-- Node e pnpm do front, baixados pelo frontend-maven-plugin em frontend/node -->
         <node.version>v26.13.0</node.version>
         <pnpm.version>12.18.0</pnpm.version>
-        <!-- Pula só os testes unitários (surefire); o e2e da CI usa -DskipUnitTests=true -->
+        <!-- Só empacotamento da imagem Docker legado: gates verify/visual/e2e não passam este
+             flag. O default mantém Surefire e Vitest completos em toda validação. -->
         <skipUnitTests>false</skipUnitTests>
         <!-- Motor das jornadas E2E: chromium, firefox ou webkit (-Dnavegador=...) -->
         <navegador>chromium</navegador>
@@ -437,6 +438,102 @@
     </build>
 
     <profiles>
+        <!-- Gate obrigatório separado do verify de unidade/API: captura Chromium e compara
+             os 22 PNGs históricos sem condições de execução nem alteração de tolerâncias. -->
+        <profile>
+            <id>visual</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-clean-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>limpar-visual</id>
+                                <phase>initialize</phase>
+                                <goals>
+                                    <goal>clean</goal>
+                                </goals>
+                                <configuration>
+                                    <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                                    <filesets>
+                                        <fileset>
+                                            <directory>${project.build.directory}/visual-capturas</directory>
+                                        </fileset>
+                                        <fileset>
+                                            <directory>${project.build.directory}/visual-captura-reports</directory>
+                                        </fileset>
+                                        <fileset>
+                                            <directory>${project.build.directory}/visual-comparacao-reports</directory>
+                                        </fileset>
+                                    </filesets>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>capturar-visual</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes combine.self="override">
+                                        <include>**/VisualIT.java</include>
+                                    </includes>
+                                    <excludes combine.self="override"/>
+                                    <failIfNoTests>true</failIfNoTests>
+                                    <reportsDirectory>${project.build.directory}/visual-captura-reports</reportsDirectory>
+                                    <summaryFile>${project.build.directory}/visual-captura-reports/failsafe-summary.xml</summaryFile>
+                                    <systemPropertyVariables>
+                                        <navegador>chromium</navegador>
+                                        <visual.saida>${project.build.directory}/visual-capturas</visual.saida>
+                                        <duora.cenarios.abertura.maximo>PT0S</duora.cenarios.abertura.maximo>
+                                        <duora.limites.multiplicador>1000</duora.limites.multiplicador>
+                                        <duora.agendamentos.habilitados>true</duora.agendamentos.habilitados>
+                                        <duora.outbox.intervalo>PT0.2S</duora.outbox.intervalo>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>comparar-visual</id>
+                                <phase>post-integration-test</phase>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes combine.self="override">
+                                        <include>**/ComparacaoVisualIT.java</include>
+                                    </includes>
+                                    <excludes combine.self="override"/>
+                                    <failIfNoTests>true</failIfNoTests>
+                                    <reportsDirectory>${project.build.directory}/visual-comparacao-reports</reportsDirectory>
+                                    <summaryFile>${project.build.directory}/visual-comparacao-reports/failsafe-summary.xml</summaryFile>
+                                    <systemPropertyVariables>
+                                        <visual.saida>${project.build.directory}/visual-capturas</visual.saida>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>verificar-visual</id>
+                                <goals>
+                                    <goal>verify</goal>
+                                </goals>
+                                <configuration>
+                                    <summaryFile>${project.build.directory}/visual-captura-reports/failsafe-summary.xml</summaryFile>
+                                    <summaryFiles>
+                                        <summaryFile>${project.build.directory}/visual-comparacao-reports/failsafe-summary.xml</summaryFile>
+                                    </summaryFiles>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!-- Jornadas E2E em navegador (Playwright): ./mvnw -Pe2e verify -->
         <profile>
             <id>e2e</id>
@@ -449,13 +546,15 @@
                             <includes>
                                 <include>**/*IT.java</include>
                             </includes>
-                            <!-- Ferramenta de captura, não jornada: roda só com -Dit.test=VisualIT -->
+                            <!-- Captura/comparação rodam no gate obrigatório -Pvisual, sempre
+                                 Chromium; não são jornadas da matriz de três motores. -->
                             <excludes>
                                 <exclude>**/VisualIT.java</exclude>
+                                <exclude>**/ComparacaoVisualIT.java</exclude>
                                 <!-- Rede real (Cloudflare): roda só com -Dit.test=TurnstileChavesDeTesteIT -->
                                 <exclude>**/TurnstileChavesDeTesteIT.java</exclude>
                                 <!-- Serviços reais (AWS, com custo): rodam só com
-                                     -Pe2e -DskipUnitTests=true -Dit.test=VerificacaoAwsSmokeIT verify -->
+                                     -Pe2e -Dit.test=VerificacaoAwsSmokeIT verify -->
                                 <exclude>**/VerificacaoAwsSmokeIT.java</exclude>
                             </excludes>
                             <systemPropertyVariables>
