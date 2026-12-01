@@ -1,0 +1,657 @@
+package bipotheking.net.duora.multiinstancia;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
+import bipotheking.net.duora.eventos.CanalDeEventos;
+import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.Bloco;
+import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.ClienteSse;
+import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.No;
+import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.Resposta;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.CicloDePareamento;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+
+/** Integração HTTP: nenhuma classe falsa substitui sala, sessão, relógio, eventos ou scheduler. */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class DuasInstanciasTest {
+  private static final LocalDate NASCIMENTO = LocalDate.of(1995, 3, 4);
+  private AplicacoesDeTeste aplicacoes;
+
+  @BeforeAll
+  void iniciar() throws Exception {
+    aplicacoes = new AplicacoesDeTeste();
+  }
+
+  @AfterEach
+  void fecharClientes() {
+    aplicacoes.fecharClientes();
+  }
+
+  @AfterAll
+  void fechar() {
+    if (aplicacoes != null) aplicacoes.close();
+  }
+
+  @Test
+  void salaAnonimaEJogoAlternamDuasPortas() throws Exception {
+    No a = aplicacoes.a();
+    No b = aplicacoes.b();
+    // Os filtros reais continuam ativos em ambos os Tomcats.
+    a.pedir("POST", "/api/salas", "", Map.of("apelido", "Ana"), Map.of("X-Duora", "0")).status(403);
+    b.pedir(
+            "POST",
+            "/api/salas",
+            "",
+            Map.of("apelido", "Ana"),
+            Map.of("Origin", a.uri("").toString()))
+        .status(403);
+    Resposta criada = a.pedir("POST", "/api/salas", "", Map.of("apelido", "Ana")).status(201);
+    String ana = criada.assento();
+    assertThat(criada.corpo().path("fase").asString()).isEqualTo("AGUARDANDO_PAR");
+    assertThat(criada.cabecalho("Set-Cookie")).contains("HttpOnly", "SameSite=Strict", "Path=/api");
+    String convite = criada.corpo().path("convite").asString();
+    Resposta entrou =
+        b.pedir("POST", "/api/salas/entrar", "", Map.of("convite", convite, "apelido", "Bruno"))
+            .status(200);
+    String bruno = entrou.assento();
+    assertThat(entrou.corpo().path("fase").asString()).isEqualTo("MONTANDO");
+    assertThat(entrou.corpo().path("abertura").path("ativa").asBoolean()).isTrue();
+    Resposta antes = sala(b, ana);
+    a.pedir("GET", "/api/sala", ana, null, Map.of("If-None-Match", antes.cabecalho("ETag")))
+        .status(304);
+    b.pedir("POST", "/api/sala/pecas", ana, colocar("telescopio", "C1", 0)).status(409);
+    b.pedir("POST", "/api/sala/abertura", ana, null).status(200);
+    Resposta acesa = a.pedir("POST", "/api/sala/abertura", bruno, null).status(200);
+    assertThat(acesa.corpo().path("abertura").path("acesa").asBoolean()).isTrue();
+    assertThat(sala(a, ana).cabecalho("ETag")).isNotEqualTo(antes.cabecalho("ETag"));
+    b.pedir("POST", "/api/sala/pecas", ana, colocar("telescopio", "C1", 0)).status(200);
+    a.pedir("POST", "/api/sala/pecas", bruno, colocar("banco", "C2", 1)).status(200);
+    b.pedir("POST", "/api/sala/pecas", ana, colocar("manta", "L1", 2)).status(200);
+    a.pedir("POST", "/api/sala/pecas", bruno, colocar("lanterna", "R1", 3)).status(200);
+    assertThat(sala(b, bruno).corpo().path("versao").asLong()).isEqualTo(4);
+    b.pedir("POST", "/api/sala/pecas", ana, colocar("telescopio", "C2", 0)).status(409);
+    a.pedir("POST", "/api/sala/sinal", ana, Map.of("peca", "lanterna", "lugar", "R2")).status(200);
+    assertThat(sala(b, bruno).corpo().path("sinal").path("lugar").asString()).isEqualTo("R2");
+    b.pedir("POST", "/api/sala/pronto", ana, Map.of("versao", 4, "pronto", true)).status(200);
+    Resposta revelada =
+        a.pedir("POST", "/api/sala/pronto", bruno, Map.of("versao", 4, "pronto", true)).status(200);
+    assertThat(revelada.corpo().path("fase").asString()).isEqualTo("REVELADO");
+    assertThat(revelada.corpo().path("resultado").size()).isEqualTo(3);
+    assertThat(sala(b, ana).corpo().path("sinal").isNull()).isTrue();
+    a.pedir("POST", "/api/sala/ajustar", ana, null).status(200);
+    assertThat(sala(b, bruno).corpo().path("ajuste").path("deAssento").asString()).isEqualTo("A");
+    b.pedir("POST", "/api/sala/ajustar/recusar", bruno, null).status(200);
+    assertThat(sala(a, ana).corpo().path("ajuste").isNull()).isTrue();
+    a.pedir("POST", "/api/sala/ajustar", ana, null).status(200);
+    b.pedir("POST", "/api/sala/ajustar", bruno, null).status(200);
+    JsonNode ajustada = sala(a, ana).corpo();
+    assertThat(ajustada.path("fase").asString()).isEqualTo("MONTANDO");
+    assertThat(ajustada.path("versao").asLong()).isEqualTo(5);
+    assertThat(ajustada.path("prontos").path("voce").asBoolean()).isFalse();
+    assertThat(ajustada.path("abertura").isNull()).isTrue();
+    b.pedir("POST", "/api/sala/sair", ana, null).status(204);
+    a.pedir("GET", "/api/sala", bruno, null).status(410);
+  }
+
+  @Test
+  void convitePrivadoEParRetomamAposReinicio() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bruno = conta("Bruno");
+    String chave = UUID.randomUUID().toString();
+    Resposta criada = privado(ana, chave);
+    String id = criada.corpo().path("encontroId").asString();
+    String convite = criada.corpo().path("convite").asString();
+    ClienteSse streamA = abrir(aplicacoes.a(), ana);
+    ClienteSse streamB = abrir(aplicacoes.b(), bruno);
+    UUID instanciaAnterior = aplicacoes.a().instancia(ana.id());
+    assertThat(instanciaAnterior).isNotEqualTo(aplicacoes.b().instancia(bruno.id()));
+    String tokenAnterior = reivindicar(aplicacoes.b(), id, ana);
+    aplicacoes
+        .b()
+        .pedir(
+            "POST",
+            "/api/encontros/privados/entrar",
+            bruno.cookie(),
+            Map.of("convite", convite),
+            Map.of("Idempotency-Key", UUID.randomUUID().toString()))
+        .status(200);
+    String tokenBruno = reivindicar(aplicacoes.a(), id, bruno);
+    aplicacoes.reiniciarA();
+    streamA.fimAntesDe(System.nanoTime() + Duration.ofSeconds(3).toNanos());
+    aplicacoes.b().publicar(bruno.id(), "fila.noBContinua", Map.of());
+    streamB.evento("fila.noBContinua");
+    ClienteSse novo = abrir(aplicacoes.a(), ana);
+    assertThat(aplicacoes.a().instancia(ana.id())).isNotEqualTo(instanciaAnterior);
+    assertThat(novo.status()).isEqualTo(200);
+    Resposta replay =
+        aplicacoes
+            .b()
+            .pedir(
+                "POST",
+                "/api/encontros/privados",
+                ana.cookie(),
+                Map.of("cenario", "terraco"),
+                Map.of("Idempotency-Key", chave))
+            .status(201);
+    assertThat(replay.corpo().path("encontroId").asString()).isEqualTo(id);
+    assertThat(sala(aplicacoes.a(), tokenBruno).corpo().path("encontroId").asString())
+        .isEqualTo(id);
+    String rotacionado = reivindicar(aplicacoes.a(), id, ana);
+    assertThat(rotacionado.equals(tokenAnterior)).as("reivindicação gira o segredo").isFalse();
+    aplicacoes.b().pedir("GET", "/api/sala", tokenAnterior, null).status(404);
+    aplicacoes.b().pedir("POST", "/api/sala/abertura", rotacionado, null).status(200);
+    aplicacoes.a().pedir("POST", "/api/sala/abertura", tokenBruno, null).status(200);
+    aplicacoes
+        .a()
+        .pedir("POST", "/api/sala/pecas", rotacionado, colocar("telescopio", "C1", 0))
+        .status(200);
+    assertThat(sala(aplicacoes.b(), tokenBruno).corpo().path("versao").asLong()).isOne();
+    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
+    aplicacoes.b().pedir("POST", "/api/sala/sair", rotacionado, null).status(204);
+  }
+
+  @Test
+  void streamEmACausaPareamentoEmB() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bruno = conta("Bruno");
+    aplicacoes.a().pedir("POST", "/api/fila", ana.cookie(), Map.of()).status(200);
+    aplicacoes.b().pedir("POST", "/api/fila", bruno.cookie(), Map.of()).status(200);
+    ClienteSse streamAna = abrir(aplicacoes.a(), ana);
+    ClienteSse streamBruno = abrir(aplicacoes.a(), bruno);
+    streamAna.evento("fila.estado");
+    streamBruno.evento("fila.estado");
+    assertThat(aplicacoes.a().instancia(ana.id())).isEqualTo(aplicacoes.a().instancia(bruno.id()));
+    assertThat(
+            aplicacoes
+                .b()
+                .contexto
+                .getBean(io.micrometer.core.instrument.MeterRegistry.class)
+                .get("duora.eventos.streams")
+                .gauge()
+                .value())
+        .isZero();
+    aplicacoes
+        .b()
+        .jdbc
+        .sql(
+            "update fila_espera set ausente_desde = clock_timestamp() - interval '61 seconds' where"
+                + " conta_id in (:contas)")
+        .param("contas", List.of(ana.id().valor(), bruno.id().valor()))
+        .update();
+    cicloB();
+    String id =
+        dados(aplicacoes.a(), streamAna.evento("fila.pareado")).path("encontroId").asString();
+    assertThat(
+            dados(aplicacoes.a(), streamBruno.evento("fila.pareado")).path("encontroId").asString())
+        .isEqualTo(id);
+    cicloB(); // Não reivindicados ainda, mas a sala compartilhada permanece viva.
+    assertThat(
+            aplicacoes
+                .b()
+                .pedir("GET", "/api/fila", ana.cookie(), null)
+                .status(200)
+                .corpo()
+                .path("encontroId")
+                .asString())
+        .isEqualTo(id);
+    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
+    String tokenAna = reivindicar(aplicacoes.b(), id, ana);
+    String tokenBruno = reivindicar(aplicacoes.a(), id, bruno);
+    String novoToken = reivindicar(aplicacoes.a(), id, ana);
+    aplicacoes.b().pedir("GET", "/api/sala", tokenAna, null).status(404);
+    cicloB();
+    assertThat(contarContas("fila_espera", ana.id(), bruno.id())).isZero();
+    aplicacoes.reiniciarA();
+    cicloB();
+    assertThat(sala(aplicacoes.a(), novoToken).corpo().path("encontroId").asString()).isEqualTo(id);
+    assertThat(sala(aplicacoes.b(), tokenBruno).corpo().path("encontroId").asString())
+        .isEqualTo(id);
+    assertThat(aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).encontroAtivoDe(ana.id()))
+        .contains(id);
+    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
+    assertThat(
+            aplicacoes
+                .b()
+                .jdbc
+                .sql("select count(*) from sala_compartilhada where id = :id and tipo = 'PAREADA'")
+                .param("id", id)
+                .query(Long.class)
+                .single())
+        .isOne();
+    aplicacoes.b().pedir("POST", "/api/sala/sair", novoToken, null).status(204);
+  }
+
+  @Test
+  void duraveisOrdenadosEEfemerosSemReplayAtravessamAsPortas() throws Exception {
+    ContaDeTeste dona = conta("Ana");
+    ClienteSse primeiro = abrir(aplicacoes.a(), dona);
+    aplicacoes.b().publicar(dona.id(), "fila.primeiro", Map.of("n", 1));
+    String um = Objects.requireNonNull(primeiro.evento("fila.primeiro").id());
+    aplicacoes
+        .b()
+        .contexto
+        .getBean(CanalDeEventos.class)
+        .publicarEfemero(dona.id(), new Evento("fila.temporario", Map.of("n", 0)));
+    assertThat(primeiro.evento("fila.temporario").id()).isNull();
+    aplicacoes.b().publicar(dona.id(), "fila.segundo", Map.of("n", 2));
+    String dois = Objects.requireNonNull(primeiro.evento("fila.segundo").id());
+    aplicacoes.b().publicar(dona.id(), "fila.terceiro", Map.of("n", 3));
+    String tres = Objects.requireNonNull(primeiro.evento("fila.terceiro").id());
+    assertThat(Long.parseLong(dois)).isGreaterThan(Long.parseLong(um));
+    assertThat(Long.parseLong(tres)).isGreaterThan(Long.parseLong(dois));
+    primeiro.close();
+    ClienteSse replay =
+        aplicacoes.stream(aplicacoes.b(), dona.cookie(), Map.of("Last-Event-ID", um));
+    assertThat(replay.status()).isEqualTo(200);
+    assertThat(replay.evento("fila.segundo").id()).isEqualTo(dois);
+    assertThat(replay.evento("fila.terceiro").id()).isEqualTo(tres);
+    aplicacoes.a().publicar(dona.id(), "fila.replayConcluido", Map.of());
+    replay.evento("fila.replayConcluido");
+    assertThat(replay.recebidos()).noneMatch(bloco -> "fila.temporario".equals(bloco.evento()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void logoutEmAFechaStreamHttpEmB(boolean publicacaoConcorrente) throws Exception {
+    ContaDeTeste dona = conta("Ana");
+    ClienteSse cliente = abrir(aplicacoes.b(), dona);
+    aplicacoes.a().publicar(dona.id(), "fila.autorizado", Map.of());
+    cliente.evento("fila.autorizado");
+    long inicio;
+    if (publicacaoConcorrente) {
+      CountDownLatch gravou = new CountDownLatch(1);
+      CountDownLatch liberar = new CountDownLatch(1);
+      try (var executor = Executors.newSingleThreadExecutor()) {
+        Future<?> publicacao =
+            executor.submit(() ->
+                aplicacoes
+                    .a()
+                    .contexto
+                    .getBean(TransactionTemplate.class)
+                    .executeWithoutResult(_ -> {
+                      aplicacoes
+                          .a()
+                          .contexto
+                          .getBean(CanalDeEventos.class)
+                          .publicar(dona.id(), new Evento("fila.concorrenteProibido", Map.of()));
+                      gravou.countDown();
+                      aguardar(liberar);
+                    }));
+        try {
+          assertThat(gravou.await(10, TimeUnit.SECONDS)).isTrue();
+          inicio = System.nanoTime();
+          aplicacoes.a().pedir("POST", "/api/conta/sair", dona.cookie(), null).status(204);
+        } finally {
+          liberar.countDown();
+        }
+        publicacao.get(10, TimeUnit.SECONDS);
+      }
+    } else {
+      inicio = System.nanoTime();
+      aplicacoes.a().pedir("POST", "/api/conta/sair", dona.cookie(), null).status(204);
+    }
+    verificarRevogacao(cliente, dona, inicio);
+    assertThat(cliente.recebidos())
+        .noneMatch(bloco -> "fila.concorrenteProibido".equals(bloco.evento()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void exclusaoRedigeSalaRemotaSemRessuscitarReplay(boolean publicacaoConcorrente)
+      throws Exception {
+    ContaDeTeste ana = conta("ApelidoPrivadoAna");
+    ContaDeTeste bruno = conta("ApelidoPrivadoBruno");
+    String chaveCriar = UUID.randomUUID().toString();
+    String chaveEntrar = UUID.randomUUID().toString();
+    Resposta criada = privado(ana, chaveCriar);
+    String id = criada.corpo().path("encontroId").asString();
+    String convite = criada.corpo().path("convite").asString();
+    aplicacoes
+        .b()
+        .pedir(
+            "POST",
+            "/api/encontros/privados/entrar",
+            bruno.cookie(),
+            Map.of("convite", convite),
+            Map.of("Idempotency-Key", chaveEntrar))
+        .status(200);
+    String tokenAna = reivindicar(aplicacoes.b(), id, ana);
+    String tokenBruno = reivindicar(aplicacoes.a(), id, bruno);
+    aplicacoes.a().pedir("POST", "/api/sala/abertura", tokenAna, null).status(200);
+    aplicacoes.b().pedir("POST", "/api/sala/abertura", tokenBruno, null).status(200);
+    aplicacoes
+        .a()
+        .pedir("POST", "/api/sala/pecas", tokenAna, colocar("telescopio", "C1", 0))
+        .status(200);
+    ClienteSse cliente = abrir(aplicacoes.b(), ana);
+    aplicacoes.a().publicar(ana.id(), "fila.autorizado", Map.of());
+    cliente.evento("fila.autorizado");
+    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isEqualTo(2);
+    assertThat(contarContas("stream_conta", ana.id())).isOne();
+    assertThat(contarContas("stream_sse", ana.id())).isOne();
+    long inicio = excluirComPublicacao(ana, publicacaoConcorrente);
+    verificarRevogacao(cliente, ana, inicio);
+    assertThat(contarContas("stream_conta", ana.id())).isZero();
+    assertThat(contarContas("stream_sse", ana.id())).isZero();
+    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
+    assertThat(linhasDaSala("sala_assento", id)).isZero();
+    assertThat(linhasDaSala("sala_convite", id)).isZero();
+    assertThat(
+            aplicacoes
+                .b()
+                .jdbc
+                .sql(
+                    "select snapshot is null and convite_valor is null and motivo ="
+                        + " 'CONTA_EXCLUIDA' from sala_compartilhada where id = :id")
+                .param("id", id)
+                .query(Boolean.class)
+                .single())
+        .isTrue();
+    Resposta encerrada = aplicacoes.b().pedir("GET", "/api/sala", tokenBruno, null).status(410);
+    assertThat(encerrada.corpo().path("motivo").asString()).isEqualTo("CONTA_EXCLUIDA");
+    assertThat(encerrada.texto())
+        .doesNotContain("ApelidoPrivadoAna", "ApelidoPrivadoBruno", "telescopio");
+    // O cache idempotente pode devolver o id antigo ao sobrevivente; não pode recriar a sala.
+    aplicacoes
+        .a()
+        .pedir(
+            "POST",
+            "/api/encontros/privados/entrar",
+            bruno.cookie(),
+            Map.of("convite", convite),
+            Map.of("Idempotency-Key", chaveEntrar))
+        .status(200);
+    aplicacoes
+        .a()
+        .pedir("POST", "/api/encontros/" + id + "/assento", bruno.cookie(), null)
+        .status(404);
+    aplicacoes
+        .b()
+        .pedir(
+            "POST",
+            "/api/encontros/privados",
+            ana.cookie(),
+            Map.of("cenario", "terraco"),
+            Map.of("Idempotency-Key", chaveCriar))
+        .status(401);
+    aplicacoes
+        .b()
+        .pedir(
+            "POST",
+            "/api/encontros/privados/entrar",
+            bruno.cookie(),
+            Map.of("convite", convite),
+            Map.of("Idempotency-Key", UUID.randomUUID().toString()))
+        .status(404);
+    assertThat(linhasDaSala("sala_assento", id)).isZero();
+    assertThat(linhasDaSala("sala_convite", id)).isZero();
+    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
+    assertThat(
+            aplicacoes.a().contexto.getBean(AberturaDeEncontro.class).encontroAtivoDe(bruno.id()))
+        .isEmpty();
+  }
+
+  @Test
+  void limiteGlobalEShutdownPreservamOutroNo() throws Exception {
+    ContaDeTeste dona = conta("Ana");
+    ClienteSse primeiro = abrir(aplicacoes.a(), dona);
+    UUID antigoA = aplicacoes.a().instancia(dona.id());
+    ClienteSse segundo = abrir(aplicacoes.b(), dona);
+    ClienteSse terceiro = abrir(aplicacoes.a(), dona);
+    ClienteSse quarto = abrir(aplicacoes.b(), dona);
+    primeiro.evento("stream.substituido");
+    primeiro.fimAntesDe(System.nanoTime() + Duration.ofSeconds(3).toNanos());
+    assertThat(leasesValidos(dona.id())).isEqualTo(3);
+    aplicacoes.b().publicar(dona.id(), "fila.tresGlobais", Map.of());
+    segundo.evento("fila.tresGlobais");
+    terceiro.evento("fila.tresGlobais");
+    quarto.evento("fila.tresGlobais");
+    try {
+      aplicacoes.pararA();
+      terceiro.fimAntesDe(System.nanoTime() + Duration.ofSeconds(3).toNanos());
+      assertThat(leasesValidos(dona.id())).isEqualTo(2);
+      aplicacoes.b().publicar(dona.id(), "fila.soB", Map.of());
+      segundo.evento("fila.soB");
+      quarto.evento("fila.soB");
+      assertThat(aplicacoes.b().contexto.getBean(CanalDeEventos.class).conectada(dona.id()))
+          .isTrue();
+      assertThat(segundo.recebidos())
+          .noneMatch(bloco -> "stream.substituido".equals(bloco.evento()));
+      assertThat(quarto.recebidos())
+          .noneMatch(bloco -> "stream.substituido".equals(bloco.evento()));
+    } finally {
+      aplicacoes.iniciarA();
+    }
+    ClienteSse nova = abrir(aplicacoes.a(), dona);
+    assertThat(instanciaNova(dona.id(), antigoA)).isTrue();
+    assertThat(leasesValidos(dona.id())).isEqualTo(3);
+    aplicacoes.b().publicar(dona.id(), "fila.novoA", Map.of());
+    nova.evento("fila.novoA");
+    segundo.evento("fila.novoA");
+    quarto.evento("fila.novoA");
+  }
+
+  /** A publicação mantém a própria transação aberta enquanto o HTTP de exclusão espera nela. */
+  private long excluirComPublicacao(ContaDeTeste dona, boolean concorrente) throws Exception {
+    if (!concorrente) {
+      long inicio = System.nanoTime();
+      aplicacoes
+          .a()
+          .pedir("POST", "/api/conta/exclusao", dona.cookie(), Map.of("confirmo", true))
+          .status(204);
+      return inicio;
+    }
+    CountDownLatch gravou = new CountDownLatch(1);
+    CountDownLatch liberar = new CountDownLatch(1);
+    AtomicInteger pid = new AtomicInteger();
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      Future<?> publicacao =
+          executor.submit(() ->
+              aplicacoes
+                  .b()
+                  .contexto
+                  .getBean(TransactionTemplate.class)
+                  .executeWithoutResult(_ -> {
+                    aplicacoes
+                        .b()
+                        .contexto
+                        .getBean(CanalDeEventos.class)
+                        .publicar(dona.id(), new Evento("fila.antesDaExclusao", Map.of()));
+                    pid.set(
+                        aplicacoes
+                            .b()
+                            .jdbc
+                            .sql("select pg_backend_pid()")
+                            .query(Integer.class)
+                            .single());
+                    gravou.countDown();
+                    aguardar(liberar);
+                  }));
+      try {
+        assertThat(gravou.await(10, TimeUnit.SECONDS)).isTrue();
+        Future<Resposta> exclusao =
+            executor.submit(() ->
+                aplicacoes
+                    .a()
+                    .pedir("POST", "/api/conta/exclusao", dona.cookie(), Map.of("confirmo", true)));
+        esperar(() ->
+            aplicacoes
+                    .b()
+                    .jdbc
+                    .sql(
+                        "select count(*) from pg_stat_activity where :pid ="
+                            + " any(pg_blocking_pids(pid))")
+                    .param("pid", pid.get())
+                    .query(Long.class)
+                    .single()
+                > 0);
+        long inicio = System.nanoTime();
+        liberar.countDown();
+        publicacao.get(10, TimeUnit.SECONDS);
+        exclusao.get(10, TimeUnit.SECONDS).status(204);
+        return inicio;
+      } finally {
+        liberar.countDown();
+      }
+    }
+  }
+
+  private void verificarRevogacao(ClienteSse cliente, ContaDeTeste dona, long inicio)
+      throws Exception {
+    // EOF é só uma das provas: também verificamos ausência de envelopes e presença SQL negada.
+    aplicacoes.a().publicar(dona.id(), "fila.proibidoDepoisDoFencing", Map.of());
+    aplicacoes
+        .a()
+        .contexto
+        .getBean(CanalDeEventos.class)
+        .publicarEfemero(dona.id(), new Evento("fila.efemeroProibido", Map.of()));
+    cliente.fimAntesDe(inicio + Duration.ofSeconds(3).toNanos());
+    assertThat(cliente.recebidos())
+        .noneMatch(bloco ->
+            "fila.proibidoDepoisDoFencing".equals(bloco.evento())
+                || "fila.efemeroProibido".equals(bloco.evento()));
+    assertThat(aplicacoes.b().contexto.getBean(CanalDeEventos.class).conectada(dona.id()))
+        .isFalse();
+    assertThat(leasesValidos(dona.id())).isZero();
+    ClienteSse recusado =
+        aplicacoes.stream(aplicacoes.b(), dona.cookie(), Map.of("Last-Event-ID", "0"));
+    assertThat(recusado.status()).isEqualTo(401);
+    assertThat(recusado.recebidos()).noneMatch(bloco -> bloco.evento() != null);
+  }
+
+  private ContaDeTeste conta(String apelido) {
+    return aplicacoes.a().contas().criar(apelido, NASCIMENTO);
+  }
+
+  private Resposta privado(ContaDeTeste conta, String chave) throws Exception {
+    return aplicacoes
+        .a()
+        .pedir(
+            "POST",
+            "/api/encontros/privados",
+            conta.cookie(),
+            Map.of("cenario", "terraco"),
+            Map.of("Idempotency-Key", chave))
+        .status(201);
+  }
+
+  private ClienteSse abrir(No no, ContaDeTeste conta) throws Exception {
+    ClienteSse cliente = aplicacoes.stream(no, conta.cookie());
+    assertThat(cliente.status()).isEqualTo(200);
+    return cliente;
+  }
+
+  private static Resposta sala(No no, String assento) throws Exception {
+    return no.pedir("GET", "/api/sala", assento, null).status(200);
+  }
+
+  private static String reivindicar(No no, String id, ContaDeTeste conta) throws Exception {
+    return no.pedir("POST", "/api/encontros/" + id + "/assento", conta.cookie(), null)
+        .status(200)
+        .assento();
+  }
+
+  private static Map<String, Object> colocar(String peca, String lugar, long versao) {
+    return Map.of("peca", peca, "lugar", lugar, "versaoEsperada", versao);
+  }
+
+  private static JsonNode dados(No no, Bloco bloco) {
+    return no.json.readTree(Objects.requireNonNull(bloco.dados()));
+  }
+
+  private void cicloB() {
+    aplicacoes.b().contexto.getBean(CicloDePareamento.class).executar();
+  }
+
+  private long contarContas(String tabela, ContaId... contas) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql("select count(*) from " + tabela + " where conta_id in (:contas)")
+        .param("contas", java.util.Arrays.stream(contas).map(ContaId::valor).toList())
+        .query(Long.class)
+        .single();
+  }
+
+  private long linhasDaSala(String tabela, String id) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql("select count(*) from " + tabela + " where sala_id = :id")
+        .param("id", id)
+        .query(Long.class)
+        .single();
+  }
+
+  private long leasesValidos(ContaId conta) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql(
+            """
+            select count(*) from stream_sse s join stream_conta g on g.conta_id = s.conta_id
+            join sessao se on se.id = s.sessao_id and se.conta_id = s.conta_id
+            join conta c on c.id = s.conta_id
+            where s.conta_id = :conta and c.estado = 'ATIVA' and se.expira_em > clock_timestamp()
+              and s.geracao = g.geracao and not s.substituido
+              and s.vence_em > clock_timestamp() and s.termina_em > clock_timestamp()
+            """)
+        .param("conta", conta.valor())
+        .query(Long.class)
+        .single();
+  }
+
+  private boolean instanciaNova(ContaId conta, UUID anterior) {
+    return aplicacoes
+            .b()
+            .jdbc
+            .sql(
+                "select count(*) from stream_sse where conta_id = :conta and instancia_id <>"
+                    + " :anterior")
+            .param("conta", conta.valor())
+            .param("anterior", anterior)
+            .query(Long.class)
+            .single()
+        > 0;
+  }
+
+  private static void aguardar(CountDownLatch trava) {
+    try {
+      assertThat(trava.await(10, TimeUnit.SECONDS)).isTrue();
+    } catch (InterruptedException falha) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(falha);
+    }
+  }
+
+  private static void esperar(BooleanSupplier condicao) throws InterruptedException {
+    long limite = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    while (!condicao.getAsBoolean()) {
+      assertThat(System.nanoTime()).as("condição SQL dentro do prazo").isLessThan(limite);
+      Thread.sleep(10);
+    }
+  }
+}

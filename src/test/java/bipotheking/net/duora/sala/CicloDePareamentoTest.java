@@ -105,11 +105,10 @@ class CicloDePareamentoTest extends BancoDeTeste {
 
     verify(contado)
         .conectadas(
-            argThat(
-                recebidas ->
-                    recebidas.size() == lote.size()
-                        && Set.copyOf(recebidas)
-                            .equals(Set.copyOf(lote.stream().map(ContaDeTeste::id).toList()))));
+            argThat(recebidas ->
+                recebidas.size() == lote.size()
+                    && Set.copyOf(recebidas)
+                        .equals(Set.copyOf(lote.stream().map(ContaDeTeste::id).toList()))));
     verify(contado, never()).conectada(any());
     lote.forEach(conta -> assertThat(linha(conta).orElseThrow().ausenteDesde()).isNull());
   }
