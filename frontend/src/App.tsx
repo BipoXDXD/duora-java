@@ -207,6 +207,7 @@ export function App({
           }}
         />
         <Painel
+          acesso={acesso}
           estado={estado}
           refAviso={refAviso}
           acoes={sessao}

@@ -68,12 +68,14 @@ it("falha transitória tem recuperação explícita e mantém o transporte auten
   expect(pedidos.map((pedido) => pedido.chave)).toEqual(["GET /api/encontro", "GET /api/encontro"]);
 });
 
+const FOTO_DO_PAR = "/api/fotos/0193f1c2-7a4b-7c3d-8e5f-0a1b2c3d4e5f/borrada";
+
 const VISAO: Visao = {
   encontroId: "enc-1",
   fase: "MONTANDO",
   versao: 3,
   voce: { assento: "A", nome: "Ana" },
-  parceiro: { assento: "B", nome: "Bia", conectado: true },
+  parceiro: { assento: "B", nome: "Bia", conectado: true, fotoBorradaUrl: FOTO_DO_PAR },
   convite: null,
   conviteDaSala: "resumo",
   abertura: null,
@@ -136,6 +138,8 @@ it("resposta de ação pendente não restaura o encontro depois de 401 no pollin
     await act(async () => vi.advanceTimersByTimeAsync(30_000));
     expect(screen.getByRole("heading", { name: "Sua sessão terminou." })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Pronto para olhar o céu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Foto de Bia" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Sem foto" })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(3);
   } finally {
     vi.useRealTimers();
@@ -167,4 +171,56 @@ it.each([204, 401])("saída autenticada %s não volta à criação anônima", as
   expect(screen.queryByRole("button", { name: "Criar outro terraço" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(pedidos.map((pedido) => pedido.chave)).toEqual(["GET /api/encontro", "POST /api/encontro/sair"]);
+});
+
+it("foto do payload chega pelo transporte de conta e erro não recomeça a imagem nem consulta perfil", async () => {
+  vi.useFakeTimers();
+  try {
+    const pedidos = prepararRespostas({ "GET /api/encontro": { status: 200, corpo: VISAO } });
+    render(<App convite={null} cenario={cenarioDoTerraco()} acesso="conta" />);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("img", { name: "Foto de Bia" })).toHaveAttribute("src", FOTO_DO_PAR);
+    screen.getByRole("button", { name: "Sair" }).focus();
+    fireEvent.error(screen.getByRole("img", { name: "Foto de Bia" }));
+    await act(async () => vi.advanceTimersByTimeAsync(6_000));
+    expect(screen.getByRole("img", { name: "Sem foto" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Foto de Bia" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sair" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Pronto para olhar o céu" })).toBeVisible();
+    expect(pedidos.map((pedido) => pedido.chave)).toEqual([
+      "GET /api/encontro",
+      "GET /api/encontro",
+      "GET /api/encontro",
+      "GET /api/encontro",
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("304 mantém a foto eleita e o ETag sem buscar perfil ou substituir por foto atual", async () => {
+  vi.useFakeTimers();
+  try {
+    let leitura = 0;
+    const fetch = stubarFetch(() => {
+      leitura++;
+      return Promise.resolve(
+        leitura === 1
+          ? new Response(JSON.stringify(VISAO), {
+              headers: { "Content-Type": "application/json", ETag: '"eleicao-3"' },
+            })
+          : new Response(null, { status: 304 }),
+      );
+    });
+    render(<App convite={null} cenario={cenarioDoTerraco()} acesso="conta" />);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("img", { name: "Foto de Bia" })).toHaveAttribute("src", FOTO_DO_PAR);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByRole("img", { name: "Foto de Bia" })).toHaveAttribute("src", FOTO_DO_PAR);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/encontro", "/api/encontro"]);
+    expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get("If-None-Match")).toBe('"eleicao-3"');
+  } finally {
+    vi.useRealTimers();
+  }
 });

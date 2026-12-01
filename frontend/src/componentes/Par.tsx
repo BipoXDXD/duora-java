@@ -1,11 +1,12 @@
 import type { Visao } from "../dominio/visao";
+import { FotoDoPar } from "../encontro/FotoDoPar";
 
 const MARCA = "marca w-[10px] h-[10px] rounded-[50%]";
 const NOME = "nome text-marfim font-semibold";
 const LINHA = "flex items-center gap-(--e-2)";
 
 /** Quem está no terraço: você e, quando chega, o parceiro com o estado da conexão. */
-export function Par({ visao }: { visao: Visao }) {
+export function Par({ visao, acesso = "legado" }: { visao: Visao; acesso?: "conta" | "legado" }) {
   const { parceiro } = visao;
   return (
     <ul className="par flex flex-wrap gap-x-(--e-5) gap-y-(--e-2) m-0 p-0 list-none text-texto-2" id="par">
@@ -15,6 +16,7 @@ export function Par({ visao }: { visao: Visao }) {
       </li>
       {parceiro && (
         <li className={LINHA}>
+          {acesso === "conta" && <FotoDoPar parceiro={parceiro} />}
           <span className={`${MARCA} bg-verde-agua`} aria-hidden="true"></span>
           <span className={NOME}>{parceiro.nome}</span>
           <span className="conexao">{parceiro.conectado ? "" : " · sem sinal"}</span>
