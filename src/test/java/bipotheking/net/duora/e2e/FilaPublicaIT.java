@@ -52,6 +52,8 @@ class FilaPublicaIT extends ContaE2eBase {
   /** Quem entrou na fila neste teste: sai no fim para não ser par de alguém do teste seguinte. */
   private final List<ContaId> criadas = new ArrayList<>();
 
+  private final List<EncontroDaContaPagina> paginas = new ArrayList<>();
+
   /** O ciclo de 1 s deixa o par acontecer bem dentro da espera das asserções. */
   @DynamicPropertySource
   static void cicloCurto(DynamicPropertyRegistry registro) {
@@ -61,6 +63,7 @@ class FilaPublicaIT extends ContaE2eBase {
   @AfterEach
   void tirarDaFila() {
     criadas.forEach(fila::desistir);
+    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
   }
 
   @Test
@@ -132,10 +135,14 @@ class FilaPublicaIT extends ContaE2eBase {
     assertThat(ana.page().request().get(raiz() + "api/fila").status()).isEqualTo(404);
   }
 
-  /** A pessoa saiu da fila para o terraço ({@code /}) e vê o apelido de quem foi o par dela. */
+  /**
+   * A pessoa saiu da fila para o encontro ({@code /encontro}) e vê o apelido de quem foi o par
+   * dela.
+   */
   private void assertNoTerracoCom(EncontrarPagina pessoa, String apelidoDoPar) {
     assertThat(pessoa.page())
-        .hasURL(raiz(), new PageAssertions.HasURLOptions().setTimeout(ESPERA_DO_PAR_MS));
+        .hasURL(
+            raiz() + "encontro", new PageAssertions.HasURLOptions().setTimeout(ESPERA_DO_PAR_MS));
     assertThat(new TerracoPagina(pessoa.page()).parceiro(apelidoDoPar))
         .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(ESPERA_DO_PAR_MS));
   }
@@ -146,7 +153,9 @@ class FilaPublicaIT extends ContaE2eBase {
   }
 
   private EncontrarPagina entrar(Participantes participantes, ContaDeTeste conta) {
-    return EncontrarPagina.de(Contas.comConta(participantes.novo(), conta, raiz()));
+    TerracoPagina pagina = Contas.comConta(participantes.novo(), conta, raiz());
+    paginas.add(new EncontroDaContaPagina(pagina));
+    return EncontrarPagina.de(pagina);
   }
 
   /** Conta ativa com o perfil dado; sai da fila no fim do teste. */
