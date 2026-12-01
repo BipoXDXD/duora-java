@@ -152,7 +152,10 @@ final class CodecDaSala {
         pessoa(reservado);
         exigir(reservado.assento() == Assento.B && reservado.conta() != null);
         Pessoa b = c.participantes().get(Assento.B);
-        exigir(b == null || Objects.equals(b.conta(), reservado.conta()));
+        exigir(
+            b == null
+                || (Objects.equals(b.conta(), reservado.conta())
+                    && b.apelido().equals(reservado.apelido())));
       }
       exigir(c.participantes().keySet().containsAll(c.reivindicados()));
       exigir(c.participantes().keySet().containsAll(c.ultimoContato().keySet()));
@@ -169,18 +172,24 @@ final class CodecDaSala {
           });
       exigir(emitidos.equals(registro.assentosEmitidos()));
       exigir(contas.equals(contas(c)));
+      boolean bSentado = c.participantes().containsKey(Assento.B);
       if (!registro.deContas()) {
         exigir(contas.isEmpty() && reservado == null && c.reivindicados().isEmpty());
         exigir(registro.ocupaVagaDesde() == null);
+        exigir(bSentado == (registro.convite() == null));
+        exigir(c.ultimoContato().keySet().equals(c.participantes().keySet()));
       } else {
         exigir(a.conta() != null);
         exigir(c.participantes().values().stream().allMatch(p -> p.conta() != null));
+        exigir(bSentado == c.reivindicados().contains(Assento.B));
+        exigir(c.ultimoContato().keySet().equals(c.reivindicados()));
         if ("PAREADA".equals(registro.tipo())) {
           exigir(
               reservado != null && registro.convite() == null && registro.ocupaVagaDesde() != null);
         } else {
           exigir((reservado == null) == (registro.convite() != null));
           exigir((reservado == null) == (registro.ocupaVagaDesde() == null));
+          exigir(!bSentado || reservado != null);
         }
       }
       exigir(new HashSet<>(contas.values()).size() == contas.size());
@@ -206,7 +215,7 @@ final class CodecDaSala {
   }
 
   private static void pessoa(Pessoa pessoa) {
-    exigir(pessoa.apelido() != null && !pessoa.apelido().isBlank());
+    exigir(pessoa.apelidoCanonico());
     exigir(pessoa.resumoToken().matches("[a-f0-9]{64}"));
   }
 

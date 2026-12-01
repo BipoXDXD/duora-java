@@ -122,7 +122,12 @@ class CodecDaSalaPuroTest {
   @Test
   void projecaoDeTokenDivergenteNaoAutorizaAggregate() {
     Conteudo original =
-        new Conteudo(Estado.inicial(), Map.of(Assento.A, A), B, Set.of(Assento.A), Map.of());
+        new Conteudo(
+            Estado.inicial(),
+            Map.of(Assento.A, A),
+            B,
+            Set.of(Assento.A),
+            Map.of(Assento.A, INICIO));
     Registro correto = registro(original);
     Registro divergente =
         new Registro(

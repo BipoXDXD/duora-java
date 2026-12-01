@@ -30,6 +30,15 @@ public interface RepositorioDeSalas {
   void remover(String id);
 
   record Pessoa(Assento assento, String apelido, String resumoToken, @Nullable UUID conta) {
+    /** A carga persistida já deve estar na forma produzida pela validação de entrada. */
+    public boolean apelidoCanonico() {
+      try {
+        return Apelido.de(apelido).valor().equals(apelido);
+      } catch (ErroApi recusa) {
+        return false;
+      }
+    }
+
     @Override
     public String toString() {
       return "Pessoa[assento=" + assento + "]";
