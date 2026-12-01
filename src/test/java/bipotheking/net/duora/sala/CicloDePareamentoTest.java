@@ -116,7 +116,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
   @AfterEach
   void encerrar() {
     executor.shutdownNow();
-    // As salas vivem em memória e o contexto é dividido: nenhuma ocupa vaga no teste seguinte.
+    // O contexto é dividido: nenhuma sala criada neste caso ocupa vaga no teste seguinte.
     for (ContaId conta : todasAsContas()) {
       abertura.encontroAtivoDe(conta).ifPresent(abertura::cancelar);
     }
