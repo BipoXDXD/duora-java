@@ -29,7 +29,10 @@ export class ErroApi extends Error {
 
   /** Falha de rede ou do servidor: vale tentar de novo mais tarde. */
   get transitorio(): boolean {
-    return this.status === 0 || (this.status >= 500 && this.codigo !== "LIMITE_SALAS");
+    return (
+      this.codigo !== "RESPOSTA_INVALIDA" &&
+      (this.status === 0 || (this.status >= 500 && this.codigo !== "LIMITE_SALAS"))
+    );
   }
 }
 
@@ -64,6 +67,15 @@ interface CorpoDeErroDaSala {
   visao?: Visao | null;
 }
 
+/** Uma fase de jogo desconhecida não pode entrar na montagem nem no gerenciamento do foco. */
+function exigirFaseConhecida(dados: unknown, status: number): Visao {
+  const fase = typeof dados === "object" && dados !== null && "fase" in dados ? dados.fase : null;
+  if (fase !== "AGUARDANDO_PAR" && fase !== "MONTANDO" && fase !== "REVELADO") {
+    throw new ErroApi({ status, codigo: "RESPOSTA_INVALIDA" });
+  }
+  return dados as Visao;
+}
+
 function erroDaApi(erro: ErroHttp): ErroApi {
   const corpo = (erro.corpo ?? {}) as CorpoDeErroDaSala;
   return new ErroApi({
@@ -76,7 +88,7 @@ function erroDaApi(erro: ErroHttp): ErroApi {
       corpo.motivo === "CONTA_EXCLUIDA"
         ? corpo.motivo
         : null,
-    visao: corpo.visao ?? null,
+    visao: corpo.visao == null ? null : exigirFaseConhecida(corpo.visao, erro.status),
     detalhe: erro.message,
   });
 }
@@ -103,7 +115,11 @@ async function requisitar(
     throw new ErroApi({ status: resposta.status, codigo: "RESPOSTA_INVALIDA" });
   }
   // O 200 da sala traz a Visao serializada pelo room/Visao.java.
-  return { naoMudou: false, visao: resposta.dados as Visao, etag: resposta.cabecalhos.get("ETag") };
+  return {
+    naoMudou: false,
+    visao: exigirFaseConhecida(resposta.dados, resposta.status),
+    etag: resposta.cabecalhos.get("ETag"),
+  };
 }
 
 export const api: Api = {
