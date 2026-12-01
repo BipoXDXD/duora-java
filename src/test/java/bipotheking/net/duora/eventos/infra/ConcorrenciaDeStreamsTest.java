@@ -8,6 +8,7 @@ import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Registro;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Situacao;
+import bipotheking.net.duora.eventos.web.StreamsSse;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
@@ -33,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class ConcorrenciaDeStreamsTest extends BancoDeTeste {
   @Autowired private DataSource fonte;
   @Autowired private ContasDeTeste contas;
+  @Autowired private StreamsSse coordenadorDaAplicacao;
   private NoDeEventos a;
   private NoDeEventos b;
   private ContaId conta;
@@ -41,6 +43,8 @@ class ConcorrenciaDeStreamsTest extends BancoDeTeste {
 
   @BeforeEach
   void preparar() throws Exception {
+    // Estes testes exercitam só os dois adapters; não há um terceiro cleanup concorrente da app.
+    coordenadorDaAplicacao.stop();
     a = new NoDeEventos(fonte);
     b = new NoDeEventos(fonte);
     conta = contas.criarAtiva().id();
@@ -66,8 +70,12 @@ class ConcorrenciaDeStreamsTest extends BancoDeTeste {
 
   @AfterEach
   void fechar() {
-    a.close();
-    b.close();
+    try {
+      a.close();
+      b.close();
+    } finally {
+      coordenadorDaAplicacao.start();
+    }
   }
 
   @Test
