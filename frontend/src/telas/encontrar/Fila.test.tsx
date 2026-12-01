@@ -557,7 +557,7 @@ describe("recuperação limitada do assento", () => {
 describe("sessão expirada invalida os efeitos da fila", () => {
   it("pareadoTardioNaoPedeAssentoEnquantoLoginCarrega", async () => {
     vi.useFakeTimers();
-    const login = adiada<void>();
+    const login = adiada<undefined>();
     const espiao = prepararFetch({ "GET /api/fila": () => Promise.resolve(json(401)) });
     const assign = espiarLocation();
     const falso = renderizar({ loginPendente: login.promessa });
@@ -575,7 +575,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
 
   it.each(["resolve", "rejeita"] as const)("assentoPendenteQue %sDepoisDo401NaoVenceLogin", async (resultado) => {
     vi.useFakeTimers();
-    const login = adiada<void>();
+    const login = adiada<undefined>();
     const assento = adiada<Response>();
     const espiao = prepararFetch({
       "POST /api/encontros/enc-1/assento": () => assento.promessa,
@@ -597,7 +597,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
 
   it.each(["resolve", "rejeita"] as const)("getDeRecuperacaoQue %sDepoisDo401NaoAgendaAssento", async (resultado) => {
     vi.useFakeTimers();
-    const login = adiada<void>();
+    const login = adiada<undefined>();
     const leitura = adiada<Response>();
     let leituras = 0;
     const espiao = prepararFetch({
@@ -634,7 +634,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
 
   it("sairPendenteNaoDesviaDoLoginNemRepoeCache", async () => {
     vi.useFakeTimers();
-    const login = adiada<void>();
+    const login = adiada<undefined>();
     const saida = adiada<Response>();
     prepararFetch({ "DELETE /api/fila": () => saida.promessa, "GET /api/fila": () => Promise.resolve(json(401)) });
     const falso = renderizar({ loginPendente: login.promessa });
@@ -651,7 +651,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
 
   it("falhaTardiaAoEntrarNaoMostraErroDepoisDo401", async () => {
     vi.useFakeTimers();
-    const login = adiada<void>();
+    const login = adiada<undefined>();
     const entrada = adiada<Response>();
     prepararFetch({ "POST /api/fila": () => entrada.promessa, "GET /api/fila": () => Promise.resolve(json(401)) });
     const falso = renderizar({ fila: null, loginPendente: login.promessa });
