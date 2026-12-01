@@ -57,6 +57,10 @@ class SalasJdbcTest extends BancoDeTeste {
   @Test
   void removerContaFisicamenteApagaProjecaoAtivaPorCascade() {
     var conta = contas.criar("Ana", LocalDate.of(1995, 3, 4));
+    // O login da fixture cria um acesso sem cascade; esta prova isola a FK da projeção.
+    jdbc.sql("delete from registro_acesso where conta_id = :conta")
+        .param("conta", conta.id().valor())
+        .update();
     var convite = encontros.abrirPrivado(conta.id(), "terraco");
     assertThat(
             jdbc.sql("select sala_id from sala_conta_ativa where conta_id = :conta")
