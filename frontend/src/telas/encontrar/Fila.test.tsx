@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -87,14 +87,14 @@ function json(status: number, corpo?: unknown): Response {
     : new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
 }
 
-type Respostas = Record<string, () => Promise<Response>>;
+type Respostas = Record<string, (opcoes?: RequestInit) => Promise<Response>>;
 
 /** Troca o fetch: cada "MÉTODO /api/..." recebe a sua resposta; o resto rejeita. Devolve o espião. */
 function prepararFetch(respostas: Respostas = {}) {
   const espiao = vi.fn<typeof fetch>((entrada, opcoes) => {
     const chave = `${opcoes?.method ?? "GET"} ${typeof entrada === "string" ? entrada : ""}`;
     const resposta = respostas[chave];
-    return resposta === undefined ? Promise.reject(new Error(`pedido inesperado: ${chave}`)) : resposta();
+    return resposta === undefined ? Promise.reject(new Error(`pedido inesperado: ${chave}`)) : resposta(opcoes);
   });
   vi.stubGlobal("fetch", espiao);
   return espiao;
@@ -485,4 +485,184 @@ it("respostaAntigaDaFilaNaoRepoeCacheDepoisDaSessaoExpirar", async () => {
   concluirLogin();
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+});
+
+/** O servidor ou a rede só responde quando o teste libera a continuação. */
+function adiada<T>() {
+  let resolver: (valor: T) => void = () => undefined;
+  let rejeitar: (erro: Error) => void = () => undefined;
+  const promessa = new Promise<T>((resolve, reject) => {
+    resolver = resolve;
+    rejeitar = reject;
+  });
+  return { promessa, resolver, rejeitar };
+}
+
+/** Usa o relógio controlado para disparar o mesmo AbortSignal usado pelo fetch real. */
+function prazosControlados() {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const prazo = new AbortController();
+    setTimeout(() => {
+      prazo.abort(new DOMException("prazo", "TimeoutError"));
+    }, ms);
+    return prazo.signal;
+  });
+}
+
+function ateCancelar(opcoes?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    opcoes?.signal?.addEventListener("abort", () => {
+      reject(new DOMException("prazo", "TimeoutError"));
+    });
+  });
+}
+
+describe("recuperação limitada do assento", () => {
+  it.each(["abre", "sai"] as const)("postExpiraEGetPenduradoPermiteNovaTentativaQue %s", async (destino) => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    prazosControlados();
+    let assentos = 0;
+    let leituras = 0;
+    const espiao = prepararFetch({
+      "POST /api/encontros/enc-1/assento": (opcoes) => {
+        assentos++;
+        return assentos === 1 ? ateCancelar(opcoes) : Promise.resolve(json(destino === "abre" ? 200 : 503));
+      },
+      "GET /api/fila": (opcoes) => {
+        leituras++;
+        return leituras === 1 ? ateCancelar(opcoes) : Promise.resolve(json(404, { codigo: "FORA_DA_FILA" }));
+      },
+    });
+    const assign = espiarLocation();
+    renderizar({ fila: PAREADO });
+    await avancarSegundos(9);
+    expect(leituras).toBe(0);
+    await avancarSegundos(1);
+    expect(leituras).toBe(1);
+    await avancarSegundos(12);
+    expect(assentosPedidos(espiao)).toBe(2);
+    if (destino === "abre") {
+      expect(assign).toHaveBeenCalledWith("/");
+    } else {
+      expect(screen.getByText("Você não está mais na fila.")).toBeVisible();
+      expect(status()).toHaveTextContent("O encontro não começou a tempo e você saiu da fila.");
+      await avancarSegundos(60);
+      expect(assentosPedidos(espiao)).toBe(2);
+      expect(assign).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("sessão expirada invalida os efeitos da fila", () => {
+  it("pareadoTardioNaoPedeAssentoEnquantoLoginCarrega", async () => {
+    vi.useFakeTimers();
+    const login = adiada<void>();
+    const espiao = prepararFetch({ "GET /api/fila": () => Promise.resolve(json(401)) });
+    const assign = espiarLocation();
+    const falso = renderizar({ loginPendente: login.promessa });
+    falso.reconectar();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    falso.emitir("fila.pareado", { encontroId: "enc-1", cenario: "terraco" });
+    window.dispatchEvent(new Event("online"));
+    await avancarSegundos(65);
+    expect(pedidos(espiao)).toEqual(["GET /api/fila"]);
+    expect(assign).not.toHaveBeenCalled();
+    login.resolver(undefined);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+  });
+
+  it.each(["resolve", "rejeita"] as const)("assentoPendenteQue %sDepoisDo401NaoVenceLogin", async (resultado) => {
+    vi.useFakeTimers();
+    const login = adiada<void>();
+    const assento = adiada<Response>();
+    const espiao = prepararFetch({
+      "POST /api/encontros/enc-1/assento": () => assento.promessa,
+      "GET /api/fila": () => Promise.resolve(json(401)),
+    });
+    const assign = espiarLocation();
+    const falso = renderizar({ fila: PAREADO, loginPendente: login.promessa });
+    falso.reconectar();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    if (resultado === "resolve") assento.resolver(json(200));
+    else assento.rejeitar(new TypeError("rede"));
+    await avancarSegundos(65);
+    expect(assign).not.toHaveBeenCalled();
+    expect(pedidos(espiao)).toEqual(["POST /api/encontros/enc-1/assento", "GET /api/fila"]);
+    login.resolver(undefined);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+  });
+
+  it.each(["resolve", "rejeita"] as const)("getDeRecuperacaoQue %sDepoisDo401NaoAgendaAssento", async (resultado) => {
+    vi.useFakeTimers();
+    const login = adiada<void>();
+    const leitura = adiada<Response>();
+    let leituras = 0;
+    const espiao = prepararFetch({
+      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(503)),
+      "GET /api/fila": () => (++leituras === 1 ? leitura.promessa : Promise.resolve(json(401))),
+    });
+    const assign = espiarLocation();
+    const falso = renderizar({ fila: PAREADO, loginPendente: login.promessa });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    falso.reconectar();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    if (resultado === "resolve") leitura.resolver(json(200, PAREADO));
+    else leitura.rejeitar(new TypeError("rede"));
+    await avancarSegundos(65);
+    expect(pedidos(espiao)).toEqual(["POST /api/encontros/enc-1/assento", "GET /api/fila", "GET /api/fila"]);
+    expect(assign).not.toHaveBeenCalled();
+    login.resolver(undefined);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+  });
+
+  it.each(["assento", "recuperação"] as const)("401NoPedidoDe %sTambemLevaAoLogin", async (origem) => {
+    vi.useFakeTimers();
+    const espiao = prepararFetch({
+      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(origem === "assento" ? 401 : 503)),
+      "GET /api/fila": () => Promise.resolve(json(401)),
+    });
+    espiarLocation();
+    renderizar({ fila: PAREADO });
+    await avancarSegundos(65);
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+    expect(assentosPedidos(espiao)).toBe(1);
+  });
+
+  it("sairPendenteNaoDesviaDoLoginNemRepoeCache", async () => {
+    vi.useFakeTimers();
+    const login = adiada<void>();
+    const saida = adiada<Response>();
+    prepararFetch({ "DELETE /api/fila": () => saida.promessa, "GET /api/fila": () => Promise.resolve(json(401)) });
+    const falso = renderizar({ loginPendente: login.promessa });
+    fireEvent.click(screen.getByRole("button", { name: "Sair da fila" }));
+    falso.reconectar();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    saida.resolver(json(204));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(falso.cliente.getQueryData(["fila"])).toBeUndefined();
+    login.resolver(undefined);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+  });
+
+  it("falhaTardiaAoEntrarNaoMostraErroDepoisDo401", async () => {
+    vi.useFakeTimers();
+    const login = adiada<void>();
+    const entrada = adiada<Response>();
+    prepararFetch({ "POST /api/fila": () => entrada.promessa, "GET /api/fila": () => Promise.resolve(json(401)) });
+    const falso = renderizar({ fila: null, loginPendente: login.promessa });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar na fila de novo" }));
+    falso.reconectar();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    entrada.rejeitar(new TypeError("rede"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    login.resolver(undefined);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
+  });
 });
