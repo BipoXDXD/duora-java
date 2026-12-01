@@ -3,6 +3,51 @@
 O merge exige revisão independente aprovada e todos os gates abaixo verdes para o commit
 e a base atuais. Nenhum comando de validação usa flags para pular testes ou formatação.
 
+## Área local e coordenação
+
+Todo novo código, worktree, clone, plano, relatório, captura, log e temporário do projeto fica
+dentro da raiz original do repositório. Use `.claude/tmp/<execucao>` para temporários e mantenha
+as evidências dentro dessa raiz, associadas ao SHA executado. Ferramentas, SDKs e caches globais
+normais continuam nos locais próprios; essa regra não exige migrá-los.
+
+O exemplo abaixo deduz a raiz original nos worktrees ligados ao mesmo diretório Git. Em clone
+independente, defina `DUORA_RAIZ` antes para a raiz original; o clone não cria outra âncora.
+As variáveis valem para esta sessão de comandos, sem alterar configuração global:
+
+```sh
+if [ -z "${DUORA_RAIZ:-}" ]; then
+  DUORA_RAIZ="$(git rev-parse --path-format=absolute --git-common-dir)"
+  DUORA_RAIZ="$(cd "$DUORA_RAIZ/.." && pwd -P)"
+fi
+mkdir -p "$DUORA_RAIZ/.claude/tmp" "$DUORA_RAIZ/.claude/locks"
+DUORA_EXECUCAO="$(mktemp -d "$DUORA_RAIZ/.claude/tmp/gate-XXXXXXXX")"
+export TMPDIR="$DUORA_EXECUCAO"
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Djava.io.tmpdir=\"$DUORA_EXECUCAO\""
+DUORA_LOCK="$DUORA_RAIZ/.claude/locks/duora-pesado.lock"
+```
+
+Após obter a janela coordenada, cada comando pesado local deve tomar esse mesmo lock, mesmo
+que rode em outro worktree. Lock livre não substitui a liberação da janela. Exemplo de execução
+limpa, com prevenção de suspensão no macOS:
+
+```sh
+(
+  until mkdir "$DUORA_LOCK" 2>/dev/null; do sleep 15; done
+  trap 'rmdir "$DUORA_LOCK"' EXIT
+  if command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -dims ./mvnw -B clean verify
+  else
+    ./mvnw -B clean verify
+  fi
+)
+```
+
+Não remova lock ou recursos de outra execução. Antes de `clean`, preserve fontes, relatórios e
+capturas necessários dentro da raiz, fora das pastas que o comando vai limpar. As instruções
+de coordenação acima são locais; os jobs da CI mantêm seus ambientes efêmeros próprios.
+
+## Gates obrigatórios
+
 | Gate obrigatório | Comando local | Job da CI |
 | --- | --- | --- |
 | Formatação, compilação, lint/build/Vitest, unidade e API Java | `./mvnw -B verify` | `verify` |
@@ -18,6 +63,18 @@ o job visual macOS prepara seu PostgreSQL efêmero conforme descrito abaixo. Loc
 configuração padrão continua usando Docker. Instale os navegadores da versão do Playwright
 declarada no POM antes dos gates de navegador. No desenvolvimento local, execute
 as suítes pesadas em série sob o lock global e com prevenção de suspensão da máquina.
+
+Após trocar de branch ou de conjunto de migrações, use uma execução limpa antes de atribuir
+resultados ao candidato: por exemplo, `./mvnw -B clean verify`,
+`./mvnw -B -Pvisual clean verify` e `./mvnw -B -Pe2e clean verify -Dnavegador=chromium`
+(analogamente para Firefox/WebKit), após preservar as evidências anteriores. A limpeza evita
+classes/resources/XMLs residuais; não altera a seleção de testes. Vincule comandos, fontes e
+relatórios ao SHA/base efetivamente executados.
+
+O run [46576197798](https://github.com/BipoXDXD/duora-java/actions/runs/46576197798),
+no SHA `a910dcf3ce445f4eaa2bde721a28f70dea1cb949`, concluiu o gate macOS com duas capturas e
+22 comparações, sem falhas/erros/skips, preservando os goldens. É evidência anterior à integração
+de múltiplas instâncias: cada novo candidato final precisa executar seu gate completo.
 
 ## Casos visuais e lifecycle
 

@@ -16,6 +16,17 @@ escolheu. Dá para voltar a ajustar e revelar de novo.
 |---|---|---|---|
 | ![Tela de entrada no celular](docs/capturas/entrada-390x844.webp) | ![Montagem do terraço no celular](docs/capturas/colocacao-390x844.webp) | ![Espera pela confirmação da outra pessoa no celular](docs/capturas/espera-390x844.webp) | ![Céu revelado no celular](docs/capturas/final-390x844.webp) |
 
+## Arquivos e execuções locais
+
+Todo código, worktree, clone, plano, relatório, captura, log e temporário do projeto deve ficar
+dentro da raiz original do repositório. Use `.claude/tmp/<execucao>` dessa raiz para `TMPDIR` e
+`java.io.tmpdir`, conforme a preparação em [Gates de merge](docs/gates-de-merge.md).
+Ferramentas, SDKs e caches globais normais continuam em seus locais próprios.
+
+Execuções pesadas locais precisam de janela coordenada e compartilham um único lock:
+`.claude/locks/duora-pesado.lock` na raiz original, inclusive entre worktrees e clones. Preserve
+fontes e evidências antes de uma limpeza autorizada; lock livre não libera a janela por si só.
+
 ## Experimentar localmente
 
 Pré-requisitos: JDK 25 e Docker (veja [Banco local](#banco-local)). O Maven vem pelo wrapper
@@ -133,6 +144,9 @@ instalado; por isso todo job e2e instala também o `chromium`.
 
 ## Deploy (Coolify)
 
+Os itens abaixo orientam a configuração do projeto; não são uma auditoria da instalação atual.
+O SHA efetivamente servido e a estratégia do primeiro rollout compartilhado não foram confirmados.
+
 A imagem de produção sai do `Dockerfile` da raiz (JRE 25 no Ubuntu 24.04, com o libvips 8.15 que o
 boot exige). A CI a constrói e confere no job `imagem` (`scripts/ci/checar-imagem.sh`).
 
@@ -145,12 +159,13 @@ boot exige). A CI a constrói e confere no job `imagem` (`scripts/ci/checar-imag
   domínio e exatamente essa origem no `Origin`, além do loopback. Não use labels do Traefik que
   reescrevam `Host` ou `Origin` (por exemplo, para `127.0.0.1:8080`): elas não são necessárias e
   anulam a checagem de mesma origem. Se existirem de deploys anteriores, remova-as.
-- **Tempo real:** `GET /api/eventos` é um stream SSE (ADR 0002). O Traefik do Coolify não
-  bufferiza respostas por padrão, e o servidor ainda manda `X-Accel-Buffering: no` e um
-  `stream.batimento` a cada 25 s. O `readTimeout` do entrypoint (60 s no Traefik v3) pode cortar o
-  stream: o cliente volta com `ultimoId` sem perder evento, mas reconecta a cada minuto. A métrica
-  `duora.eventos.aberturas` por minuto muito acima do número de pessoas online denuncia o corte;
-  nesse caso, ponha `readTimeout=0` no entrypoint.
+- **Tempo real:** `GET /api/eventos` é um stream SSE (ADR 0002). O servidor envia
+  `X-Accel-Buffering: no` e um `stream.batimento` a cada 25 s. Bufferização e timeout devem ser
+  conferidos no proxy efetivo; a configuração e a estratégia de rollout do Coolify não foram
+  verificadas nesta entrega. Se o proxy cortar o stream, o cliente tenta retomar com `ultimoId`
+  dentro do histórico disponível; fora dele recebe estado inicial. Não há promessa de reproduzir
+  todos os eventos intermediários. A métrica `duora.eventos.aberturas` ajuda a investigar
+  reconexões excessivas, sem diagnosticar sozinha a causa.
 - **Healthcheck:** a imagem declara `HEALTHCHECK` em `/actuator/health`. O Coolify só o usa com o
   Healthcheck do painel desligado; ligado, o do painel o substitui.
 - **Variáveis de ambiente** (a imagem já define `SPRING_PROFILES_ACTIVE=prod`,
@@ -172,16 +187,25 @@ boot exige). A CI a constrói e confere no job `imagem` (`scripts/ci/checar-imag
 
 - `game`: regras puras (composição, portão da primeira peça, confirmações, revelação), sem
   framework, testadas sem HTTP.
-- `room`: salas em memória com lock por sala e retrato imutável para leitura, controller REST
-  (`/api`), expiração por varredura agendada e respostas de erro em `application/problem+json`.
-  O contrato está descrito na própria API: visão sempre do ponto de vista de quem pede, `ETag` com
-  `304` no polling.
+- `room`: no protocolo compartilhado, PostgreSQL é a autoridade das salas anônimas, pareadas e
+  privadas. Cada operação reconstitui o modelo, aplica regras e grava snapshot e índices na mesma
+  transação, sob guarda global de registry; não depende de afinidade a uma JVM. REST (`/api`),
+  visão de quem pede, `ETag`/`304` e expiração permanecem. O snapshot contém apelidos, contas
+  autenticadas, assentos/reservas, contatos e estado do jogo. Detalhes, retenção e limites no
+  [ADR 0010](docs/adr/0010-estado-compartilhado-de-salas-e-streams.md).
+- `eventos`: SSE com limite global de três conexões por conta, leases e revogação no PostgreSQL.
+  Eventos duráveis têm histórico limitado; efêmeros usam uma mailbox temporária por conexão,
+  sem replay. Emissores e filas de transporte continuam locais. O protocolo e o prazo saudável
+  de fencing estão no [ADR 0002](docs/adr/0002-sse-e-post-para-tempo-real.md).
 - Frontend em React, TypeScript e Tailwind (`frontend/`), construído pelo Vite no build do Maven e
   servido pelo Spring em `/app/` (arquivos com hash, cache imutável); os binários de `/assets/` ficam
   em `src/main/resources/static`. Polling encadeado de 2 s com recuo em falhas (2, 4, 8 e 15 s), num
   chunk próprio.
-- Segurança: credencial em cookie `HttpOnly; SameSite=Strict` (o servidor guarda só o hash),
-  convite de uso único separado da credencial, mutações exigem o cabeçalho `X-Duora`, e `Origin` e
+- Segurança: credenciais de sessão e assento em cookies `HttpOnly; SameSite=Strict`, persistidas
+  só como resumos. O convite é um segredo separado: seu valor fica em claro enquanto precisa ser
+  reapresentado; a resposta idempotente da criação privada também guarda uma cópia, inclusive após
+  encerramento ou exclusão, até a coleta de retenção. Consumir/encerrar invalida o ingresso e não é
+  desfeito por recuperar essa resposta. Mutações exigem o cabeçalho `X-Duora`, e `Origin` e
   `Host` são conferidos contra o loopback e o domínio de `duora.url-publica` (proteção contra CSRF
   e DNS rebinding).
 
@@ -196,21 +220,39 @@ originais são grandes e ficam fora do Git.
 
 - Polling encadeado com `ETag` em vez de WebSocket: duas pessoas e mudanças lentas não pedem conexão aberta.
 - Sem Spring Security: cookie `SameSite=Strict`, conferência de `Origin` e o cabeçalho `X-Duora` cobrem o CSRF de uma API local.
-- Estado em memória: o terraço expira após 30 minutos sem ação e não precisa sobreviver a um reinício.
+- Estado compartilhado em PostgreSQL: salas expiram logicamente após 30 minutos sem ação válida;
+  consultar não renova esse prazo. O protocolo novo permite retomar entre nós que o implementam,
+  sujeito aos testes de integração e aos limites de transição do ADR 0010.
 - Câmera ortográfica no Blender: cada prop vira um único sprite, que serve em qualquer lugar do piso sem distorção.
 
 ## Limitações
 
 - Em desenvolvimento, escuta só em `127.0.0.1`; a imagem de produção escuta em todas as interfaces
   do contêiner (veja [Deploy (Coolify)](#deploy-coolify)).
-- O estado fica em memória: reiniciar o servidor apaga todas as salas.
-- Não há contas nem histórico: a identidade é o cookie da sessão, e o terraço expira após 30
-  minutos sem ação.
+- A primeira transição da versão antiga, com salas anônimas em memória, para o protocolo
+  compartilhado não importa essa memória nem garante continuidade dessas salas. Dois nós novos
+  não provam compatibilidade com um nó antigo. Rollout e versão efetiva em produção não foram
+  confirmados; não há alteração de infraestrutura nesta entrega.
+- Há contas, perfis, sessões e históricos técnicos mínimos. Encerrar uma sala remove o snapshot,
+  o convite reapresentável e os vínculos diretos de conta quando a gravação confirma; mantém
+  metadados de encerramento e hashes de assento em uma lápide. Respostas idempotentes e eventos
+  têm retenção própria. Não há promessa de anonimização irreversível ou eliminação imediata de
+  todas as cópias, backups ou registros de recuperação do banco.
+- Mutações de até 80 registros de sala são serializadas no banco. Coordenação SSE acrescenta
+  SQL periódico e por envelope; múltiplos nós não implicam throughput linear ou disponibilidade
+  durante falha do banco. Não há benchmark de capacidade nesta entrega.
+- Revogação em até 3 s é o contrato de fencing lógico e acionamento de encerramento com banco,
+  pool e agendador saudáveis. Não é prazo físico de entrega ou retirada de bytes já autorizados,
+  bufferizados ou em voo.
 
 ## Status
 
-A demonstração está completa e testada. Faltam o aceite visual da arte e do áudio e o playtest com
-duas pessoas.
+A documentação descreve o candidato de salas e streams compartilhados. A integração das frentes,
+as provas com duas portas HTTP e os gates completos do SHA/base finais ainda precisam ser
+confirmados; compilar ou passar um foco não substitui essa prova. O gate visual macOS do candidato
+anterior passou duas capturas e 22 comparações com a referência histórica intacta; ele não aprova
+por herança a integração nova. Consulte os [gates de merge](docs/gates-de-merge.md).
+O aceite humano de arte/áudio e o playtest com duas pessoas continuam separados da validação técnica.
 
 ## Para onde vai
 
