@@ -722,6 +722,7 @@ export function criarSessao({
       throw erro;
     }
     if (
+      erro.codigo === "RESPOSTA_INVALIDA" ||
       CODIGOS_SEM_SALA.has(erro.codigo) ||
       (acesso === "conta" && (erro.status === 401 || erro.codigo === "FORA_DE_ENCONTRO"))
     ) {
