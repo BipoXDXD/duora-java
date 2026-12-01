@@ -52,8 +52,7 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertThat(consultar(noB.salas(), ana).parceiro().nome()).isEqualTo("Bruno");
     sala(noA.salas(), ana).tocarAbertura(Assento.A);
     sala(noB.salas(), bruno).tocarAbertura(Assento.B);
-    sala(noB.salas(), ana)
-        .colocar(Assento.A, Terraco.TELESCOPIO, Optional.of(Terraco.C1), 0);
+    sala(noB.salas(), ana).colocar(Assento.A, Terraco.TELESCOPIO, Optional.of(Terraco.C1), 0);
 
     Visao depois = consultar(noA.salas(), bruno);
     assertThat(depois.versao()).isEqualTo(1);
@@ -68,7 +67,8 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     var ana = contas.criarAtiva().id();
     var bruno = contas.criarAtiva().id();
     String id =
-        noA.salas().criarPareada(ana, Apelido.de("Ana"), bruno, Apelido.de("Bruno"), Terraco.CENARIO);
+        noA.salas()
+            .criarPareada(ana, Apelido.de("Ana"), bruno, Apelido.de("Bruno"), Terraco.CENARIO);
     Salas.Entrada primeira = assertDoesNotThrow(() -> noB.salas().reivindicar(id, ana));
     Salas.Entrada segunda = noA.salas().reivindicar(id, ana);
 
@@ -95,7 +95,8 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertThat(noB.salas().presente(criada.id(), bruno)).isFalse();
     assertThat(consultar(noA.salas(), entrada).convite()).isNull();
     assertThat(consultar(noA.salas(), entrada).parceiro()).isNull();
-    assertThat(noB.salas().reivindicar(criada.id(), bruno).visao().parceiro().nome()).isEqualTo("Ana");
+    assertThat(noB.salas().reivindicar(criada.id(), bruno).visao().parceiro().nome())
+        .isEqualTo("Ana");
   }
 
   @Test
@@ -104,7 +105,8 @@ class SalasCompartilhadasTest extends BancoDeTeste {
       (i % 2 == 0 ? noA : noB).salas().criar(Apelido.de("Visitante"), Terraco.CENARIO);
     }
 
-    assertCodigo(() -> noB.salas().criar(Apelido.de("Outra"), Terraco.CENARIO), Codigo.LIMITE_SALAS);
+    assertCodigo(
+        () -> noB.salas().criar(Apelido.de("Outra"), Terraco.CENARIO), Codigo.LIMITE_SALAS);
     assertThat(noA.salas().total()).isEqualTo(20);
     assertThat(noB.salas().total()).isEqualTo(20);
   }
@@ -174,12 +176,14 @@ class SalasCompartilhadasTest extends BancoDeTeste {
   }
 
   private static Visao consultar(Salas salas, Salas.Entrada entrada) {
-    Salas.Assentado assentado = assertDoesNotThrow(() -> salas.localizar(Optional.of(entrada.token())));
+    Salas.Assentado assentado =
+        assertDoesNotThrow(() -> salas.localizar(Optional.of(entrada.token())));
     return assentado.sala().consultar(assentado.assento());
   }
 
   private static void assertCodigo(Runnable acao, Codigo esperado) {
     assertThatThrownBy(acao::run)
-        .isInstanceOfSatisfying(ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(esperado));
+        .isInstanceOfSatisfying(
+            ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(esperado));
   }
 }
