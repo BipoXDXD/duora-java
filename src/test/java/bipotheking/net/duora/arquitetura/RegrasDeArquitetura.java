@@ -49,8 +49,9 @@ public final class RegrasDeArquitetura {
         .resideOutsideOfPackages(
             "..web..",
             "..infra..",
-            // room/ é o terraço anônimo legado, ainda sem camadas; sai desta exceção na Etapa 5.
-            raiz + ".room..")
+            // A migração incremental conserva o terraço legado aqui; a extração de camadas da
+            // Task 1 da Etapa 5 ainda está pendente, com a mesma exceção anterior de room/.
+            raiz + ".encontro..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(

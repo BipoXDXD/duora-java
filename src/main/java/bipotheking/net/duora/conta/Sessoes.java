@@ -3,8 +3,10 @@ package bipotheking.net.duora.conta;
 import bipotheking.net.duora.conta.dominio.RepositorioDeSessoes;
 import bipotheking.net.duora.conta.dominio.RepositorioDeSessoes.SessaoGravada;
 import bipotheking.net.duora.conta.dominio.Token;
+import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.nucleo.Origem;
+import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -77,6 +80,31 @@ public class Sessoes {
         .map(sessao ->
             new SessaoAtiva(
                 sessao.id(), sessao.conta(), sessao.estado(), renovar(sessao, origem, agora)));
+  }
+
+  /**
+   * Revalida o contexto autenticado dentro da transação do efeito. O chamador toma antes a guarda
+   * do encontro; o SHARE da sessão impede que logout/revogação ultrapassem uma ação já autorizada.
+   */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void conferir(SessaoAtiva contexto) {
+    SessaoGravada atual =
+        repositorio
+            .travar(contexto.id(), contexto.conta())
+            .orElseThrow(
+                () -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar."));
+    // O lock pode ter esperado uma revogação ou renovação: leia o relógio só depois dele.
+    if (!atual.expiraEm().isAfter(relogio.instant())) {
+      throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
+    }
+    if (!atual.estado().disponivel()) {
+      throw new ErroDeNegocio(
+          CodigoSessao.CONTA_INDISPONIVEL, CodigoSessao.CONTA_INDISPONIVEL.mensagem());
+    }
+    if (!atual.estado().cadastroConcluido()) {
+      throw new ErroDeNegocio(
+          CodigoSessao.CADASTRO_INCOMPLETO, CodigoSessao.CADASTRO_INCOMPLETO.mensagem());
+    }
   }
 
   /** Apaga a sessão do token (logout). Token desconhecido não faz nada. */
