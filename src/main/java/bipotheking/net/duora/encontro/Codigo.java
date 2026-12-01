@@ -9,7 +9,7 @@ enum Codigo implements CodigoDeErro {
   SEM_ASSENTO(TipoDeErro.NAO_AUTENTICADO, "Sem assento"),
   SALA_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Encontro inexistente"),
   CONVITE_INVALIDO(TipoDeErro.NAO_ENCONTRADO, "Convite inválido"),
-  SALA_ENCERRADA(TipoDeErro.ENCERRADO, "Encontro encerrada"),
+  SALA_ENCERRADA(TipoDeErro.ENCERRADO, "Encontro encerrado"),
   PECA_ALHEIA(TipoDeErro.PROIBIDO, "Peça alheia"),
   LUGAR_OCUPADO(TipoDeErro.CONFLITO, "Lugar ocupado"),
   VERSAO_OBSOLETA(TipoDeErro.CONFLITO, "Versão obsoleta"),
