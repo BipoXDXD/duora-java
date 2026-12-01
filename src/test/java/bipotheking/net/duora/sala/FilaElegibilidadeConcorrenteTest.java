@@ -1,6 +1,7 @@
 package bipotheking.net.duora.sala;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -77,11 +79,8 @@ class FilaElegibilidadeConcorrenteTest extends BancoDeTeste {
 
     continuar.countDown();
 
-    entrada
-        .get(10, TimeUnit.SECONDS)
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.codigo").value("PERFIL_INCOMPLETO"));
-    assertSemFilaNemEventos(conta);
+    assertRecusaSemFilaNemEventos(
+        conta, entrada.get(10, TimeUnit.SECONDS).andReturn(), "PERFIL_INCOMPLETO");
   }
 
   @Test
@@ -97,11 +96,8 @@ class FilaElegibilidadeConcorrenteTest extends BancoDeTeste {
 
     continuar.countDown();
 
-    entrada
-        .get(10, TimeUnit.SECONDS)
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.codigo").value("CONTA_PAUSADA"));
-    assertSemFilaNemEventos(conta);
+    assertRecusaSemFilaNemEventos(
+        conta, entrada.get(10, TimeUnit.SECONDS).andReturn(), "CONTA_PAUSADA");
   }
 
   private Future<ResultActions> iniciarEntradaComLeituraPausada(ContaDeTeste conta) {
@@ -187,18 +183,39 @@ class FilaElegibilidadeConcorrenteTest extends BancoDeTeste {
   }
 
   private void assertSemFilaNemEventos(ContaDeTeste conta) {
-    assertThat(
-            jdbc.sql("select count(*) from fila_espera where conta_id = :conta")
-                .param("conta", conta.id().valor())
-                .query(Long.class)
-                .single())
-        .isZero();
-    assertThat(
-            jdbc.sql("select count(*) from evento_conta where conta_id = :conta")
-                .param("conta", conta.id().valor())
-                .query(Long.class)
-                .single())
-        .isZero();
+    assertThat(linhasNaFila(conta)).isZero();
+    assertThat(eventosDaConta(conta)).isZero();
+  }
+
+  /** Lê as duas contagens antes das assertions HTTP, para uma recusa ausente não esconder SQL. */
+  private void assertRecusaSemFilaNemEventos(
+      ContaDeTeste conta, MvcResult resposta, String codigo) {
+    long linhas = linhasNaFila(conta);
+    long eventos = eventosDaConta(conta);
+    assertSoftly(soft -> {
+      soft.assertThatCode(() -> status().isUnprocessableContent().match(resposta))
+          .as("status HTTP da entrada recusada")
+          .doesNotThrowAnyException();
+      soft.assertThatCode(() -> jsonPath("$.codigo").value(codigo).match(resposta))
+          .as("código da entrada recusada")
+          .doesNotThrowAnyException();
+      soft.assertThat(linhas).as("linhas na fila após a recusa").isZero();
+      soft.assertThat(eventos).as("eventos após a recusa").isZero();
+    });
+  }
+
+  private long linhasNaFila(ContaDeTeste conta) {
+    return jdbc.sql("select count(*) from fila_espera where conta_id = :conta")
+        .param("conta", conta.id().valor())
+        .query(Long.class)
+        .single();
+  }
+
+  private long eventosDaConta(ContaDeTeste conta) {
+    return jdbc.sql("select count(*) from evento_conta where conta_id = :conta")
+        .param("conta", conta.id().valor())
+        .query(Long.class)
+        .single();
   }
 
   private static Cookie cookieDe(ContaDeTeste conta) {
