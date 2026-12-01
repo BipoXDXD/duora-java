@@ -34,7 +34,7 @@
 
 Prefixo Java: `src/main/java/bipotheking/net/duora/`; testes usam `src/test/java/bipotheking/net/duora/`.
 
-- **Frente salas (T1–T2):** `room/**`, `sala/AberturaDeEncontro.java`, `sala/CicloDePareamento.java`, `sala/ConvitesPrivados.java`, `sala/infra/SalaAoExcluirConta.java`, V56 e testes correspondentes. Dono da ordem registry antes da fila. Não muda eventos, conta ou configuração global.
+- **Frente salas (T1–T2):** `room/**`, `sala/AberturaDeEncontro.java`, `sala/CicloDePareamento.java`, `sala/EncontrosPrivados.java`, `sala/infra/SalaAoExcluirConta.java`, V56 e testes correspondentes. Dono da ordem registry antes da fila. Não muda eventos, conta ou configuração global.
 - **Frente streams (T3–T4):** `eventos/**`, `conta/SessaoAtiva.java`, `conta/Sessoes.java`, resolução da conta na web, V57, configuração do pool e testes correspondentes. Não muda `room/**` nem `CicloDePareamento`.
 - **Integração (T5–T6):** após integrar as duas frentes, conecta o batch de presença no ciclo, cria prova HTTP dupla, atualiza documentação/legal e resolve ajustes concretos dos gates. Não há duas pessoas editando o mesmo arquivo simultaneamente.
 - Frentes partem da mesma base com este contrato. T1→T2 e T3→T4 são sequenciais dentro de cada frente; as frentes são independentes até T5. Revisões podem rejeitar uma entrega sem rejeitar a outra.
@@ -54,7 +54,7 @@ Prefixo Java: `src/main/java/bipotheking/net/duora/`; testes usam `src/test/java
 
 ### Task 2: Operações atômicas de sala e integração de encontros
 
-**Files:** modificar `room/Salas.java`, `room/SalaController.java`, `room/PonteDeEncontros.java`, `room/Varredor.java`, `sala/AberturaDeEncontro.java`, `sala/CicloDePareamento.java`, `sala/ConvitesPrivados.java`, `sala/infra/SalaAoExcluirConta.java`; adaptar testes `room/**`, `sala/CicloDePareamentoTest.java`, `sala/infra/SalaAoExcluirContaTest.java` e `sala/ExclusaoConcorrenteDoConviteTest.java` onde estiverem. Criar `room/SalasCompartilhadasTest.java`.
+**Files:** modificar `room/Salas.java`, `room/SalaController.java`, `room/PonteDeEncontros.java`, `room/Varredor.java`, `sala/AberturaDeEncontro.java`, `sala/CicloDePareamento.java`, `sala/EncontrosPrivados.java`, `sala/infra/SalaAoExcluirConta.java`; adaptar testes `room/**`, `sala/CicloDePareamentoTest.java`, `sala/infra/SalaAoExcluirContaTest.java` e `sala/ExclusaoConcorrenteDoConviteTest.java` onde estiverem. Criar `room/SalasCompartilhadasTest.java`.
 
 **Interfaces:** consumir T1; implementar todas as assinaturas públicas `Salas` da spec, sem retorno de `Sala/Assentado`. Acrescentar `void AberturaDeEncontro.travarEstado()` MANDATORY. As demais assinaturas públicas de `AberturaDeEncontro` e `OcupacaoDeEncontros` não mudam. T5 poderá chamar `CanalDeEventos.conectadas` no ciclo após T3, mas T2 preserva por enquanto a chamada singular existente.
 
@@ -108,7 +108,7 @@ Prefixo Java: `src/main/java/bipotheking/net/duora/`; testes usam `src/test/java
 
 ### Task 6: Documentação honesta e gates do candidato completo
 
-**Files:** `README.md`, `docs/adr/0002-sse-e-post-para-tempo-real.md`, novo `docs/adr/0007-estado-compartilhado-de-salas-e-streams.md` se número livre, `src/main/resources/legal/privacidade.md`, `docs/gates-de-merge.md` se necessário; CI/pom somente para correções demonstradas. Handoff/ledger/pacote de veto ficam locais e fora do commit.
+**Files:** `README.md`, `docs/adr/0002-sse-e-post-para-tempo-real.md`, novo `docs/adr/0010-estado-compartilhado-de-salas-e-streams.md`, `src/main/resources/legal/privacidade.md`, `docs/gates-de-merge.md` se necessário; CI/pom somente para correções demonstradas. Handoff/ledger/pacote de veto ficam locais e fora do commit.
 
 - [ ] Atualizar promessa de memória/singleton/efêmeros: dados mínimos efetivamente persistidos, prazos lógicos/limpeza, cópia idempotente P1D e limpeza03:30, backup/WAL não comprovados, nenhuma alegação de eliminação física. Descrever serialização global, custo SQL/pool e limite saudável de revogação com bytes já em voo.
 - [ ] Documentar primeira transição de aplicação antiga sem protocolo para versão compartilhada; prova de dois nós novos não prova continuidade da memória antiga. Revisão final confronta rollout efetivo sem alterar infraestrutura autonomamente. Conferir data local da política no candidato real, sem data de merge presumida.
