@@ -69,12 +69,14 @@ class SalaApiTest {
   }
 
   @Autowired private MockMvc mvc;
+  @Autowired private org.springframework.jdbc.core.simple.JdbcClient jdbc;
   @Autowired private RelogioDeTeste relogio;
   @Autowired private Varredor varredor;
 
   /** Salas de outros testes expiram e deixam de contar no limite. */
   @BeforeEach
   void esgotarSalasAnteriores() {
+    jdbc.sql("delete from sala_compartilhada").update();
     relogio.avancar(Duration.ofHours(1));
   }
 

@@ -43,8 +43,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Um ciclo da fila: tira quem sumiu da tela ou deixou de poder esperar, acompanha os pares que
  * ainda não chegaram ao encontro, junta os compatíveis até a capacidade e avisa cada um. Roda numa
- * transação curta, sem chamada externa (as salas são memória), e só um ciclo por vez, em qualquer
- * instância (trava consultiva do PostgreSQL).
+ * transação curta, sem chamada externa (salas compartilham o mesmo banco), e só um ciclo por vez,
+ * em qualquer instância (trava consultiva do PostgreSQL).
  *
  * <p>Se a transação reverte, as salas que o ciclo abriu são canceladas, e nenhum aviso sai (os
  * eventos são gravados na mesma transação). Uma recusa conhecida da abertura (o teto de salas da
@@ -123,7 +123,7 @@ public class CicloDePareamento {
    * Roda um ciclo. Outro ciclo com a trava faz este voltar sem mexer em nada.
    *
    * @throws RuntimeException o que derrubou a transação (nada fica gravado e as salas abertas por
-   *     este ciclo são canceladas)
+   *     este ciclo são desfeitas pelo banco)
    */
   public void executar() {
     Timer.Sample amostra = Timer.start(metricas);
@@ -144,6 +144,7 @@ public class CicloDePareamento {
     if (!repositorio.travarCiclo()) {
       return false;
     }
+    abertura.travarEstado();
     Abertas abertas = new Abertas();
     Instant agora = relogio.instant();
     List<EntradaNaFila> lote = repositorio.travarLote(config.lote());
@@ -388,27 +389,10 @@ public class CicloDePareamento {
         });
   }
 
-  /**
-   * As salas abertas por este ciclo. Nasce no começo da transação e se registra nela: se a
-   * transação reverte, por qualquer motivo, cancela as salas.
-   */
+  /** As salas abertas por este ciclo, contadas somente após commit. O rollback é do banco. */
   private final class Abertas {
 
     private final List<String> ids = new ArrayList<>();
-
-    Abertas() {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-              // Revertida ou com o commit em dúvida: uma sala cancelada à toa volta pelo próximo
-              // ciclo, que devolve à fila os pares de encontro inativo.
-              if (status != STATUS_COMMITTED) {
-                cancelar();
-              }
-            }
-          });
-    }
 
     void registrar(String encontroId) {
       ids.add(encontroId);
@@ -416,16 +400,6 @@ public class CicloDePareamento {
 
     int quantas() {
       return ids.size();
-    }
-
-    private void cancelar() {
-      for (String id : ids) {
-        try {
-          abertura.cancelar(id);
-        } catch (RuntimeException falha) {
-          LOG.error("Sala aberta por um ciclo revertido não foi cancelada", falha);
-        }
-      }
     }
   }
 }

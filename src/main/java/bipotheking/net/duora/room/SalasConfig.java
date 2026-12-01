@@ -8,6 +8,11 @@ import org.springframework.context.annotation.Configuration;
 class SalasConfig {
 
   @Bean
+  TempoDasSalas tempoDasSalas(RepositorioDeSalas repositorio) {
+    return repositorio::agora;
+  }
+
+  @Bean
   LimitesSala limitesSala(ConfigDoPareamento pareamento) {
     LimitesSala padrao = LimitesSala.PADRAO;
     return new LimitesSala(

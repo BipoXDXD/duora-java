@@ -2,51 +2,58 @@ package bipotheking.net.duora.room;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.game.Assento;
+import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Cenario;
+import bipotheking.net.duora.game.Lugar;
+import bipotheking.net.duora.game.Peca;
+import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.room.RepositorioDeSalas.Registro;
 import bipotheking.net.duora.sala.CodigoSala;
+import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Registro das salas em memória, indexado pelo resumo SHA-256 dos tokens de assento e de convite.
- * Os convites privados (entre contas) têm um índice próprio, separado do terraço anônimo: um
- * convite de um não abre a sala do outro.
- */
+/** Fachada transacional. O PostgreSQL é a única autoridade; modelos vivem só nesta operação. */
 @Component
 class Salas {
-
   private static final Logger LOG = LoggerFactory.getLogger(Salas.class);
-
-  private final Clock relogio;
+  private final RepositorioDeSalas repositorio;
+  private final TempoDasSalas tempo;
   private final LimitesSala limites;
-  private final Set<Sala> todas = ConcurrentHashMap.newKeySet();
-  private final Map<String, Sala> porAssento = new ConcurrentHashMap<>();
-  private final Map<String, Sala> porConvite = new ConcurrentHashMap<>();
-  private final Map<String, Sala> porConvitePrivado = new ConcurrentHashMap<>();
+  private final CatalogoDeCenarios catalogo;
+  private final TransactionTemplate transacao;
 
-  Salas(Clock relogio, LimitesSala limites) {
-    this.relogio = relogio;
+  Salas(
+      RepositorioDeSalas repositorio,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao) {
+    this.repositorio = repositorio;
+    this.tempo = tempo;
     this.limites = limites;
+    this.catalogo = catalogo;
+    this.transacao = transacao;
   }
 
-  /** Pessoa já sentada numa sala, identificada pelo cookie. */
-  record Assentado(Sala sala, Assento assento) {}
-
-  /** A sala privada recém-criada e o convite dela, que só quem criou recebe. */
   record Privada(String id, Convite convite) {}
 
-  /** Quem entrou pelo convite privado: a sala e a conta que a criou. */
   record EntradaPrivada(String id, ContaId criador, Cenario cenario) {}
 
-  /** Resultado de criar ou entrar: o token vai só para o cookie. */
   record Entrada(String token, Visao visao) {
     @Override
     public String toString() {
@@ -54,241 +61,433 @@ class Salas {
     }
   }
 
-  /**
-   * Cria a sala de A no cenário dado. Sincronizado para que a contagem e o registro sejam um passo
-   * só. No teto de memória, a lápide mais antiga é descartada para abrir espaço.
-   */
-  synchronized Entrada criar(Apelido apelido, Cenario cenario) {
-    if (total(false) >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga(false);
-    }
-    long ativas = todas.stream().filter(sala -> !sala.deContas() && sala.ativa()).count();
-    if (ativas >= limites.maximoSalas() || total(false) >= limites.maximoTotal()) {
-      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
-    }
-    String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
-    Convite convite = Convite.novo();
-    Participante criador = Participante.anonimo(Assento.A, apelido, Segredos.resumo(token));
-    Sala sala = new Sala(Segredos.novoIdDeSala(), criador, convite, cenario, relogio, limites);
-    todas.add(sala);
-    porAssento.put(criador.resumoToken(), sala);
-    porConvite.put(convite.resumo(), sala);
-    LOG.info("Sala {} criada ({} ativas, {} no total)", sala.id(), ativas + 1, todas.size());
-    return new Entrada(token, sala.consultar(Assento.A));
+  private record Resposta<T>(@Nullable T valor, @Nullable ErroApi erro) {}
+
+  /** Exige transação do orquestrador, antes de ele travar fila/histórico. */
+  void travarEstado() {
+    repositorio.travarEstado();
   }
 
-  /**
-   * Cria a sala de duas contas: A criadora, B reservado, os dois com tokens descartados até
-   * reivindicarem. Conta só no teto de memória, não nas vagas do terraço anônimo, e fica fora do
-   * índice de convites.
-   */
-  synchronized String criarPareada(
-      ContaId a, Apelido apelidoA, ContaId b, Apelido apelidoB, Cenario cenario) {
-    exigirSemEncontro(a);
-    exigirSemEncontro(b);
-    if (total(true) >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga(true);
-    }
-    if (total(true) >= limites.maximoTotal()) {
-      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
-    }
-    Participante criador = new Participante(Assento.A, apelidoA, resumoDescartado(), a);
-    Participante reservado = new Participante(Assento.B, apelidoB, resumoDescartado(), b);
-    Sala sala =
-        Sala.pareada(Segredos.novoIdDeSala(), criador, reservado, cenario, relogio, limites);
-    todas.add(sala);
-    LOG.info("Sala {} pareada criada ({} no total)", sala.id(), todas.size());
-    return sala.id();
+  Entrada criar(Apelido apelido, Cenario cenario) {
+    return executar(agora -> {
+      prepararCota(false, agora);
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Convite convite = Convite.novo();
+      Participante a = Participante.anonimo(Assento.A, apelido, Segredos.resumo(token));
+      Sala sala = new Sala(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
+      Visao visao = sala.consultar(Assento.A);
+      repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "ANONIMA");
+      return new Entrada(token, visao);
+    });
   }
 
-  /**
-   * Cria a sala privada da conta: A com token descartado até reivindicar, B vago até alguém entrar
-   * pelo convite. Como a pareada, conta só no teto de memória. A conta já em encontro é conferida
-   * aqui, no mesmo passo da criação, para duas criações simultâneas não abrirem duas salas.
-   *
-   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code JA_EM_ENCONTRO}
-   */
-  synchronized Privada criarPrivada(ContaId criador, Apelido apelido, Cenario cenario) {
-    exigirSemEncontro(criador);
-    if (total(true) >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga(true);
-    }
-    if (total(true) >= limites.maximoTotal()) {
-      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
-    }
-    Convite convite = Convite.novo();
-    Participante dono = new Participante(Assento.A, apelido, resumoDescartado(), criador);
-    Sala sala = Sala.privada(Segredos.novoIdDeSala(), dono, convite, cenario, relogio, limites);
-    todas.add(sala);
-    porConvitePrivado.put(convite.resumo(), sala);
-    LOG.info("Sala {} privada criada ({} no total)", sala.id(), todas.size());
-    return new Privada(sala.id(), convite);
+  String criarPareada(ContaId a, Apelido apelidoA, ContaId b, Apelido apelidoB, Cenario cenario) {
+    return executar(agora -> {
+      prepararCota(true, agora);
+      exigirSemEncontro(a, agora);
+      exigirSemEncontro(b, agora);
+      Participante criador = new Participante(Assento.A, apelidoA, resumoDescartado(), a);
+      Participante reservado = new Participante(Assento.B, apelidoB, resumoDescartado(), b);
+      Sala sala =
+          Sala.pareada(
+              Segredos.novoIdDeSala(), criador, reservado, cenario, relogio(agora), limites);
+      repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "PAREADA");
+      return sala.id();
+    });
   }
 
-  /** Quem criou a sala do convite privado, enquanto ela espera o convidado. */
+  Privada criarPrivada(ContaId conta, Apelido apelido, Cenario cenario) {
+    return executar(agora -> {
+      varrer(agora);
+      exigirSemEncontro(conta, agora);
+      prepararCota(true, agora);
+      Convite convite = Convite.novo();
+      Participante a = new Participante(Assento.A, apelido, resumoDescartado(), conta);
+      Sala sala =
+          Sala.privada(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
+      repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "PRIVADA");
+      return new Privada(sala.id(), convite);
+    });
+  }
+
+  Entrada entrar(@Nullable String convite, Apelido apelido) {
+    return executar(agora -> {
+      Registro registro =
+          Optional.ofNullable(convite)
+              .flatMap(valor -> repositorio.porConvite("ANONIMA", Segredos.resumo(valor)))
+              .orElseThrow(() -> new ErroApi(Codigo.CONVITE_INVALIDO, "Este convite não vale."));
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Participante b = Participante.anonimo(Assento.B, apelido, Segredos.resumo(token));
+      Visao visao = transformar(registro, agora, sala -> sala.entrar(b));
+      return new Entrada(token, visao);
+    });
+  }
+
+  EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
+    return executar(agora -> {
+      varrer(agora);
+      Registro registro =
+          repositorio
+              .porConvite("PRIVADA", Segredos.resumo(convite))
+              .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+      exigirSemEncontro(convidado, agora);
+      return transformar(
+          registro,
+          agora,
+          sala -> {
+            ContaId criador = sala.contaDoCriador().orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+            sala.receberConvidado(
+                new Participante(Assento.B, apelido, resumoDescartado(), convidado));
+            return new EntradaPrivada(sala.id(), criador, sala.cenario());
+          });
+    });
+  }
+
   Optional<ContaId> criadorDoConvite(String convite) {
-    return Optional.ofNullable(porConvitePrivado.get(Segredos.resumo(convite)))
+    Instant agora = tempo.agora();
+    return repositorio
+        .porConvite("PRIVADA", Segredos.resumo(convite))
+        .filter(r -> r.encerradaEm() == null)
+        .map(r -> restaurar(r, agora))
         .filter(Sala::aguardandoConvidado)
         .flatMap(Sala::contaDoCriador);
   }
 
-  /**
-   * Reserva B da sala do convite privado para a conta; o convite sai do índice (uso único).
-   * Sincronizado para duas entradas com o mesmo convite não passarem as duas.
-   *
-   * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code CONVITE_INVALIDO} se o convite não
-   *     existe, já foi usado ou a sala encerrou; {@code JA_EM_ENCONTRO} se o convidado já está num
-   *     encontro (conferido aqui, para duas entradas simultâneas não o porem em duas salas)
-   */
-  synchronized EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
-    Sala sala =
-        Optional.ofNullable(porConvitePrivado.get(Segredos.resumo(convite)))
-            .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
-    exigirSemEncontro(convidado);
-    ContaId criador = sala.contaDoCriador().orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
-    sala.receberConvidado(new Participante(Assento.B, apelido, resumoDescartado(), convidado));
-    porConvitePrivado.remove(sala.resumoConvite(), sala);
-    return new EntradaPrivada(sala.id(), criador, sala.cenario());
+  Entrada reivindicar(String salaId, ContaId conta) {
+    return executar(agora -> {
+      Registro registro =
+          repositorio
+              .porId(salaId)
+              .filter(r -> r.deContas() && r.encerradaEm() == null)
+              .orElseThrow(CodigoSala.ENCONTRO_INEXISTENTE::erro);
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Visao visao =
+          transformar(
+              registro, agora, sala -> sala.reivindicar(conta, Segredos.resumo(token)).visao());
+      return new Entrada(token, visao);
+    });
   }
 
-  /**
-   * Desfaz a entrada do convidado na sala privada e põe o convite de volta no índice. Não faz nada
-   * se o convidado já reivindicou o assento ou a sala encerrou.
-   */
-  synchronized void devolverConvite(String salaId, ContaId convidado) {
-    porId(salaId)
-        .filter(sala -> sala.devolverConvite(convidado))
-        .ifPresent(sala -> porConvitePrivado.put(sala.resumoConvite(), sala));
+  Visao consultar(Optional<String> token) {
+    return comAssento(token, (sala, assento) -> sala.consultar(assento));
   }
 
-  private void exigirSemEncontro(ContaId conta) {
-    if (salaAtivaDe(conta).isPresent()) {
+  Visao colocar(
+      Optional<String> token,
+      @Nullable String pecaId,
+      @Nullable String lugarId,
+      @Nullable Long versao) {
+    return comAssento(
+        token,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Optional<Lugar> destino = Optional.ofNullable(lugarId).map(id -> lugar(cenario, id));
+          long atual = obrigatorio(versao);
+          return (sala, assento) -> sala.colocar(assento, peca, destino, atual);
+        });
+  }
+
+  Visao sinalizar(Optional<String> token, @Nullable String pecaId, @Nullable String lugarId) {
+    return comAssento(
+        token,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Lugar destino = lugar(cenario, lugarId);
+          return (sala, assento) -> sala.sinalizar(assento, peca, destino);
+        });
+  }
+
+  Visao confirmar(Optional<String> token, @Nullable Boolean pronto, @Nullable Long versao) {
+    return comAssento(
+        token,
+        cenario -> {
+          long atual = obrigatorio(versao);
+          boolean confirmado = obrigatorio(pronto);
+          return (sala, assento) -> sala.confirmar(assento, confirmado, atual);
+        });
+  }
+
+  Visao pedirAjuste(Optional<String> token) {
+    return comAssento(token, Sala::pedirAjuste);
+  }
+
+  Visao recusarAjuste(Optional<String> token) {
+    return comAssento(token, Sala::recusarAjuste);
+  }
+
+  Visao tocarAbertura(Optional<String> token) {
+    return comAssento(token, Sala::tocarAbertura);
+  }
+
+  void sair(Optional<String> token) {
+    executar(agora -> {
+      Registro registro = localizar(token);
+      if (registro.encerradaEm() == null) {
+        transformar(
+            registro,
+            agora,
+            sala -> {
+              sala.sair();
+              return null;
+            });
+      } else if (!agora.isBefore(registro.encerradaEm().plus(limites.lapide()))) {
+        throw inexistente();
+      }
+      return null;
+    });
+  }
+
+  Optional<String> salaAtivaDe(ContaId conta) {
+    return salaAtivaDe(conta, tempo.agora());
+  }
+
+  private Optional<String> salaAtivaDe(ContaId conta, Instant agora) {
+    return repositorio.todas().stream()
+        .filter(r -> r.deContas() && r.encerradaEm() == null)
+        .filter(r -> {
+          Sala sala = restaurar(r, agora);
+          return sala.ativa() && sala.daConta(conta);
+        })
+        .map(Registro::id)
+        .findFirst();
+  }
+
+  boolean presente(String id, ContaId conta) {
+    Instant agora = tempo.agora();
+    return repositorio
+        .porId(id)
+        .filter(r -> r.deContas() && r.encerradaEm() == null)
+        .map(r -> restaurar(r, agora))
+        .filter(Sala::ativa)
+        .map(s -> s.presente(conta))
+        .orElse(false);
+  }
+
+  boolean encontroAtivo(String id) {
+    Instant agora = tempo.agora();
+    return repositorio
+        .porId(id)
+        .filter(r -> r.deContas() && r.encerradaEm() == null)
+        .map(r -> restaurar(r, agora))
+        .map(Sala::ativa)
+        .orElse(false);
+  }
+
+  List<Instant> inicioDasVagas() {
+    Instant agora = tempo.agora();
+    return repositorio.todas().stream()
+        .filter(r -> r.deContas() && r.encerradaEm() == null)
+        .map(r -> restaurar(r, agora))
+        .filter(Sala::ativa)
+        .flatMap(sala -> sala.ocupaVagaDesde().stream())
+        .toList();
+  }
+
+  void cancelarDaContaExcluida(ContaId conta) {
+    executar(agora -> {
+      for (Registro registro : repositorio.todas()) {
+        if (registro.deContas() && registro.encerradaEm() == null) {
+          Sala sala = restaurar(registro, agora);
+          if (sala.daConta(conta)) {
+            sala.encerrar(MotivoEncerramento.CONTA_EXCLUIDA);
+            repositorio.gravar(sala.registro());
+          }
+        }
+      }
+      return null;
+    });
+  }
+
+  void cancelar(String id) {
+    executar(agora -> {
+      repositorio
+          .porId(id)
+          .filter(r -> r.encerradaEm() == null)
+          .ifPresent(r ->
+              transformar(
+                  r,
+                  agora,
+                  sala -> {
+                    sala.cancelar();
+                    return null;
+                  }));
+      return null;
+    });
+  }
+
+  int total() {
+    return repositorio.todas().size();
+  }
+
+  void varrer() {
+    executar(agora -> {
+      varrer(agora);
+      return null;
+    });
+  }
+
+  private void varrer(Instant agora) {
+    for (Registro registro : repositorio.todas()) {
+      Registro atual = registro;
+      if (registro.encerradaEm() == null) {
+        atual = restaurar(registro, agora).registro();
+      }
+      if (atual.encerradaEm() != null
+          && !agora.isBefore(atual.encerradaEm().plus(limites.lapide()))) {
+        repositorio.remover(atual.id());
+      } else if (!atual.equals(registro)) {
+        repositorio.gravar(atual);
+      }
+    }
+  }
+
+  private void prepararCota(boolean deContas, Instant agora) {
+    varrer(agora);
+    List<Registro> tipo =
+        repositorio.todas().stream().filter(r -> r.deContas() == deContas).toList();
+    if (tipo.size() >= limites.maximoTotal()) {
+      tipo.stream()
+          .filter(r -> r.encerradaEm() != null)
+          .min(Comparator.comparing(Registro::encerradaEm))
+          .ifPresent(r -> repositorio.remover(r.id()));
+      tipo = repositorio.todas().stream().filter(r -> r.deContas() == deContas).toList();
+    }
+    if (tipo.size() >= limites.maximoTotal()
+        || (!deContas
+            && tipo.stream().filter(r -> r.encerradaEm() == null).count()
+                >= limites.maximoSalas())) {
+      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+    }
+  }
+
+  private void exigirSemEncontro(ContaId conta, Instant agora) {
+    if (salaAtivaDe(conta, agora).isPresent()) {
       throw CodigoSala.JA_EM_ENCONTRO.erro();
     }
   }
 
-  /**
-   * Emite um token novo para o assento da conta; o anterior deixa de valer. Sincronizado para a
-   * troca no índice acompanhar a ordem das trocas na sala.
-   */
-  synchronized Entrada reivindicar(String salaId, ContaId conta) {
-    Sala sala = porId(salaId).orElseThrow(CodigoSala.ENCONTRO_INEXISTENTE::erro);
-    String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
-    String resumo = Segredos.resumo(token);
-    Sala.Reivindicacao reivindicacao = sala.reivindicar(conta, resumo);
-    reivindicacao.resumoAnterior().ifPresent(anterior -> porAssento.remove(anterior, sala));
-    porAssento.put(resumo, sala);
-    return new Entrada(token, reivindicacao.visao());
+  private Visao comAssento(Optional<String> token, BiFunction<Sala, Assento, Visao> acao) {
+    return comAssento(token, cenario -> acao);
   }
 
-  /**
-   * A sala ligada a contas ativa da conta (pareada ou privada, com ou sem convidado), se houver.
-   */
-  Optional<String> salaAtivaDe(ContaId conta) {
-    return encontrosAtivos().stream().filter(sala -> sala.daConta(conta)).map(Sala::id).findFirst();
+  private Visao comAssento(
+      Optional<String> token, Function<Cenario, BiFunction<Sala, Assento, Visao>> preparar) {
+    return executar(agora -> {
+      Registro registro = localizar(token);
+      Cenario cenario =
+          catalogo
+              .porId(registro.cenario())
+              .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+      BiFunction<Sala, Assento, Visao> acao = preparar.apply(cenario);
+      exigirAberta(registro, agora);
+      String resumo = Segredos.resumo(token.orElseThrow());
+      Assento assento =
+          registro.assentosEmitidos().entrySet().stream()
+              .filter(e -> e.getValue().equals(resumo))
+              .map(e -> e.getKey())
+              .findFirst()
+              .orElseThrow(Salas::inexistente);
+      return transformar(registro, agora, sala -> acao.apply(sala, assento));
+    });
   }
 
-  /** Se a conta já reivindicou o assento dela na sala. */
-  boolean presente(String salaId, ContaId conta) {
-    return porId(salaId).map(sala -> sala.presente(conta)).orElse(false);
+  private Registro localizar(Optional<String> token) {
+    String resumo =
+        Segredos.resumo(
+            token.orElseThrow(
+                () -> new ErroApi(Codigo.SEM_ASSENTO, "Entre num terraço para continuar.")));
+    return repositorio.porToken(resumo).orElseThrow(Salas::inexistente);
   }
 
-  boolean encontroAtivo(String salaId) {
-    return porId(salaId).filter(Sala::deContas).map(Sala::ativa).orElse(false);
+  private void exigirAberta(Registro registro, Instant agora) {
+    if (registro.encerradaEm() != null) {
+      if (!agora.isBefore(registro.encerradaEm().plus(limites.lapide()))) {
+        throw inexistente();
+      }
+      throw ErroApi.encerrada(MotivoEncerramento.valueOf(registro.motivo()));
+    }
   }
 
-  synchronized void cancelarDaContaExcluida(ContaId conta) {
-    todas.stream()
-        .filter(sala -> sala.deContas() && sala.daConta(conta))
-        .forEach(sala -> sala.encerrar(MotivoEncerramento.CONTA_EXCLUIDA));
+  private <T> T transformar(Registro registro, Instant agora, Function<Sala, T> acao) {
+    exigirAberta(registro, agora);
+    Sala sala = restaurar(registro, agora);
+    try {
+      T valor = acao.apply(sala);
+      repositorio.gravar(sala.registro());
+      return valor;
+    } catch (ErroApi recusa) {
+      repositorio.gravar(sala.registro());
+      throw recusa;
+    }
   }
 
-  /** Encerra a sala sem jogo; id desconhecido não muda nada. */
-  void cancelar(String salaId) {
-    porId(salaId).ifPresent(Sala::cancelar);
+  private Sala restaurar(Registro registro, Instant agora) {
+    Cenario cenario =
+        catalogo
+            .porId(registro.cenario())
+            .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+    return new Sala(registro, cenario, relogio(agora), limites);
   }
 
-  /** Salas ligadas a contas que ainda estão ativas, inclusive a privada à espera do convidado. */
-  List<Sala> encontrosAtivos() {
-    return todas.stream().filter(sala -> sala.deContas() && sala.ativa()).toList();
+  private <T> T executar(Function<Instant, T> acao) {
+    Resposta<T> resposta =
+        Objects.requireNonNull(
+            transacao.execute(status -> {
+              repositorio.travarEstado();
+              Instant agora = tempo.agora();
+              try {
+                return new Resposta<>(acao.apply(agora), null);
+              } catch (ErroApi recusa) {
+                return new Resposta<T>(null, recusa);
+              }
+            }));
+    if (resposta.erro() != null) {
+      throw resposta.erro();
+    }
+    return resposta.valor();
   }
 
-  private Optional<Sala> porId(String salaId) {
-    return todas.stream().filter(sala -> sala.id().equals(salaId)).findFirst();
+  private static Clock relogio(Instant agora) {
+    return Clock.fixed(agora, ZoneOffset.UTC);
+  }
+
+  private static void registrarCriacao(String id, String tipo) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            LOG.info("Sala {} criada ({})", id, tipo);
+          }
+        });
   }
 
   private static String resumoDescartado() {
     return Segredos.resumo(Segredos.novoToken(Segredos.BYTES_ASSENTO));
   }
 
-  /** O convite é de uso único: sai do índice assim que B entra. */
-  Entrada entrar(String convite, Apelido apelido) {
-    Sala sala =
-        Optional.ofNullable(convite)
-            .map(c -> porConvite.get(Segredos.resumo(c)))
-            .orElseThrow(() -> new ErroApi(Codigo.CONVITE_INVALIDO, "Este convite não vale."));
-    String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
-    Participante parceiro = Participante.anonimo(Assento.B, apelido, Segredos.resumo(token));
-    Visao visao = sala.entrar(parceiro);
-    porConvite.remove(sala.resumoConvite(), sala);
-    porAssento.put(parceiro.resumoToken(), sala);
-    return new Entrada(token, visao);
+  private static ErroApi inexistente() {
+    return new ErroApi(Codigo.SALA_INEXISTENTE, "Este terraço não existe mais.");
   }
 
-  Assentado localizar(Optional<String> token) {
-    String resumo =
-        Segredos.resumo(
-            token.orElseThrow(
-                () -> new ErroApi(Codigo.SEM_ASSENTO, "Entre num terraço para continuar.")));
-    Sala sala = porAssento.get(resumo);
-    Optional<Assento> assento = Optional.ofNullable(sala).flatMap(s -> s.assentoDe(resumo));
-    if (assento.isEmpty()) {
-      throw new ErroApi(Codigo.SALA_INEXISTENTE, "Este terraço não existe mais.");
+  private static Peca peca(Cenario cenario, @Nullable String id) {
+    return Optional.ofNullable(id)
+        .flatMap(cenario::peca)
+        .orElseThrow(() -> new ErroApi(Codigo.PECA_INVALIDA, "Peça desconhecida."));
+  }
+
+  private static Lugar lugar(Cenario cenario, @Nullable String id) {
+    return Optional.ofNullable(id)
+        .flatMap(cenario::lugar)
+        .orElseThrow(() -> new ErroApi(Codigo.LUGAR_INVALIDO, "Lugar desconhecido."));
+  }
+
+  private static <T> T obrigatorio(@Nullable T valor) {
+    if (valor == null) {
+      throw new ErroDeNegocio(CodigoWeb.CORPO_INVALIDO, "Falta um campo obrigatório.");
     }
-    return new Assentado(sala, assento.get());
-  }
-
-  /** Salas guardadas em memória: ativas e lápides. */
-  int total() {
-    return todas.size();
-  }
-
-  /** Esquece todas as salas. Existe para isolar os testes que dividem o mesmo contexto. */
-  synchronized void esquecerTodas() {
-    todas.clear();
-    porAssento.clear();
-    porConvite.clear();
-    porConvitePrivado.clear();
-  }
-
-  /** Expira salas inativas e esquece lápides vencidas. */
-  synchronized void varrer() {
-    for (Sala sala : todas) {
-      sala.expirarSeInativa();
-      if (sala.descartavel()) {
-        esquecer(sala);
-      }
-    }
-  }
-
-  private long total(boolean deContas) {
-    return todas.stream().filter(sala -> sala.deContas() == deContas).count();
-  }
-
-  private void descartarLapideMaisAntiga(boolean deContas) {
-    todas.forEach(Sala::expirarSeInativa);
-    todas.stream()
-        .filter(sala -> sala.deContas() == deContas && sala.encerradaEm().isPresent())
-        .min(Comparator.comparing(sala -> sala.encerradaEm().orElseThrow()))
-        .ifPresent(this::esquecer);
-  }
-
-  /** Remoção direta pelas chaves que a própria sala guarda. */
-  private void esquecer(Sala sala) {
-    todas.remove(sala);
-    sala.resumosDeAssento().forEach(resumo -> porAssento.remove(resumo, sala));
-    porConvite.remove(sala.resumoConvite(), sala);
-    porConvitePrivado.remove(sala.resumoConvite(), sala);
-    LOG.info("Sala {} removida", sala.id());
+    return valor;
   }
 }

@@ -10,6 +10,9 @@ import java.util.Optional;
  */
 public interface AberturaDeEncontro {
 
+  /** Guarda global das salas, na transação corrente e antes de travar fila/histórico. */
+  void travarEstado();
+
   /** Abre o encontro do par que a fila formou, no cenário dado. */
   EncontroAberto abrirPareado(ParPareado par, String cenarioId);
 

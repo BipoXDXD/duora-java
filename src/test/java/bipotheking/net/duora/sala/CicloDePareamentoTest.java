@@ -717,6 +717,11 @@ class CicloDePareamentoTest extends BancoDeTeste {
     }
 
     @Override
+    public void travarEstado() {
+      real.travarEstado();
+    }
+
+    @Override
     public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
       return real.abrirPareado(par, cenarioId);
     }

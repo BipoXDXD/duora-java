@@ -1,7 +1,8 @@
 package bipotheking.net.duora.sala.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import bipotheking.net.duora.conta.ContaId;
@@ -29,21 +30,19 @@ class SalaAoExcluirContaTest extends BancoDeTeste {
   @Autowired private TransactionTemplate transacao;
 
   @Test
-  void falhaNoCancelamentoDepoisDoCommitNaoDesfazNemFalhaAExclusao() {
+  void falhaNoCancelamentoReverteHistoricoEExclusao() {
     ContaId lia = contas.criarAtiva().id();
     historico.registrar(lia, "terraco");
-    AberturaDeEncontro indisponivel =
-        mock(
-            AberturaDeEncontro.class,
-            chamada -> {
-              throw new IllegalStateException("falha simulada no registro de salas");
-            });
+    AberturaDeEncontro indisponivel = mock(AberturaDeEncontro.class);
+    doThrow(new IllegalStateException("falha simulada no registro de salas"))
+        .when(indisponivel)
+        .cancelarDaContaExcluida(lia);
     SalaAoExcluirConta gancho = new SalaAoExcluirConta(jdbc, indisponivel, fila);
 
-    assertThatCode(() -> transacao.executeWithoutResult(_ -> gancho.excluir(lia)))
-        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> transacao.executeWithoutResult(_ -> gancho.excluir(lia)))
+        .isInstanceOf(IllegalStateException.class);
 
-    assertThat(historico.jogados(lia)).isEmpty();
+    assertThat(historico.jogados(lia)).containsExactly("terraco");
   }
 
   @Test
