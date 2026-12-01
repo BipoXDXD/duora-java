@@ -1,4 +1,5 @@
--- V56: estado curto das salas e credenciais em hash, compartilhados por todas as JVMs.
+-- V56: estado curto compartilhado; assentos/índices usam hashes. O convite reapresentável
+-- fica temporariamente em convite_valor e é removido ao consumir ou encerrar a sala.
 create table sala_compartilhada (
     id                 text        primary key check (id ~ '^[a-f0-9]{16}$'),
     tipo               text        not null check (tipo in ('ANONIMA', 'PAREADA', 'PRIVADA')),
