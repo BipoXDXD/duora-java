@@ -29,9 +29,12 @@ class FilaVaziaIT extends ContaE2eBase {
   /** Quem entrou neste teste: se ele falhar antes de sair, não vira par de outra classe. */
   private final List<ContaId> criadas = new ArrayList<>();
 
+  private final List<EncontroDaContaPagina> paginas = new ArrayList<>();
+
   @AfterEach
   void tirarDaFila() {
     criadas.forEach(fila::desistir);
+    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
   }
 
   @Test
@@ -39,6 +42,7 @@ class FilaVaziaIT extends ContaE2eBase {
     EncontrarPagina ana = comPerfil(participantes, "Ana");
     ana.abrir(raiz()).entrarNaFilaPublica();
     assertThat(ana.estado()).hasText(FilaPublicaIT.TEXTO_VAZIO);
+    assertThat(ana.page().request().get(raiz() + "api/encontro").status()).isEqualTo(204);
 
     ana.sairDaFila();
 
@@ -61,6 +65,8 @@ class FilaVaziaIT extends ContaE2eBase {
     ContaDeTeste conta = contas.criarAtiva();
     perfis.definir(conta.id(), apelido, FilaPublicaIT.SO_AMIZADE, Optional.empty());
     criadas.add(conta.id());
-    return EncontrarPagina.de(Contas.comConta(participantes.novo(), conta, raiz()));
+    TerracoPagina pagina = Contas.comConta(participantes.novo(), conta, raiz());
+    paginas.add(new EncontroDaContaPagina(pagina));
+    return EncontrarPagina.de(pagina);
   }
 }

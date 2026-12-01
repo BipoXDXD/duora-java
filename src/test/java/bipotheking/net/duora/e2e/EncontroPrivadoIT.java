@@ -7,7 +7,10 @@ import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import bipotheking.net.duora.perfil.PerfisDeTeste;
 import com.microsoft.playwright.options.AriaRole;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -21,6 +24,12 @@ class EncontroPrivadoIT extends ContaE2eBase {
 
   @Autowired private ContasDeTeste contas;
   @Autowired private PerfisDeTeste perfis;
+  private final List<EncontroDaContaPagina> paginas = new ArrayList<>();
+
+  @AfterEach
+  void conferirTransporteDaConta() {
+    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
+  }
 
   @Test
   void conviteLevaAoCenarioEscolhido(Participantes participantes) {
@@ -55,7 +64,7 @@ class EncontroPrivadoIT extends ContaE2eBase {
     TerracoPagina ana = comPerfil(participantes, "Ana");
     String link = EncontrarPagina.de(ana).abrir(raiz()).criarConvite(null);
     ContaDeTeste contaDoBruno = contaComPerfil("Bruno");
-    TerracoPagina bruno = participantes.novo();
+    TerracoPagina bruno = observar(participantes.novo());
 
     EncontrarPagina.de(bruno).abrirConvite(link);
     assertThat(bruno.page().getByText("Para entrar no encontro, entre na sua conta.")).isVisible();
@@ -68,12 +77,17 @@ class EncontroPrivadoIT extends ContaE2eBase {
   }
 
   private void assertNoTerracoCom(TerracoPagina pessoa, String apelidoDoPar) {
-    assertThat(pessoa.page()).hasURL(raiz());
+    assertThat(pessoa.page()).hasURL(raiz() + "encontro");
     assertThat(pessoa.parceiro(apelidoDoPar)).isVisible();
   }
 
   private TerracoPagina comPerfil(Participantes participantes, String apelido) {
-    return Contas.comConta(participantes.novo(), contaComPerfil(apelido), raiz());
+    return observar(Contas.comConta(participantes.novo(), contaComPerfil(apelido), raiz()));
+  }
+
+  private TerracoPagina observar(TerracoPagina pagina) {
+    paginas.add(new EncontroDaContaPagina(pagina));
+    return pagina;
   }
 
   private ContaDeTeste contaComPerfil(String apelido) {
