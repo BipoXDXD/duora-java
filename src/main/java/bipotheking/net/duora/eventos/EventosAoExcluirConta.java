@@ -46,7 +46,7 @@ class EventosAoExcluirConta implements AoExcluirConta {
         });
   }
 
-  /** A exclusão já foi gravada: uma falha aqui deixa o stream aberto até ele vencer. */
+  /** O fencing já foi commitado; o poll remoto também observa a exclusão se este aviso falhar. */
   private void encerrar(ContaId conta) {
     try {
       entrega.encerrarLocalmente(conta);
