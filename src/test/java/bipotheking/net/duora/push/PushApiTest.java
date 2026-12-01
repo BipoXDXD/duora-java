@@ -49,92 +49,24 @@ class PushApiTest extends BancoDeTeste {
   }
 
   @Test
-  void inscreverGrava204() throws Exception {
+  void inscreverComPushDesligadoRecebe404ENadaGrava() throws Exception {
     ContaDeTeste lia = contas.criarAtiva();
 
-    inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
-
-    assertThat(endpointsDa(lia.id())).containsExactly(endpoint("a"));
-  }
-
-  @Test
-  void mesmoEndpointNaoDuplicaERenova() throws Exception {
-    ContaDeTeste lia = contas.criarAtiva();
-    inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
-    relogio.avancar(Duration.ofDays(1));
-
-    inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
-
-    assertThat(endpointsDa(lia.id())).containsExactly(endpoint("a"));
-    assertThat(atualizadaEm(endpoint("a"))).isEqualTo(INICIO.plus(Duration.ofDays(1)));
-  }
-
-  @Test
-  void endpointDeOutraContaPassaParaEsta() throws Exception {
-    ContaDeTeste lia = contas.criarAtiva();
-    ContaDeTeste rui = contas.criarAtiva();
-    inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
-
-    inscrever(rui, endpoint("a")).andExpect(status().isNoContent());
-
-    assertThat(endpointsDa(lia.id())).isEmpty();
-    assertThat(endpointsDa(rui.id())).containsExactly(endpoint("a"));
-  }
-
-  @ParameterizedTest
-  @CsvSource({
-    "http://fcm.googleapis.com/fcm/send/a",
-    "https://exemplo.com/push",
-    "https://127.0.0.1/push",
-    "https://fcm.googleapis.com:8443/fcm/send/a"
-  })
-  void endpointProibidoRecebe422ENadaGrava(String endpoint) throws Exception {
-    ContaDeTeste lia = contas.criarAtiva();
-
-    inscrever(lia, endpoint)
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.codigo").value("INSCRICAO_INVALIDA"));
-
-    assertThat(endpointsDa(lia.id())).isEmpty();
-  }
-
-  @ParameterizedTest
-  @CsvSource({"64, 16", "66, 16", "65, 15", "65, 17"})
-  void chavesForaDoTamanhoRecebem422(int bytesDoP256dh, int bytesDoAuth) throws Exception {
-    ContaDeTeste lia = contas.criarAtiva();
-
-    inscrever(lia, endpoint("a"), base64(bytesDoP256dh), base64(bytesDoAuth))
-        .andExpect(status().isUnprocessableContent())
-        .andExpect(jsonPath("$.codigo").value("INSCRICAO_INVALIDA"));
+    inscrever(lia, endpoint("a"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("PUSH_INDISPONIVEL"));
 
     assertThat(endpointsDa(lia.id())).isEmpty();
   }
 
   @Test
-  void sextaApagaAMaisAntiga() throws Exception {
+  void removerComPushDesligadoContinuaIdempotente() throws Exception {
     ContaDeTeste lia = contas.criarAtiva();
-    for (String sufixo : List.of("1", "2", "3", "4", "5", "6")) {
-      inscrever(lia, endpoint(sufixo)).andExpect(status().isNoContent());
-      relogio.avancar(Duration.ofMinutes(1));
-    }
 
-    assertThat(endpointsDa(lia.id()))
-        .containsExactlyInAnyOrder(
-            endpoint("2"), endpoint("3"), endpoint("4"), endpoint("5"), endpoint("6"));
-  }
-
-  @Test
-  void removerSoApagaADaConta() throws Exception {
-    ContaDeTeste lia = contas.criarAtiva();
-    ContaDeTeste rui = contas.criarAtiva();
-    inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
-    inscrever(rui, endpoint("b")).andExpect(status().isNoContent());
-
-    remover(lia, endpoint("b")).andExpect(status().isNoContent());
-    remover(lia, endpoint("a")).andExpect(status().isNoContent());
+    remover(lia, endpoint("ausente")).andExpect(status().isNoContent());
+    remover(lia, endpoint("ausente")).andExpect(status().isNoContent());
 
     assertThat(endpointsDa(lia.id())).isEmpty();
-    assertThat(endpointsDa(rui.id())).containsExactly(endpoint("b"));
   }
 
   @Test
@@ -174,6 +106,7 @@ class PushApiTest extends BancoDeTeste {
 
     @Autowired private MockMvc mvcLigado;
     @Autowired private ContasDeTeste contasLigado;
+    @Autowired private bipotheking.net.duora.web.RelogioDeTeste relogioLigado;
 
     @DynamicPropertySource
     static void ligarPush(DynamicPropertyRegistry propriedades) {
@@ -190,6 +123,118 @@ class PushApiTest extends BancoDeTeste {
           .perform(get("/api/push/chave-publica").cookie(cookieDe(lia)))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.chave").value(chavePublica()));
+    }
+
+    @Test
+    void inscreverGrava204() throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+
+      inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
+
+      assertThat(endpointsDa(lia.id())).containsExactly(endpoint("a"));
+    }
+
+    @Test
+    void mesmoEndpointNaoDuplicaERenova() throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+      inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
+      relogioLigado.avancar(Duration.ofDays(1));
+
+      inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
+
+      assertThat(endpointsDa(lia.id())).containsExactly(endpoint("a"));
+      assertThat(atualizadaEm(endpoint("a"))).isEqualTo(INICIO.plus(Duration.ofDays(1)));
+    }
+
+    @Test
+    void endpointDeOutraContaPassaParaEsta() throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+      ContaDeTeste rui = contasLigado.criarAtiva();
+      inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
+
+      inscrever(rui, endpoint("a")).andExpect(status().isNoContent());
+
+      assertThat(endpointsDa(lia.id())).isEmpty();
+      assertThat(endpointsDa(rui.id())).containsExactly(endpoint("a"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+      "http://fcm.googleapis.com/fcm/send/a",
+      "https://exemplo.com/push",
+      "https://127.0.0.1/push",
+      "https://fcm.googleapis.com:8443/fcm/send/a"
+    })
+    void endpointProibidoRecebe422ENadaGrava(String endpoint) throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+
+      inscrever(lia, endpoint)
+          .andExpect(status().isUnprocessableContent())
+          .andExpect(jsonPath("$.codigo").value("INSCRICAO_INVALIDA"));
+
+      assertThat(endpointsDa(lia.id())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"64, 16", "66, 16", "65, 15", "65, 17"})
+    void chavesForaDoTamanhoRecebem422(int bytesDoP256dh, int bytesDoAuth) throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+
+      inscrever(lia, endpoint("a"), base64(bytesDoP256dh), base64(bytesDoAuth))
+          .andExpect(status().isUnprocessableContent())
+          .andExpect(jsonPath("$.codigo").value("INSCRICAO_INVALIDA"));
+
+      assertThat(endpointsDa(lia.id())).isEmpty();
+    }
+
+    @Test
+    void sextaApagaAMaisAntiga() throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+      for (String sufixo : List.of("1", "2", "3", "4", "5", "6")) {
+        inscrever(lia, endpoint(sufixo)).andExpect(status().isNoContent());
+        relogioLigado.avancar(Duration.ofMinutes(1));
+      }
+
+      assertThat(endpointsDa(lia.id()))
+          .containsExactlyInAnyOrder(
+              endpoint("2"), endpoint("3"), endpoint("4"), endpoint("5"), endpoint("6"));
+    }
+
+    @Test
+    void removerSoApagaADaConta() throws Exception {
+      ContaDeTeste lia = contasLigado.criarAtiva();
+      ContaDeTeste rui = contasLigado.criarAtiva();
+      inscrever(lia, endpoint("a")).andExpect(status().isNoContent());
+      inscrever(rui, endpoint("b")).andExpect(status().isNoContent());
+
+      remover(lia, endpoint("b")).andExpect(status().isNoContent());
+      remover(lia, endpoint("a")).andExpect(status().isNoContent());
+
+      assertThat(endpointsDa(lia.id())).isEmpty();
+      assertThat(endpointsDa(rui.id())).containsExactly(endpoint("b"));
+    }
+
+    private ResultActions inscrever(ContaDeTeste conta, String endpoint) throws Exception {
+      return inscrever(conta, endpoint, P256DH, AUTH);
+    }
+
+    private ResultActions inscrever(ContaDeTeste conta, String endpoint, String p256dh, String auth)
+        throws Exception {
+      return mvcLigado.perform(
+          put("/api/push/inscricao")
+              .header(MesmaOrigem.CABECALHO, "1")
+              .contentType(MediaType.APPLICATION_JSON)
+              .content(corpo(endpoint, p256dh, auth))
+              .cookie(cookieDe(conta)));
+    }
+
+    private ResultActions remover(ContaDeTeste conta, String endpoint) throws Exception {
+      return mvcLigado.perform(
+          delete("/api/push/inscricao")
+              .header(MesmaOrigem.CABECALHO, "1")
+              .contentType(MediaType.APPLICATION_JSON)
+              .content("{\"endpoint\":\"" + endpoint + "\"}")
+              .cookie(cookieDe(conta)));
     }
 
     private static String chavePublica() {

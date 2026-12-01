@@ -457,6 +457,33 @@ class EventosApiTest {
   }
 
   @Test
+  void desligamentoRecusaNovaAberturaSemManterStream() throws Exception {
+    bipotheking.net.duora.eventos.web.StreamsSse streams =
+        (bipotheking.net.duora.eventos.web.StreamsSse) entrega;
+    ClienteSse cliente = abrir(conta, "/api/eventos", Map.of());
+    cliente.proximo();
+    try {
+      streams.stop();
+      cliente.esperarFim();
+      HttpResponse<java.io.InputStream> resposta =
+          HttpClient.newHttpClient()
+              .send(
+                  HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/eventos"))
+                      .header("Cookie", conta.cookie())
+                      .timeout(Duration.ofSeconds(3))
+                      .GET()
+                      .build(),
+                  HttpResponse.BodyHandlers.ofInputStream());
+      resposta.body().close();
+
+      assertThat(resposta.statusCode()).isEqualTo(503);
+      esperarAte(() -> !canal.conectada(conta.id()));
+    } finally {
+      streams.start();
+    }
+  }
+
+  @Test
   void aberturaContaNaMetrica() throws Exception {
     double antes = metricas.counter("duora.eventos.aberturas").count();
 
