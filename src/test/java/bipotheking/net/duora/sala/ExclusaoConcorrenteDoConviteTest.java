@@ -29,6 +29,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -104,8 +106,11 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
     assertThat(encontros.encontroAtivoDe(ana)).isEmpty();
   }
 
-  @Test
-  void exclusaoDisputandoComAceitacaoNaoPermiteRegravarHistoricoDepoisDaLimpeza() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void exclusaoDisputandoComAceitacaoNaoPermiteRegravarHistoricoDepoisDaLimpeza(
+      boolean excluirConvidado) throws Exception {
+    ContaId excluida = excluirConvidado ? bruno : ana;
     ConvitePrivado convite = criar(ana);
     CountDownLatch antesDoHistorico = new CountDownLatch(1);
     doAnswer(
@@ -123,7 +128,7 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
     assertThat(antesDoHistorico.await(5, TimeUnit.SECONDS)).isTrue();
     AtomicInteger pid = new AtomicInteger();
     CountDownLatch excluindo = new CountDownLatch(1);
-    Future<?> apagando = excluirEmOutraRequisicao(ana, pid, excluindo);
+    Future<?> apagando = excluirEmOutraRequisicao(excluida, pid, excluindo);
     try {
       assertThat(excluindo.await(5, TimeUnit.SECONDS)).isTrue();
       esperarTravaOuCommit(apagando, pid.get());
@@ -133,8 +138,8 @@ class ExclusaoConcorrenteDoConviteTest extends BancoDeTeste {
     entrada.get(10, TimeUnit.SECONDS);
     apagando.get(10, TimeUnit.SECONDS);
 
-    assertThat(historico.jogados(ana)).isEmpty();
-    assertThat(encontros.encontroAtivoDe(ana)).isEmpty();
+    assertThat(historico.jogados(excluida)).isEmpty();
+    assertThat(encontros.encontroAtivoDe(excluida)).isEmpty();
   }
 
   @Test
