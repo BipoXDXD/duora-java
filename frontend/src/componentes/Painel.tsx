@@ -6,6 +6,7 @@ import type { EstadoDaSessao } from "../sessao/tipos";
 import type { TelaCheia } from "../useTelaCheia";
 import { Acoes, BotaoSom } from "./Acoes";
 import { EstadoDoEncontro } from "../encontro/EstadoDoEncontro";
+import { Cronometro } from "../encontro/Cronometro";
 import { Convite } from "./Convite";
 import { Encerrado } from "./Encerrado";
 import { Entrada } from "./Entrada";
@@ -23,6 +24,8 @@ export interface PropsPainel {
   acoes: AcoesDaSessao;
   /** Depois de cada tentativa de copiar o convite, com o aviso a anunciar. */
   aoCopiarConvite: (aviso: string) => void;
+  /** Anúncios do encontro usam o #aviso existente, sem uma segunda região ao vivo. */
+  aoAvisar?: (aviso: string) => void;
   /** Alterna o som na sessão e no áudio: quem toca o som é o App. */
   aoAlternarSom: () => void;
   /** Tela cheia da noite no celular em pé; sem ela (padrão), o resultado fica no painel. */
@@ -30,6 +33,7 @@ export interface PropsPainel {
 }
 
 const SEM_TELA_CHEIA: TelaCheia = { telaCheia: false, verPainel: () => {}, verCeu: () => {} };
+const SEM_AVISO = () => {};
 
 /** O que muda de uma tela para outra: o par (quando há sala), a instrução (menos no encerrado) e o bloco da tela. */
 interface TelaDoPainel {
@@ -157,6 +161,13 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
           role="status"
           aria-live="polite"
         ></p>
+        {props.acesso === "conta" && visaoDoPar && (
+          <Cronometro
+            key={visaoDoPar.voce.assento}
+            encontro={visaoDoPar.encontro}
+            aoAvisar={props.aoAvisar ?? SEM_AVISO}
+          />
+        )}
       </div>
       {instrucao !== null && (
         <p
