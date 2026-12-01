@@ -34,7 +34,19 @@ A fábrica real `capturasDeDepoisBatemComAsDeAntes` saiu de `ComparacaoVisualTes
 `ComparacaoVisualIT`. Ela não tem condições que possam omitir execução. O perfil `visual`
 limpa somente suas capturas e relatórios na fase `initialize`, executa `VisualIT` na fase
 `integration-test`, executa `ComparacaoVisualIT` na fase `post-integration-test` e verifica
-os dois sumários Failsafe em `verify`. Zero testes, arquivo ausente, manifesto inválido,
+os dois sumários Failsafe em `verify`. A execução `default` é a mesma herdada do
+`spring-boot-starter-parent`: sua seleção é limitada à captura. Criar somente IDs novos deixaria
+uma execução herdada ampla rodar todas as jornadas antes da captura. O modelo efetivo esperado é:
+
+| Execução Failsafe no perfil visual | Fase/goal | Seleção e efeito |
+| --- | --- | --- |
+| `default` | `integration-test` | Somente `VisualIT`: duas capturas, Chromium |
+| `comparar-visual` | `post-integration-test` / `integration-test` | Somente `ComparacaoVisualIT`: 22 comparações |
+| `default` | `verify` | Agrega os sumários de captura e comparação |
+
+O perfil `e2e` também usa a execução `default`, com a seleção completa das jornadas e sua
+configuração própria. O `verify` sem perfis não ativa Failsafe.
+ Zero testes, arquivo ausente, manifesto inválido,
 hash diferente ou comparação reprovada fazem o gate falhar.
 
 `VisualIT` produz duas jornadas de captura, uma por viewport. `ComparacaoVisualIT` autentica
@@ -100,3 +112,17 @@ Essa conferência cobre os XMLs produzidos. A revisão do denominador e a execu�
 completos continuam obrigatórias: o checker não infere uma classe de teste removida da coleta.
 Os testes leves da CLI rodam no job `verify` com
 `python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`.
+
+## Prazo dos jobs de navegador
+
+A matriz E2E tem timeout de 30 minutos. No run 46557248676, Chromium executou os 273 casos
+com zero skips/falhas/erros em 18m07 de Maven (19m24 de job). Firefox completou os mesmos
+273 casos em 18m46 de Maven e foi encerrado pelo limite de 20 minutos antes dos passos finais;
+WebKit também foi interrompido antes de concluir. A diferença de cerca de 1m17 entre Maven
+e job Chromium evidencia tempo adicional de setup e publicação. Os 30 minutos dão margem
+para esse trabalho e para a variação entre os motores. Isso não é prova de execução do
+próximo commit: a matriz inteira precisa concluir e publicar os relatórios.
+
+O timeout visual permanece em 20 minutos. A execução visual desse run revelou uma falha de
+herança do lifecycle, corrigida controlando a execução `default`; aumentar seu prazo não
+corrigiria a seleção e a ordem.
