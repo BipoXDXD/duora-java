@@ -25,12 +25,15 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -39,10 +42,10 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MapPropertySource;
@@ -61,46 +64,57 @@ final class AplicacoesDeTeste implements AutoCloseable {
   static final Duration ESPERA = Duration.ofSeconds(10);
   private final String schema = "duora_multi_" + UUID.randomUUID().toString().replace("-", "");
   private final Path arquivos;
-  private final ConfigurableApplicationContext administrador;
-  private final JdbcClient administracao;
-  private final Map<String, Object> conexao;
+  private @Nullable ConfigurableApplicationContext administrador;
+  private @Nullable JdbcClient administracao;
+  private final Map<String, Object> conexao = new HashMap<>();
+  private boolean fechada;
+  private boolean schemaCriado;
   private final List<ClienteSse> clientes = new CopyOnWriteArrayList<>();
+  private final List<ConfigurableApplicationContext> contextosHttp = new CopyOnWriteArrayList<>();
+  private final Set<String> sessoesDosClientes = ConcurrentHashMap.newKeySet();
   private @Nullable No a;
   private @Nullable No b;
 
   AplicacoesDeTeste() throws IOException {
-    arquivos = Files.createTempDirectory("duora-multi-http-");
-    // ConfigData resolve a URL efetiva, inclusive SPRING_DATASOURCE_* do CI. Não há API Docker.
-    administrador =
-        iniciar(
-            Banco.class,
-            WebApplicationType.NONE,
-            Map.of(
-                "spring.main.banner-mode",
-                "off",
-                "spring.docker.compose.enabled",
-                false,
-                "spring.datasource.hikari.maximum-pool-size",
-                1,
-                "spring.datasource.hikari.minimum-idle",
-                0));
-    administracao = JdbcClient.create(administrador.getBean(HikariDataSource.class));
-    HikariDataSource origem = administrador.getBean(HikariDataSource.class);
-    conexao = new HashMap<>();
-    conexao.put("spring.datasource.url", origem.getJdbcUrl());
-    if (origem.getUsername() != null)
-      conexao.put("spring.datasource.username", origem.getUsername());
-    if (origem.getPassword() != null)
-      conexao.put("spring.datasource.password", origem.getPassword());
-    if (origem.getDriverClassName() != null)
-      conexao.put("spring.datasource.driver-class-name", origem.getDriverClassName());
+    Path projeto =
+        Path.of(System.getProperty("basedir", System.getProperty("user.dir"))).toAbsolutePath();
+    Path temporarios = Files.createDirectories(projeto.resolve(".claude/tmp"));
+    arquivos = Files.createTempDirectory(temporarios, "duora-multi-http-");
     try {
+      // ConfigData resolve a URL efetiva, inclusive SPRING_DATASOURCE_* do CI. Sem API Docker.
+      administrador =
+          iniciar(
+              Banco.class,
+              WebApplicationType.NONE,
+              Map.of(
+                  "spring.main.banner-mode",
+                  "off",
+                  "spring.docker.compose.enabled",
+                  false,
+                  "spring.datasource.hikari.maximum-pool-size",
+                  1,
+                  "spring.datasource.hikari.minimum-idle",
+                  0));
+      HikariDataSource origem = administrador.getBean(HikariDataSource.class);
+      administracao = JdbcClient.create(origem);
+      conexao.put("spring.datasource.url", origem.getJdbcUrl());
+      if (origem.getUsername() != null)
+        conexao.put("spring.datasource.username", origem.getUsername());
+      if (origem.getPassword() != null)
+        conexao.put("spring.datasource.password", origem.getPassword());
+      if (origem.getDriverClassName() != null)
+        conexao.put("spring.datasource.driver-class-name", origem.getDriverClassName());
       administracao.sql("create schema " + schema).update();
+      schemaCriado = true;
       a = novoNo("a");
       b = novoNo("b");
       verificarIsolamento();
     } catch (RuntimeException | Error falha) {
-      close();
+      try {
+        close();
+      } catch (RuntimeException | Error limpeza) {
+        falha.addSuppressed(limpeza);
+      }
       throw falha;
     }
   }
@@ -123,7 +137,8 @@ final class AplicacoesDeTeste implements AutoCloseable {
   }
 
   void pararA() {
-    a().close();
+    No antigo = a();
+    antigo.close();
     a = null;
   }
 
@@ -140,6 +155,7 @@ final class AplicacoesDeTeste implements AutoCloseable {
             Map.entry("spring.application.name", "duora-multi-" + nome),
             Map.entry("server.port", 0),
             Map.entry("server.address", "127.0.0.1"),
+            Map.entry("server.tomcat.basedir", arquivos.resolve("tomcat-" + nome).toString()),
             Map.entry("spring.docker.compose.enabled", false),
             Map.entry("spring.main.banner-mode", "off"),
             Map.entry("spring.datasource.hikari.maximum-pool-size", 10),
@@ -155,13 +171,26 @@ final class AplicacoesDeTeste implements AutoCloseable {
             Map.entry("spring.flyway.create-schemas", false),
             Map.entry("duora.imagens.dir", arquivos.resolve(nome).toString()),
             Map.entry("duora.agendamentos.habilitados", false)));
-    return new No(iniciar(Aplicacao.class, WebApplicationType.SERVLET, propriedades));
+    ConfigurableApplicationContext contexto =
+        iniciar(Aplicacao.class, WebApplicationType.SERVLET, propriedades);
+    contextosHttp.add(contexto);
+    try {
+      return new No(contexto);
+    } catch (RuntimeException | Error falha) {
+      try {
+        contexto.close();
+      } catch (RuntimeException | Error limpeza) {
+        falha.addSuppressed(limpeza);
+      }
+      throw falha;
+    }
   }
 
   private static ConfigurableApplicationContext iniciar(
       Class<?> fonte, WebApplicationType tipo, Map<String, Object> propriedades) {
     return new SpringApplicationBuilder(fonte)
         .web(tipo)
+        .properties(propriedades)
         .initializers(contexto ->
             contexto
                 .getEnvironment()
@@ -178,6 +207,8 @@ final class AplicacoesDeTeste implements AutoCloseable {
         List.of(
             HikariDataSource.class,
             PlatformTransactionManager.class,
+            TransactionTemplate.class,
+            CanalDeEventos.class,
             AberturaDeEncontro.class,
             EntregaDeEventos.class,
             RepositorioDeStreams.class,
@@ -186,7 +217,17 @@ final class AplicacoesDeTeste implements AutoCloseable {
           .as(tipo.getSimpleName())
           .isNotSameAs(segundo.contexto.getBean(tipo));
     }
+    for (String nome : List.of("salas", "salasJdbc")) {
+      assertThat(primeiro.contexto.getBean(nome))
+          .as(nome)
+          .isNotSameAs(segundo.contexto.getBean(nome));
+    }
     for (No no : List.of(primeiro, segundo)) {
+      assertThat(
+              ((WebServerApplicationContext) no.contexto).getWebServer().getClass().getSimpleName())
+          .isEqualTo("TomcatWebServer");
+      assertThat(AopUtils.getTargetClass(no.contexto.getBean("salasJdbc")).getName())
+          .isEqualTo("bipotheking.net.duora.room.infra.SalasJdbc");
       assertThat(no.contexto.getBeansOfType(EntregaDeEventos.class)).hasSize(1);
       assertThat(no.contexto.getBean(EntregaDeEventos.class)).isExactlyInstanceOf(StreamsSse.class);
       assertThat(AopUtils.getTargetClass(no.contexto.getBean(AberturaDeEncontro.class)).getName())
@@ -209,6 +250,9 @@ final class AplicacoesDeTeste implements AutoCloseable {
       assertThat(no.contexto.getEnvironment().getProperty("duora.eventos.lease", Duration.class))
           .isEqualTo(Duration.ofSeconds(5));
       assertThat(no.contexto.getBean(HikariDataSource.class).getConnectionTimeout()).isEqualTo(500);
+      assertThat(no.contexto.getBean(HikariDataSource.class).getMaximumPoolSize()).isEqualTo(10);
+      assertThat(no.jdbc.sql("select current_schemas(false)::text").query(String.class).single())
+          .isEqualTo("{" + schema + "}");
     }
   }
 
@@ -220,43 +264,93 @@ final class AplicacoesDeTeste implements AutoCloseable {
       throws IOException, InterruptedException {
     ClienteSse cliente = new ClienteSse(no.uri("/api/eventos"), cookie, extras);
     clientes.add(cliente);
+    sessoesDosClientes.add(cookie);
     return cliente;
   }
 
+  /**
+   * Fechar TCP não avisa imediatamente um SSE ocioso. O logout HTTP faz o fencing real antes de
+   * fechar os leitores, para nenhum caso herdar emissores dos casos anteriores.
+   */
+  void encerrarConexoesDoCaso() throws IOException, InterruptedException {
+    try {
+      for (String cookie : Set.copyOf(sessoesDosClientes)) {
+        Resposta resposta = b().pedir("POST", "/api/conta/sair", cookie, null);
+        assertThat(resposta.codigo()).as("logout de limpeza ou sessão já revogada").isIn(204, 401);
+      }
+    } finally {
+      sessoesDosClientes.clear();
+      fecharClientes();
+    }
+    long limite = System.nanoTime() + Duration.ofSeconds(3).toNanos();
+    while ((a != null && a.streamsLocais() > 0) || b().streamsLocais() > 0) {
+      assertThat(System.nanoTime())
+          .as("registros SSE do caso anterior encerrados")
+          .isLessThan(limite);
+      TimeUnit.MILLISECONDS.sleep(10);
+    }
+  }
+
   void fecharClientes() {
-    clientes.forEach(ClienteSse::close);
+    List<ClienteSse> abertos = List.copyOf(clientes);
     clientes.clear();
+    executarTodos(abertos.stream().<Runnable>map(cliente -> cliente::close).toList());
   }
 
   @Override
   public void close() {
-    fecharClientes();
-    try {
-      if (a != null) a.close();
-    } finally {
-      try {
-        if (b != null) b.close();
-      } finally {
-        try {
-          administracao.sql("drop schema if exists " + schema + " cascade").update();
-        } finally {
-          administrador.close();
-          try (Stream<Path> caminhos = Files.walk(arquivos)) {
-            for (Path caminho : caminhos.sorted(Comparator.reverseOrder()).toList())
-              Files.deleteIfExists(caminho);
-          } catch (IOException falha) {
-            throw new java.io.UncheckedIOException(falha);
-          }
-        }
+    if (fechada) return;
+    fechada = true;
+    List<Runnable> limpeza = new ArrayList<>();
+    limpeza.add(this::fecharClientes);
+    if (a != null) limpeza.add(a::close);
+    if (b != null) limpeza.add(b::close);
+    contextosHttp.forEach(contexto -> limpeza.add(contexto::close));
+    if (schemaCriado && administracao != null) {
+      JdbcClient banco = administracao;
+      limpeza.add(() -> {
+        exigirContextosFechados();
+        banco.sql("drop schema " + schema + " cascade").update();
+      });
+    }
+    if (administrador != null) limpeza.add(administrador::close);
+    limpeza.add(() -> {
+      exigirContextosFechados();
+      try (Stream<Path> caminhos = Files.walk(arquivos)) {
+        for (Path caminho : caminhos.sorted(Comparator.reverseOrder()).toList())
+          Files.deleteIfExists(caminho);
+      } catch (IOException falha) {
+        throw new java.io.UncheckedIOException(falha);
       }
+    });
+    executarTodos(limpeza);
+  }
+
+  private void exigirContextosFechados() {
+    if (contextosHttp.stream().anyMatch(ConfigurableApplicationContext::isActive)) {
+      throw new IllegalStateException("Recursos próprios preservados: contexto HTTP ainda ativo");
     }
   }
 
-  @Configuration(proxyBeanMethods = false)
+  private static void executarTodos(List<Runnable> acoes) {
+    Throwable primeira = null;
+    for (Runnable acao : acoes) {
+      try {
+        acao.run();
+      } catch (RuntimeException | Error falha) {
+        if (primeira == null) primeira = falha;
+        else primeira.addSuppressed(falha);
+      }
+    }
+    if (primeira instanceof RuntimeException falha) throw falha;
+    if (primeira instanceof Error falha) throw falha;
+  }
+
+  @TestConfiguration(proxyBeanMethods = false)
   @Import(DataSourceAutoConfiguration.class)
   static class Banco {}
 
-  @Configuration(proxyBeanMethods = false)
+  @TestConfiguration(proxyBeanMethods = false)
   @EnableAutoConfiguration
   @ComponentScan(
       basePackageClasses = DuoraApplication.class,
@@ -282,12 +376,14 @@ final class AplicacoesDeTeste implements AutoCloseable {
     final ConfigurableApplicationContext contexto;
     final JdbcClient jdbc;
     final JsonMapper json;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(ESPERA).build();
+    private final HttpClient http;
+    private final AtomicBoolean fechado = new AtomicBoolean();
 
     No(ConfigurableApplicationContext contexto) {
       this.contexto = contexto;
       jdbc = contexto.getBean(JdbcClient.class);
       json = contexto.getBean(JsonMapper.class);
+      http = HttpClient.newBuilder().connectTimeout(ESPERA).build();
     }
 
     int porta() {
@@ -337,6 +433,14 @@ final class AplicacoesDeTeste implements AutoCloseable {
               _ -> contexto.getBean(CanalDeEventos.class).publicar(conta, new Evento(nome, dados)));
     }
 
+    double streamsLocais() {
+      return contexto
+          .getBean(io.micrometer.core.instrument.MeterRegistry.class)
+          .get("duora.eventos.streams")
+          .gauge()
+          .value();
+    }
+
     UUID instancia(bipotheking.net.duora.conta.ContaId conta) {
       return jdbc.sql(
               "select distinct instancia_id from stream_sse where conta_id = :conta and not"
@@ -348,8 +452,12 @@ final class AplicacoesDeTeste implements AutoCloseable {
 
     @Override
     public void close() {
-      contexto.close();
-      http.close();
+      if (!fechado.compareAndSet(false, true)) return;
+      try {
+        contexto.close();
+      } finally {
+        http.shutdownNow();
+      }
     }
   }
 
@@ -360,6 +468,10 @@ final class AplicacoesDeTeste implements AutoCloseable {
     Resposta(HttpResponse<String> resposta, JsonMapper json) {
       this.resposta = resposta;
       this.json = json;
+    }
+
+    int codigo() {
+      return resposta.statusCode();
     }
 
     Resposta status(int esperado) {
@@ -408,6 +520,9 @@ final class AplicacoesDeTeste implements AutoCloseable {
     private final List<Bloco> recebidos = new CopyOnWriteArrayList<>();
     private final CountDownLatch fim = new CountDownLatch(1);
     private final int status;
+    private final AtomicBoolean fechado = new AtomicBoolean();
+    private volatile long terminouEm;
+    private volatile @Nullable RuntimeException falhaLeitura;
 
     ClienteSse(URI uri, String cookie, Map<String, String> extras)
         throws IOException, InterruptedException {
@@ -418,8 +533,13 @@ final class AplicacoesDeTeste implements AutoCloseable {
               .timeout(ESPERA)
               .GET();
       extras.forEach(pedido::setHeader);
-      HttpResponse<Stream<String>> resposta =
-          http.send(pedido.build(), HttpResponse.BodyHandlers.ofLines());
+      HttpResponse<Stream<String>> resposta;
+      try {
+        resposta = http.send(pedido.build(), HttpResponse.BodyHandlers.ofLines());
+      } catch (IOException | InterruptedException | RuntimeException | Error falha) {
+        http.shutdownNow();
+        throw falha;
+      }
       status = resposta.statusCode();
       linhas = resposta.body();
       Thread.ofVirtual().name("cliente-http-sse").start(this::ler);
@@ -437,9 +557,14 @@ final class AplicacoesDeTeste implements AutoCloseable {
       long limite = System.nanoTime() + ESPERA.toNanos();
       while (true) {
         long restante = limite - System.nanoTime();
-        Bloco bloco = restante > 0 ? fila.poll(restante, TimeUnit.NANOSECONDS) : null;
-        assertThat(bloco).as("envelope SSE esperado antes do prazo").isNotNull();
-        if (filtro.test(java.util.Objects.requireNonNull(bloco))) return bloco;
+        assertThat(restante).as("envelope SSE esperado antes do prazo").isPositive();
+        Bloco bloco =
+            fila.poll(Math.min(restante, TimeUnit.MILLISECONDS.toNanos(50)), TimeUnit.NANOSECONDS);
+        semFalhaDeLeitura();
+        if (bloco != null && filtro.test(bloco)) return bloco;
+        assertThat(bloco != null || fim.getCount() != 0)
+            .as("stream terminou antes do envelope esperado")
+            .isTrue();
       }
     }
 
@@ -448,10 +573,19 @@ final class AplicacoesDeTeste implements AutoCloseable {
     }
 
     void fimAntesDe(long limite) throws InterruptedException {
-      long restante = limite - System.nanoTime();
-      assertThat(restante > 0 && fim.await(restante, TimeUnit.NANOSECONDS))
+      long restante = Math.max(0, limite - System.nanoTime());
+      assertThat(fim.await(restante, TimeUnit.NANOSECONDS))
           .as("transporte fechado antes do prazo")
           .isTrue();
+      semFalhaDeLeitura();
+      assertThat(terminouEm).as("instante monotônico do fim do transporte").isLessThan(limite);
+    }
+
+    private void semFalhaDeLeitura() {
+      RuntimeException falha = falhaLeitura;
+      if (falha != null)
+        throw new AssertionError(
+            "Falha inesperada na leitura SSE: " + falha.getClass().getSimpleName());
     }
 
     private void ler() {
@@ -478,18 +612,23 @@ final class AplicacoesDeTeste implements AutoCloseable {
             bloco.clear();
           } else bloco.add(linha);
         });
-      } catch (java.io.UncheckedIOException | IllegalStateException ignorada) {
-        // O fechamento do cliente interrompe a leitura de transporte, sem descartar blocos já
-        // lidos.
+      } catch (RuntimeException falha) {
+        if (!fechado.get()) falhaLeitura = falha;
       } finally {
+        terminouEm = System.nanoTime();
         fim.countDown();
       }
     }
 
     @Override
     public void close() {
-      http.shutdownNow();
-      linhas.close();
+      if (!fechado.compareAndSet(false, true)) return;
+      try {
+        http.shutdownNow();
+      } finally {
+        linhas.close();
+      }
+      semFalhaDeLeitura();
     }
   }
 }

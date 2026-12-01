@@ -33,7 +33,14 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
 
   private static final String CATEGORIA = "perfil";
 
-  /** Tabelas com {@code conta_id} de outros módulos, cada um com a sua guarda de exclusão. */
+  /**
+   * Tabelas com {@code conta_id} de outros módulos, cada um com a sua guarda de exclusão. {@code
+   * DuasInstanciasTest.exclusaoRedigeSalaRemotaSemRessuscitarReplay} cria e remove
+   * sala_conta_ativa, stream_conta e stream_sse pelo HTTP real. A guarda {@code
+   * ConcorrenciaDeStreamsTest.exclusaoRemovePrimeiraGeracaoELeaseQueEstavamInvisiveis} comprova
+   * ainda geração/lease/mailbox positivos antes e ausentes depois, inclusive o cascade de
+   * stream_efemero a partir do lease (a conta continua como lápide).
+   */
   private static final Set<String> DE_OUTROS_MODULOS =
       Set.of(
           "sessao",
@@ -45,6 +52,9 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "evento_conta",
           "cenario_jogado",
           "fila_espera",
+          "sala_conta_ativa",
+          "stream_conta",
+          "stream_sse",
           "push_inscricao");
 
   @Autowired private ExclusaoDeConta exclusao;

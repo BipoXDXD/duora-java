@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -46,8 +47,8 @@ class DuasInstanciasTest {
   }
 
   @AfterEach
-  void fecharClientes() {
-    aplicacoes.fecharClientes();
+  void fecharClientes() throws Exception {
+    aplicacoes.encerrarConexoesDoCaso();
   }
 
   @AfterAll
@@ -71,7 +72,13 @@ class DuasInstanciasTest {
     Resposta criada = a.pedir("POST", "/api/salas", "", Map.of("apelido", "Ana")).status(201);
     String ana = criada.assento();
     assertThat(criada.corpo().path("fase").asString()).isEqualTo("AGUARDANDO_PAR");
-    assertThat(criada.cabecalho("Set-Cookie")).contains("HttpOnly", "SameSite=Strict", "Path=/api");
+    String atributos = criada.cabecalho("Set-Cookie");
+    assertThat(
+            atributos.contains("HttpOnly")
+                && atributos.contains("SameSite=Strict")
+                && atributos.contains("Path=/api"))
+        .as("cookie do assento protegido")
+        .isTrue();
     String convite = criada.corpo().path("convite").asString();
     Resposta entrou =
         b.pedir("POST", "/api/salas/entrar", "", Map.of("convite", convite, "apelido", "Bruno"))
@@ -313,6 +320,12 @@ class DuasInstanciasTest {
       inicio = System.nanoTime();
       aplicacoes.a().pedir("POST", "/api/conta/sair", dona.cookie(), null).status(204);
     }
+    aplicacoes.a().publicar(dona.id(), "fila.proibidoDepoisDoFencing", Map.of());
+    aplicacoes
+        .a()
+        .contexto
+        .getBean(CanalDeEventos.class)
+        .publicarEfemero(dona.id(), new Evento("fila.efemeroProibido", Map.of()));
     verificarRevogacao(cliente, dona, inicio);
     assertThat(cliente.recebidos())
         .noneMatch(bloco -> "fila.concorrenteProibido".equals(bloco.evento()));
@@ -347,6 +360,9 @@ class DuasInstanciasTest {
         .pedir("POST", "/api/sala/pecas", tokenAna, colocar("telescopio", "C1", 0))
         .status(200);
     ClienteSse cliente = abrir(aplicacoes.b(), ana);
+    ClienteSse sobrevivente = abrir(aplicacoes.b(), bruno);
+    aplicacoes.a().publicar(bruno.id(), "fila.controleAntesDaExclusao", Map.of());
+    sobrevivente.evento("fila.controleAntesDaExclusao");
     aplicacoes.a().publicar(ana.id(), "fila.autorizado", Map.of());
     cliente.evento("fila.autorizado");
     assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isEqualTo(2);
@@ -354,10 +370,35 @@ class DuasInstanciasTest {
     assertThat(contarContas("stream_sse", ana.id())).isOne();
     long inicio = excluirComPublicacao(ana, publicacaoConcorrente);
     verificarRevogacao(cliente, ana, inicio);
+    aplicacoes.a().publicar(bruno.id(), "fila.controleDepoisDaExclusao", Map.of());
+    sobrevivente.evento("fila.controleDepoisDaExclusao");
+    aplicacoes
+        .a()
+        .contexto
+        .getBean(CanalDeEventos.class)
+        .publicarEfemero(bruno.id(), new Evento("fila.controleEfemero", Map.of()));
+    sobrevivente.evento("fila.controleEfemero");
+    assertThat(cliente.recebidos())
+        .noneMatch(bloco ->
+            "fila.controleDepoisDaExclusao".equals(bloco.evento())
+                || "fila.controleEfemero".equals(bloco.evento()));
+    List<String> recebidos =
+        cliente.recebidos().stream().map(Bloco::evento).filter(Objects::nonNull).toList();
+    if (publicacaoConcorrente) {
+      // O publicado durante a espera pode já estar em voo antes do fencing.
+      assertThat(recebidos)
+          .contains("fila.autorizado")
+          .containsOnly("fila.autorizado", "fila.antesDaExclusao");
+    } else {
+      assertThat(recebidos).containsExactly("fila.autorizado");
+    }
+    assertThat(contarContas("evento_conta", ana.id())).isZero();
     assertThat(contarContas("stream_conta", ana.id())).isZero();
     assertThat(contarContas("stream_sse", ana.id())).isZero();
     assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
-    assertThat(linhasDaSala("sala_assento", id)).isZero();
+    assertThat(linhasDaSala("sala_assento", id))
+        .as("somente hashes para responder 410 na lápide")
+        .isEqualTo(2);
     assertThat(linhasDaSala("sala_convite", id)).isZero();
     assertThat(
             aplicacoes
@@ -372,6 +413,11 @@ class DuasInstanciasTest {
         .isTrue();
     Resposta encerrada = aplicacoes.b().pedir("GET", "/api/sala", tokenBruno, null).status(410);
     assertThat(encerrada.corpo().path("motivo").asString()).isEqualTo("CONTA_EXCLUIDA");
+    aplicacoes.a().pedir("GET", "/api/sala", tokenAna, null).status(410);
+    aplicacoes
+        .b()
+        .pedir("POST", "/api/sala/pecas", tokenBruno, colocar("banco", "C2", 1))
+        .status(410);
     assertThat(encerrada.texto())
         .doesNotContain("ApelidoPrivadoAna", "ApelidoPrivadoBruno", "telescopio");
     // O cache idempotente pode devolver o id antigo ao sobrevivente; não pode recriar a sala.
@@ -406,7 +452,9 @@ class DuasInstanciasTest {
             Map.of("convite", convite),
             Map.of("Idempotency-Key", UUID.randomUUID().toString()))
         .status(404);
-    assertThat(linhasDaSala("sala_assento", id)).isZero();
+    assertThat(linhasDaSala("sala_assento", id))
+        .as("somente hashes para responder 410 na lápide")
+        .isEqualTo(2);
     assertThat(linhasDaSala("sala_convite", id)).isZero();
     assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
     assertThat(
@@ -420,6 +468,8 @@ class DuasInstanciasTest {
     ClienteSse primeiro = abrir(aplicacoes.a(), dona);
     UUID antigoA = aplicacoes.a().instancia(dona.id());
     ClienteSse segundo = abrir(aplicacoes.b(), dona);
+    Set<UUID> instanciasAntes = instancias(dona.id());
+    assertThat(instanciasAntes).hasSize(2).contains(antigoA);
     ClienteSse terceiro = abrir(aplicacoes.a(), dona);
     ClienteSse quarto = abrir(aplicacoes.b(), dona);
     primeiro.evento("stream.substituido");
@@ -446,7 +496,17 @@ class DuasInstanciasTest {
       aplicacoes.iniciarA();
     }
     ClienteSse nova = abrir(aplicacoes.a(), dona);
-    assertThat(instanciaNova(dona.id(), antigoA)).isTrue();
+    Set<UUID> instanciasDepois = instancias(dona.id());
+    assertThat(instanciasDepois).hasSize(2).doesNotContain(antigoA);
+    assertThat(
+            instanciasDepois.stream()
+                .filter(instancia -> !instanciasAntes.contains(instancia))
+                .toList())
+        .as("novo UUID de A precisa ser diferente tanto do A anterior quanto de B")
+        .hasSize(1);
+    assertThat(instanciasDepois.stream().filter(instanciasAntes::contains).toList())
+        .as("o mesmo UUID de B continua vivo")
+        .hasSize(1);
     assertThat(leasesValidos(dona.id())).isEqualTo(3);
     aplicacoes.b().publicar(dona.id(), "fila.novoA", Map.of());
     nova.evento("fila.novoA");
@@ -454,7 +514,10 @@ class DuasInstanciasTest {
     quarto.evento("fila.novoA");
   }
 
-  /** A publicação mantém a própria transação aberta enquanto o HTTP de exclusão espera nela. */
+  /**
+   * HTTP de exclusão já começou e espera a guarda real de salas. Uma publicação válida termina
+   * nesse intervalo; soltamos a guarda antes de medir o orçamento saudável do fencing.
+   */
   private long excluirComPublicacao(ContaDeTeste dona, boolean concorrente) throws Exception {
     if (!concorrente) {
       long inicio = System.nanoTime();
@@ -464,22 +527,18 @@ class DuasInstanciasTest {
           .status(204);
       return inicio;
     }
-    CountDownLatch gravou = new CountDownLatch(1);
+    CountDownLatch travou = new CountDownLatch(1);
     CountDownLatch liberar = new CountDownLatch(1);
     AtomicInteger pid = new AtomicInteger();
     try (var executor = Executors.newFixedThreadPool(2)) {
-      Future<?> publicacao =
+      Future<?> guarda =
           executor.submit(() ->
               aplicacoes
                   .b()
                   .contexto
                   .getBean(TransactionTemplate.class)
                   .executeWithoutResult(_ -> {
-                    aplicacoes
-                        .b()
-                        .contexto
-                        .getBean(CanalDeEventos.class)
-                        .publicar(dona.id(), new Evento("fila.antesDaExclusao", Map.of()));
+                    aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).travarEstado();
                     pid.set(
                         aplicacoes
                             .b()
@@ -487,11 +546,11 @@ class DuasInstanciasTest {
                             .sql("select pg_backend_pid()")
                             .query(Integer.class)
                             .single());
-                    gravou.countDown();
+                    travou.countDown();
                     aguardar(liberar);
                   }));
       try {
-        assertThat(gravou.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(travou.await(10, TimeUnit.SECONDS)).isTrue();
         Future<Resposta> exclusao =
             executor.submit(() ->
                 aplicacoes
@@ -508,9 +567,12 @@ class DuasInstanciasTest {
                     .query(Long.class)
                     .single()
                 > 0);
+        // A conta ainda está ativa; o DELETE dos eventos ainda não começou.
+        aplicacoes.b().publicar(dona.id(), "fila.antesDaExclusao", Map.of());
+        assertThat(contarContas("evento_conta", dona.id())).isGreaterThan(1);
         long inicio = System.nanoTime();
         liberar.countDown();
-        publicacao.get(10, TimeUnit.SECONDS);
+        guarda.get(10, TimeUnit.SECONDS);
         exclusao.get(10, TimeUnit.SECONDS).status(204);
         return inicio;
       } finally {
@@ -522,12 +584,6 @@ class DuasInstanciasTest {
   private void verificarRevogacao(ClienteSse cliente, ContaDeTeste dona, long inicio)
       throws Exception {
     // EOF é só uma das provas: também verificamos ausência de envelopes e presença SQL negada.
-    aplicacoes.a().publicar(dona.id(), "fila.proibidoDepoisDoFencing", Map.of());
-    aplicacoes
-        .a()
-        .contexto
-        .getBean(CanalDeEventos.class)
-        .publicarEfemero(dona.id(), new Evento("fila.efemeroProibido", Map.of()));
     cliente.fimAntesDe(inicio + Duration.ofSeconds(3).toNanos());
     assertThat(cliente.recebidos())
         .noneMatch(bloco ->
@@ -539,6 +595,7 @@ class DuasInstanciasTest {
     ClienteSse recusado =
         aplicacoes.stream(aplicacoes.b(), dona.cookie(), Map.of("Last-Event-ID", "0"));
     assertThat(recusado.status()).isEqualTo(401);
+    recusado.fimAntesDe(System.nanoTime() + Duration.ofSeconds(3).toNanos());
     assertThat(recusado.recebidos()).noneMatch(bloco -> bloco.evento() != null);
   }
 
@@ -624,18 +681,17 @@ class DuasInstanciasTest {
         .single();
   }
 
-  private boolean instanciaNova(ContaId conta, UUID anterior) {
-    return aplicacoes
+  private Set<UUID> instancias(ContaId conta) {
+    return Set.copyOf(
+        aplicacoes
             .b()
             .jdbc
             .sql(
-                "select count(*) from stream_sse where conta_id = :conta and instancia_id <>"
-                    + " :anterior")
+                "select distinct instancia_id from stream_sse where conta_id = :conta and not"
+                    + " substituido")
             .param("conta", conta.valor())
-            .param("anterior", anterior)
-            .query(Long.class)
-            .single()
-        > 0;
+            .query(UUID.class)
+            .list());
   }
 
   private static void aguardar(CountDownLatch trava) {
