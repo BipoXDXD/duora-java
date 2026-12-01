@@ -51,11 +51,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
+      - name: Testar a conferência dos relatórios JUnit
+        run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
         run: ./mvnw -B -q verify
       # O Node é o que o verify acabou de baixar (ou restaurar do cache) em frontend/node.
       - name: Testar os scripts do Android (node --test)
         run: frontend/node/node --test 'scripts/android/*.test.mjs'
+      - name: Conferir zero skips, falhas e erros nos relatórios unitários e de API
+        if: always()
+        run: python3 scripts/ci/conferir-relatorios-junit.py target/surefire-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-verify
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar relatório de cobertura
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,6 +122,19 @@ jobs:
           -Dexec.args="install --with-deps chromium"
       - name: Capturar o HEAD e comparar todas as referências históricas
         run: ./mvnw -B -Pvisual verify
+      - name: Conferir zero skips, falhas e erros nas três etapas do gate visual
+        if: always()
+        run: >-
+          python3 scripts/ci/conferir-relatorios-junit.py
+          target/surefire-reports target/visual-captura-reports target/visual-comparacao-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-visual
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar capturas, diferenças e relatórios visuais
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -177,6 +203,19 @@ jobs:
         run: >-
           ./mvnw -B -Pe2e verify
           -Dnavegador=${{ matrix.navegador }}
+      - name: Conferir zero skips, falhas e erros nos testes e nas jornadas
+        if: always()
+        run: >-
+          python3 scripts/ci/conferir-relatorios-junit.py
+          target/surefire-reports target/failsafe-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-e2e-${{ matrix.navegador }}
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar capturas e relatórios das jornadas
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
