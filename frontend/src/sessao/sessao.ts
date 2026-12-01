@@ -351,18 +351,18 @@ export function criarSessao({
     publicar();
   }
 
-  function mostrarEncontroIndisponivel(motivo: "sem-encontro" | "sessao-expirada", encerrado = false): void {
+  function mostrarEncontroIndisponivel(motivo: "sem-encontro" | "sessao-expirada" | "encerrado"): void {
     polling.parar();
     limparSessao();
     aviso.avisar("");
     mostrarSemSala(
       {
         tela: "encontro-indisponivel",
-        motivo,
+        motivo: motivo === "encerrado" ? "sem-encontro" : motivo,
         titulo:
           motivo === "sessao-expirada"
             ? "Sua sessão terminou."
-            : encerrado
+            : motivo === "encerrado"
               ? "O encontro terminou."
               : "Você ainda não está em um encontro.",
         texto:
@@ -887,7 +887,7 @@ export function criarSessao({
     }
     if (minhaEpoca !== epoca) return;
     if (acesso === "conta") {
-      mostrarEncontroIndisponivel("sem-encontro", true);
+      mostrarEncontroIndisponivel("encerrado");
       return;
     }
     // Sem parceiro, não houve encontro para encerrar: só a espera acabou.
