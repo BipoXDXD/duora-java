@@ -42,30 +42,32 @@ escreva para <{{contato}}>.
 | Link de entrada | válido 15 minutos; removido 1 dia após vencer |
 | Sessão | validade de 30 dias sem uso; elegível para coleta ao vencer |
 | Mensagens e imagens do chat | 30 dias após o fim do encontro |
-| E-mails e avisos na fila de envio | 7 dias após envio; 30 se falhar |
-| Chaves e respostas de repetição, inclusive convite e vínculo técnico da conta | elegíveis após 1 dia; encerramento e exclusão não removem essa cópia |
-| Avisos gravados de fila e encontro | elegíveis após 1 dia; exclusão remove os da conta excluída, não os do outro destinatário |
+| E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
+| Chaves de repetição de pedidos | chaves e respostas, inclusive convite e vínculo técnico da conta, elegíveis após 1 dia. Encerramento e exclusão não removem essa cópia |
+| Avisos de tempo real (fila e encontro) | elegíveis após 1 dia. Exclusão remove os da conta excluída, não os do outro destinatário |
 | Conteúdo ativo da sala | 30 minutos sem ação válida; consulta não renova; removido ao gravar encerramento; reserva privada cancela depois de 60 segundos sem chegada |
 | Marca técnica de encerramento | até 5 minutos de resposta, podendo sair antes por capacidade; conserva identificador, tipo, cenário, abertura, última ação, início de ocupação, fim, motivo, versão e resumos de convite e assentos |
 | Contato recente no jogo | presença por 15 segundos; registro até encerramento |
 | Conexão de tempo real | máximo 30 minutos, autorização renovável de 5 segundos; fechamento entra na coleta; exclusão remove |
 | Geração de revogação da conta | até exclusão, mesmo sem conexão |
 | Mensagens temporárias por conexão | no banco, 10 segundos para retirada; removidas no consumo, limpeza ou com a conexão; filas e bytes em transporte não têm eliminação instantânea garantida |
-| Imagem temporária | 1 hora |
-| Foto trocada, recusada ou removida | removida na hora; resíduos de falha, em 1 dia |
-| Conta, perfil, foto, busca e aceites | até exclusão da conta |
-| Gênero e quem quer conhecer | até desligar namoro, revogar consentimento ou excluir conta |
+| Arquivos temporários de imagem | 1 hora |
+| Arquivo de foto trocada, recusada ou removida | removida na hora; resíduos de falha, em 1 dia |
+| Conta, perfil e foto | até exclusão da conta, incluindo aceites |
+| Ajustes de busca (idade e distância) | até exclusão da conta |
+| Gênero e quem você quer conhecer | até desligar namoro, revogar consentimento ou excluir conta |
 | Orientação | até apagar ou excluir conta |
-| Pares impedidos de reencontro e cenários jogados | até exclusão da conta |
-| Lugar na fila | até desistência, encontro ou 1 minuto sem tela aberta |
-| Espera sem identificar conta | 15 dias |
-| Área de localização | até desativação/exclusão; removida após 90 dias sem atualização |
-| Inscrição de avisos | até desativação/exclusão; removida após 180 dias sem renovação |
+| Pares que não voltam a se encontrar | até exclusão da conta |
+| Cenários que você já jogou | até exclusão da conta |
+| Lugar na fila de espera | até desistência, encontro ou 1 minuto sem tela aberta |
+| Tempo de espera na fila, sem identificar a conta | 15 dias |
+| Localização (área de cerca de 5 km) | até desativação/exclusão; removida após 90 dias sem atualização |
+| Inscrição de avisos do navegador | até desativação/exclusão; removida após 180 dias sem renovação |
 | Selfie e documento | removidos após checagem; ficam resultado, data e método |
-| Tentativas de verificação | 1 dia |
-| Registros de acesso | 6 meses |
-| Denúncias sem conta | 6 meses após resolução |
-| Contagens de conta nova | 8 dias após cada dia, mesmo após exclusão |
+| Tentativas de verificação de idade | 1 dia |
+| Registros de acesso (IP, porta e horário) | 6 meses |
+| Denúncias feitas sem conta | 6 meses após resolução |
+| Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
 
 Chaves, respostas e avisos elegíveis e sessões vencidas são coletados diariamente às 03:30,
