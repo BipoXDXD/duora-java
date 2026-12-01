@@ -5,8 +5,6 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -19,8 +17,6 @@ import org.springframework.stereotype.Component;
 @Component
 @Order(-1000)
 class SalaAoExcluirConta implements AoExcluirConta {
-
-  private static final Logger LOG = LoggerFactory.getLogger(SalaAoExcluirConta.class);
 
   private final JdbcClient jdbc;
   private final AberturaDeEncontro abertura;

@@ -14,7 +14,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,9 +40,6 @@ final class Sala {
   private final LimitesSala limites;
   private final Instant abertaEm;
   private final Tipo tipo;
-
-  /** O convite da sala privada, guardado para voltar a valer se a entrada for desfeita. */
-  private final @Nullable Convite convitePrivado;
 
   /**
    * B de uma sala ligada a contas: fixo na pareada, definido na entrada do convidado na privada.
@@ -80,7 +76,6 @@ final class Sala {
         limites,
         Tipo.ANONIMA,
         null,
-        null,
         abertaEm -> Retrato.aberto(criador, convite, abertaEm));
   }
 
@@ -92,7 +87,6 @@ final class Sala {
       LimitesSala limites,
       Tipo tipo,
       @Nullable Participante reservado,
-      @Nullable Convite convitePrivado,
       Function<Instant, Retrato> retratoInicial) {
     this.id = id;
     this.resumoConvite = resumoConvite;
@@ -102,7 +96,6 @@ final class Sala {
     this.abertaEm = relogio.instant();
     this.tipo = tipo;
     this.reservado = reservado;
-    this.convitePrivado = convitePrivado;
     this.ocupaVagaDesde = tipo == Tipo.PAREADA ? abertaEm : null;
     this.retrato = retratoInicial.apply(abertaEm);
   }
@@ -117,7 +110,6 @@ final class Sala {
     this.limites = limites;
     this.abertaEm = registro.abertaEm();
     this.tipo = Tipo.valueOf(registro.tipo());
-    this.convitePrivado = registro.convite() == null ? null : new Convite(registro.convite());
     this.reservado = conteudo.reservado() == null ? null : participante(conteudo.reservado());
     this.ocupaVagaDesde = registro.ocupaVagaDesde();
     this.reivindicados.addAll(conteudo.reivindicados());
@@ -213,7 +205,6 @@ final class Sala {
         limites,
         Tipo.PAREADA,
         reservado,
-        null,
         abertaEm -> Retrato.reservado(criador, abertaEm, Optional.empty()));
   }
 
@@ -236,7 +227,6 @@ final class Sala {
         limites,
         Tipo.PRIVADA,
         null,
-        convite,
         abertaEm -> Retrato.reservado(criador, abertaEm, Optional.of(convite)));
   }
 
@@ -363,35 +353,6 @@ final class Sala {
     return Optional.of(vaga.assento());
   }
 
-  /**
-   * Desfaz a reserva do convidado (a entrada voltou atrás): B fica vago, a sala deixa de ocupar
-   * vaga e o convite volta para a visão de A. Só enquanto o convidado não reivindicou o assento e a
-   * sala segue aberta.
-   *
-   * @return se a reserva foi desfeita e o convite vale de novo
-   */
-  boolean devolverConvite(ContaId convidado) {
-    trava.lock();
-    try {
-      Participante vaga = reservado;
-      Retrato atual = retratoVigente(relogio.instant());
-      if (convitePrivado == null
-          || vaga == null
-          || !convidado.equals(vaga.conta())
-          || reivindicados.contains(vaga.assento())
-          || atual.encerramento().isPresent()) {
-        return false;
-      }
-      reservado = null;
-      ocupaVagaDesde = null;
-      retrato = atual.comConvite(convitePrivado);
-    } finally {
-      trava.unlock();
-    }
-    LOG.info("Sala {}: reserva do convidado desfeita", id);
-    return true;
-  }
-
   /** O id que a visão expõe: só a sala ligada a contas tem encontro. */
   private @Nullable String encontroId() {
     return deContas() ? id : null;
@@ -407,23 +368,6 @@ final class Sala {
     return resumoConvite;
   }
 
-  /** Chaves da sala no índice de assentos. */
-  List<String> resumosDeAssento() {
-    return retrato.participantes().values().stream().map(Participante::resumoToken).toList();
-  }
-
-  /** Momento do encerramento, se a sala já é lápide. */
-  Optional<Instant> encerradaEm() {
-    return retrato.encerramento().map(Encerramento::em);
-  }
-
-  Optional<Assento> assentoDe(String resumoToken) {
-    return retrato.participantes().values().stream()
-        .filter(p -> p.resumoToken().equals(resumoToken))
-        .map(Participante::assento)
-        .findFirst();
-  }
-
   /** Aberta e dentro do prazo de inatividade. */
   boolean ativa() {
     trava.lock();
@@ -432,15 +376,6 @@ final class Sala {
     } finally {
       trava.unlock();
     }
-  }
-
-  /** Lápide vencida: a sala pode ser esquecida. */
-  boolean descartavel() {
-    Instant agora = relogio.instant();
-    return retrato
-        .encerramento()
-        .map(e -> !agora.isBefore(e.em().plus(limites.lapide())))
-        .orElse(false);
   }
 
   /** Consulta: registra presença e avança a abertura pelo tempo; não renova a expiração. */
@@ -527,16 +462,6 @@ final class Sala {
         retrato = atual.encerrado(motivo, agora);
         LOG.info("Sala {} encerrada: {}", id, motivo);
       }
-    } finally {
-      trava.unlock();
-    }
-  }
-
-  /** Usada pela varredura: aplica a expiração por inatividade. */
-  void expirarSeInativa() {
-    trava.lock();
-    try {
-      retratoVigente(relogio.instant());
     } finally {
       trava.unlock();
     }
