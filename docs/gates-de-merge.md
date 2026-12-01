@@ -19,6 +19,17 @@ configuração padrão continua usando Docker. Instale os navegadores da versão
 declarada no POM antes dos gates de navegador. No desenvolvimento local, execute
 as suítes pesadas em série sob o lock global e com prevenção de suspensão da máquina.
 
+Após trocar de branch ou de conjunto de migrações, use uma execução limpa antes de atribuir
+resultados ao candidato: por exemplo, `./mvnw -B clean verify`,
+`./mvnw -B -Pvisual clean verify` e `./mvnw -B -Pe2e clean verify -Dnavegador=chromium`
+(analogamente para Firefox/WebKit). A limpeza evita classes/resources/XMLs residuais; não altera
+a seleção de testes. Vincule comandos, fontes e relatórios ao SHA/base efetivamente executados.
+
+O run [46576197798](https://github.com/BipoXDXD/duora-java/actions/runs/46576197798),
+no SHA `a910dcf3ce445f4eaa2bde721a28f70dea1cb949`, concluiu o gate macOS com duas capturas e
+22 comparações, sem falhas/erros/skips, preservando os goldens. É evidência anterior à integração
+de múltiplas instâncias: cada novo candidato final precisa executar seu gate completo.
+
 ## Casos visuais e lifecycle
 
 Os três casos permanecem no mesmo arquivo/classe, com os nomes e asserts originais:

@@ -1,32 +1,84 @@
-# 0002 — SSE único por sessão e POST por domínio para o tempo real
+# 0002 — SSE para eventos e POST por domínio
 
-- **Estado:** aceita
-- **Data:** 2026-11-28
+- **Estado:** aceita; complementada pelo [ADR 0010](0010-estado-compartilhado-de-salas-e-streams.md)
+- **Data:** 2026-11-28; atualização: 2026-12-01
 - **Etapa:** 4
 
 ## Contexto
 
-Até a Etapa 3, o front só perguntava: a sala usa polling encadeado com `ETag`, que serve para duas pessoas e mudanças lentas. A Etapa 4 traz a fila de pareamento: a pessoa espera e precisa saber na hora que foi pareada, com 60 s para entrar. As Etapas 5 e 6 trazem chat, voz e conexões, que também empurram coisas do servidor para o cliente. Fazer polling de cada tela multiplicaria requisições e atrasos, e cada domínio inventaria a sua retomada depois de uma queda.
+A sala usa polling encadeado com `ETag`. Fila e pareamento precisam também receber eventos do
+servidor. O protocolo compartilhado mantém SSE/REST e acrescenta coordenação PostgreSQL entre
+JVMs; a prova integrada e os gates do candidato final continuam necessários.
 
 ## Decisão
 
-- **Um stream SSE por sessão, comandos por POST.** `GET /api/eventos` (`text/event-stream`) leva tudo o que o servidor empurra, de todos os domínios; o que o cliente pede continua nas rotas REST de cada domínio (`POST /api/fila`, `POST /api/encontros/...`), com as regras de sempre (sessão, `X-Duora`, mesma origem, idempotência). O stream não recebe comandos.
-- **Duráveis com `seq` e trava por conta.** Um evento durável (`fila.estado`, `fila.pareado`) é gravado em `evento_conta` na transação de quem publica (`CanalDeEventos.publicar`, `MANDATORY`), depois de `pg_advisory_xact_lock` por conta em ordem crescente de UUID: o `seq` de cada conta cresce na ordem do commit, e um rollback não grava nem avisa. O `seq` é o `id:` do SSE. Os eventos ficam 1 dia (`RetencaoDeEventos`).
-- **Retomada pelo banco.** Quem volta diz o último `id` recebido por `Last-Event-ID` (o `EventSource` manda sozinho) ou `?ultimoId=` (o cabeçalho vence). Se esse `id` ainda está guardado (entre o menor e o maior `seq` da conta), o servidor reenvia o que veio depois, até 500; senão, ou se sobrou, manda o estado inicial de cada módulo (`EstadoInicial`) e segue do mais novo. Nenhuma perda depende de o cliente estar conectado.
-- **Efêmeros sem `id`.** O que só vale para quem está olhando agora (`CanalDeEventos.publicarEfemero`, o estado inicial) vai direto aos streams abertos, sem gravar e sem `id`: não entra na retomada.
-- **Transporte em `stream.*`.** `stream.batimento` (`{}`, a cada 25 s sem outro evento) mantém a conexão viva nos proxies e revela o cliente que sumiu; `stream.substituido` (`{}`) avisa o stream mais antigo antes de fechá-lo quando a conta abre o quarto. Só o `StreamsSse` escreve `stream.*`; o `Evento` recusa o prefixo. O primeiro evento traz `retry:` sorteado entre 2000 e 5000 ms, para as reconexões depois de um deploy não chegarem juntas.
-- **Entrega por aviso e leitura.** O commit não empurra o evento: só acorda os streams da conta (`EntregaDeEventos.acordar`), e cada stream lê do banco o que veio depois do último que enviou. Cada stream tem um escritor numa virtual thread e uma fila de 100 itens; avisos repetidos se juntam numa leitura só. A fila cheia fecha o stream (`duora.eventos.estouros`), e o cliente volta pelo `id` sem perder nada. O stream dura no máximo 30 min (`duora.eventos.duracao-maxima`) e reconecta.
-- **Cabeçalhos:** `Cache-Control: no-store` e `X-Accel-Buffering: no`. Métricas: gauge `duora.eventos.streams` e contadores `duora.eventos.aberturas` e `duora.eventos.estouros`.
+- **Canal SSE para eventos, comandos por REST.** `GET /api/eventos` recebe os eventos dos domínios;
+  comandos permanecem em suas rotas, com sessão, `X-Duora`, mesma origem e idempotência. A conexão
+  é vinculada ao UUID interno da sessão validada, sem persistir o token. Há no máximo três leases
+  válidos por conta globalmente; esse limite não impõe unicidade de stream por sessão.
+- **Duráveis transacionais.** `CanalDeEventos.publicar` grava `evento_conta` na transação do domínio,
+  sob advisory por conta, para ordenar `seq` pelo commit. Rollback não grava nem notifica. `seq`
+  é o `id:` SSE. Eventos tornam-se elegíveis para limpeza após `P1D`, pela coleta diária às 03:30
+  em `America/Sao_Paulo`; isso não garante remoção em exatamente 24h.
+- **Retomada limitada.** `Last-Event-ID` prevalece sobre `?ultimoId=`. Quando o cursor ainda está no
+  intervalo armazenado, reenviam-se até 500 eventos. Cursor fora desse intervalo ou excesso leva
+  ao estado inicial dos módulos e ao cursor mais recente. Não é histórico infinito nem garantia
+  de reprodução de todos os estados intermediários.
+- **Efêmeros sem replay, com persistência temporária.** `publicarEfemero` grava nome/payload JSON em
+  `stream_efemero` para as conexões válidas existentes na publicação. A mailbox tem prazo de 10s;
+  a retirada atômica por instância remove o lote e devolve somente entradas ainda vigentes naquele
+  instante. Falha após retirada pode perder o efêmero; conexão nova não recebe a mailbox antiga.
+  A fila local de transporte é separada desse prazo SQL. O estado inicial é calculado diretamente
+  pelos módulos e enviado sem `id`; não é uma publicação nessa mailbox.
+- **Polling e presença compartilhados.** `stream_conta` guarda geração de revogação; `stream_sse`
+  guarda conta/sessão/instância/conexão, ordem, geração, datas e substituição. Emissores continuam
+  locais, mas presença e autorização consultam sessão vigente, conta ATIVA, geração e lease no
+  banco. O ciclo consulta presença em lote, sem SELECT por candidato. Aviso local acelera; polling
+  remoto em lote reconcilia duráveis e retira a mailbox sem depender desse aviso.
+- **Validação independente do transporte.** Tick de validação a cada 1s renova leases de 5s em
+  lote, sem ressuscitar vencidos. Transporte e limpeza usam outro executor; limpeza é tentada a
+  cada 5s, em lotes de até 1000. Retry inicial, estado inicial, replay, efêmeros e batimentos passam
+  por autorização antes de cada envelope. Falha observada de pool/SQL ou autorização negada aciona
+  fencing e encerramento na primeira verificação, sem fallback positivo de memória.
+- **Revogação transacional.** Logout/revogação removem sessão e atualizam geração no commit.
+  Exclusão remove explicitamente leases/mailbox/geração e eventos da conta; a conta permanece
+  como lápide, então não se depende só do cascade de sua FK. `afterCommit` acelera fechamento
+  local; rollback preserva os registros. Shutdown remove apenas leases da própria instância.
+- **Transporte.** Batimento `stream.batimento` a cada 25s sem outro evento, duração máxima de 30min,
+  retry entre 2000 e 5000ms, fila local de 100 itens e escritor virtual permanecem. Substituir a
+  quarta conexão marca a mais antiga; o terminal `stream.substituido` sem dados de domínio só é
+  enviado após confirmação. Overflow fecha o stream e o cliente usa o mecanismo limitado de retomada.
+- **Cabeçalhos e métricas.** `Cache-Control: no-store`, `X-Accel-Buffering: no`, gauge local
+  `duora.eventos.streams` e contadores `duora.eventos.aberturas`/`duora.eventos.estouros`.
 
-## Alternativas consideradas
+## Prazo e custo
 
-- **WebSocket:** bidirecional, mas o Duora não precisa mandar comandos pelo canal; teria de reimplementar sessão, CSRF, limite de taxa e retomada que o HTTP já dá, e proxies e redes móveis o tratam pior. A voz da Etapa 6 usa WebRTC, não este canal. Rejeitada.
-- **Polling por domínio (como a sala):** simples e sem conexão aberta, mas o pareado esperaria até o próximo pedido, e cada tela somaria requisições. Rejeitada para o que é empurrado; a sala segue com o seu polling.
-- **Outbox genérica com despachante:** reusaria a `notificacao/Outbox`, mas acrescentaria o atraso do despachante (2 s) e um segundo lugar com estado de entrega por cliente. A tabela própria com `seq` por conta já é a fila, e o stream lê dela. Rejeitada.
+Até 3s é o contrato saudável de fencing lógico e acionamento independente do encerramento,
+inclusive com writer bloqueado; a integração deve comprová-lo com banco, pool e agendador
+saudáveis. Não é prazo de término físico do socket/proxy nem recolhimento de bytes já autorizados,
+bufferizados ou em voo. Pausas arbitrárias de JVM/host e indisponibilidade não recebem esse SLA.
+Nenhuma conexão ou lock SQL atravessa `send`.
 
-## Consequências
+O pool produtivo permanece com máximo 10 e aquisição de até 500ms. Coordenação própria configura
+`statement_timeout`/`lock_timeout` de 400ms em transação curta; ao participar de transação de negócio,
+reutiliza-a sem segunda conexão e sem alterar seus limites. A cadência e a cadeia inteira precisam
+ser medidas: somar timeouts não prova o prazo de 3s.
 
-- **Uma instância só.** O registro de streams é em memória: `conectada` e os avisos valem nesta instância. Com duas, o aviso de uma não acordaria o stream aberto na outra (o evento ficaria gravado e chegaria na reconexão). Escalar pede `LISTEN/NOTIFY` do PostgreSQL ou equivalente (Etapa 10).
-- **Traefik.** O Traefik do Coolify não bufferiza respostas por padrão, mas o `readTimeout` do entrypoint (60 s no v3) pode cortar a conexão. O cliente volta com o último `id` sem perda; `duora.eventos.aberturas` por minuto muito acima do número de pessoas online denuncia o corte, e a correção é `readTimeout=0` no entrypoint (README, "Deploy (Coolify)").
-- **Uma thread de Tomcat por stream não fica presa:** a resposta é assíncrona, e o escritor é virtual. Cada leitura do banco usa uma conexão do pool só pelo tempo da consulta.
-- No desligamento, os streams fecham antes da espera graciosa do servidor, e os clientes reconectam na instância nova.
+No caminho periódico atual com streams ativos, sem fechamentos pendentes, são sete comandos SQL
+por ciclo: três da renovação/validação e dois de cada auxiliar (maior `seq` e retirada de mailbox),
+incluindo seus comandos de configuração. Cleanup acrescenta até sete comandos a cada 5s. Abertura,
+fechamentos, publicação, presença e autorização/leitura por envelope acrescentam trabalho. Essa
+contagem não inclui todos os custos de conexão/commit/rede e não é benchmark de capacidade.
+
+## Alternativas e consequências
+
+WebSocket acrescentaria comandos bidirecionais e outra política de retomada; polling por domínio
+multiplicaria requisições; uma outbox genérica acrescentaria um segundo estágio de entrega. Mantemos
+SSE e tabelas existentes/específicas no mesmo PostgreSQL, sem serviço ou biblioteca novos.
+`LISTEN/NOTIFY` não é necessário para a correção atual e não substitui leases, geração ou histórico.
+
+A autoridade compartilhada permite atendimento entre nós do protocolo novo; não importa a memória
+da versão antiga nem comprova seu rollout. Perda de acesso ao banco impede novas autorizações.
+Configuração efetiva do proxy e SHA servido em produção não foram verificados. Um proxy pode cortar
+SSE por timeout; a retomada continua limitada ao histórico disponível. Nenhuma configuração Coolify
+ou ativação de push é feita por esta decisão. Retenção detalhada e primeira transição: ADR 0010.
