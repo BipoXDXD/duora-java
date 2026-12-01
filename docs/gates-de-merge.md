@@ -179,8 +179,10 @@ e chave específica de xcode-27/sistema/arquitetura. Os caches Linux permanecem 
 
 `visual-macos-ambiente` preserva versões de runner, Java, Chromium, PostgreSQL e vips, hashes
 das três fontes web e log do PostgreSQL, inclusive em falha. O diagnóstico SQL registra também
-`lc_collate`, `lc_ctype` e `server_encoding`: o cluster usa UTF-8/locale C e não pressupõe
-igualdade de collation com a imagem Debian usada no Linux. O prazo inicial continua em
+`datlocprovider`, `datcollate`, `datctype`, `datlocale` e a codificação pelo
+[catálogo `pg_database` do PostgreSQL 18](https://www.postgresql.org/docs/18/catalog-pg-database.html),
+com `pg_encoding_to_char(encoding)`. A consulta mantém `ON_ERROR_STOP`; o cluster usa UTF-8/locale C
+e não pressupõe igualdade de collation com a imagem Debian usada no Linux. O prazo inicial continua em
 20 minutos; só a execução real pode demonstrar que cobre preparação e gate completos.
 As referências, os 22 hashes e os limites 32/0,001 permanecem intocados. Destaques temporários
 controlados por JavaScript ainda podem variar por tempo de execução; essa hipótese exige
