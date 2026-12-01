@@ -16,16 +16,21 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import com.microsoft.playwright.Clock;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Request;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.ReducedMotion;
 import com.microsoft.playwright.options.ScreenshotAnimations;
 import com.microsoft.playwright.options.ScreenshotCaret;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -89,6 +94,8 @@ class VisualIT {
     Capturas capturas = new Capturas(saida, largura, altura);
     TerracoPagina ana = participantes.novo(largura, altura, ReducedMotion.REDUCE);
     TerracoPagina bruno = participantes.novo(largura, altura, ReducedMotion.REDUCE);
+    TempoDaCaptura tempoAna = new TempoDaCaptura(ana.page());
+    TempoDaCaptura tempoBruno = new TempoDaCaptura(bruno.page());
 
     ana.abrir(raiz(porta));
     assertThat(ana.botao("Criar terraço")).isVisible();
@@ -103,7 +110,10 @@ class VisualIT {
 
     bruno.entrarNoTerraco(BRUNO);
     assertThat(ana.itemDoInventario(TELESCOPIO)).isVisible();
+    assertThat(bruno.itemDoInventario(BANCO)).isVisible();
     capturas.gravar(ana, "montagem");
+    tempoAna.pausar();
+    tempoBruno.pausar();
 
     ana.selecionar(TELESCOPIO);
     assertThat(ana.lugarLivre(TELESCOPIO, C1)).isVisible();
@@ -111,22 +121,36 @@ class VisualIT {
 
     // Uma peça por vez, cada uma vista pelo outro antes da seguinte.
     ana.lugarLivre(TELESCOPIO, C1).click();
+    assertThat(ana.pecaNoTerraco(TELESCOPIO, ANA, C1)).isVisible();
+    tempoBruno.avancar(2_000);
     assertThat(bruno.pecaNoTerraco(TELESCOPIO, ANA, C1)).isVisible();
     bruno.colocar(BANCO, C2, BRUNO);
+    tempoAna.avancar(2_000);
     assertThat(ana.pecaNoTerraco(BANCO, BRUNO, C2)).isVisible();
     ana.colocar(MANTA, L2, ANA);
+    tempoBruno.avancar(2_000);
     assertThat(bruno.pecaNoTerraco(MANTA, ANA, L2)).isVisible();
     bruno.colocar(LANTERNA, R2, BRUNO);
+    tempoAna.avancar(2_000);
     assertThat(ana.pecaNoTerraco(LANTERNA, BRUNO, R2)).isVisible();
-    capturas.gravar(ana, "com-pecas");
+    capturas.gravar(ana, "com-pecas", "banco", "lanterna");
 
+    // Aos 5 s de Bruno, o telescópio já perdeu o destaque, mas a manta ainda o tem.
+    tempoBruno.avancar(1_000);
     bruno.pecaNoTerraco(MANTA, ANA, L2).click();
     assertThat(bruno.destinoSugerivel(MANTA, R1)).isVisible();
-    capturas.gravar(bruno, "sugerindo");
+    capturas.gravar(bruno, "sugerindo", "manta");
+    // Aos 5 s de Ana, acaba o destaque do banco. O próximo polling recebe o sinal aos 6 s,
+    // ainda dentro dos 2,4 s do destaque da lanterna, que começou aos 4 s.
+    tempoAna.avancar(1_000);
     bruno.destinoSugerivel(MANTA, R1).click();
+    assertThat(bruno.pecaNoTerraco(MANTA, ANA, L2)).hasAttribute("data-sinalizada", "true");
+    tempoAna.avancar(1_000);
     Locator manta = ana.pecaNoTerraco(MANTA, ANA, L2);
     assertThat(manta).hasAttribute("data-sinalizada", "true");
-    capturas.gravar(ana, "sinal");
+    capturas.gravar(ana, "sinal", "lanterna");
+    tempoAna.retomar();
+    tempoBruno.retomar();
 
     // O sinal expira em 20 s: esperar o fim dele tira o relógio das capturas seguintes.
     assertThat(manta)
@@ -153,16 +177,71 @@ class VisualIT {
     capturas.gravar(bruno, "encerrado");
   }
 
+  /** Controla o tempo dos estados transitórios, mantendo as consultas e os callbacks reais. */
+  private static final class TempoDaCaptura {
+
+    private final Page pagina;
+    private final Clock relogio;
+    private final Set<Request> consultas = new HashSet<>();
+    private final long pausa;
+
+    TempoDaCaptura(Page pagina) {
+      this.pagina = pagina;
+      relogio = pagina.clock();
+      long inicio = System.currentTimeMillis();
+      pausa = inicio + 3_600_000;
+      // Antes da navegação, para que nenhum temporizador do app escape ao relógio instalado.
+      // O carregamento flui normalmente; só pausamos quando os dois já veem a montagem vazia.
+      relogio.install(new Clock.InstallOptions().setTime(inicio));
+      pagina.onRequest(requisicao -> {
+        if ("GET".equals(requisicao.method())
+            && "/api/sala".equals(URI.create(requisicao.url()).getPath())) {
+          consultas.add(requisicao);
+        }
+      });
+      pagina.onRequestFinished(consultas::remove);
+      pagina.onRequestFailed(consultas::remove);
+    }
+
+    void pausar() {
+      relogio.pauseAt(pausa);
+      aguardarConsultas();
+    }
+
+    void avancar(long milissegundos) {
+      // Como reabrir a aba: os vencidos disparam no destino, uma vez. O GET não ganha resposta
+      // falsa nem nova cadência: continua sendo o polling de 2 s do produto.
+      relogio.fastForward(milissegundos);
+      aguardarConsultas();
+    }
+
+    void retomar() {
+      relogio.resume();
+    }
+
+    private void aguardarConsultas() {
+      // Drena o GET já iniciado e suas microtarefas antes da próxima ação no servidor.
+      pagina.evaluate("() => Promise.resolve()");
+      pagina.waitForCondition(consultas::isEmpty);
+      pagina.evaluate("() => Promise.resolve()");
+    }
+  }
+
   /** Grava cada estado num tamanho, com a página parada e o link do convite mascarado. */
   private record Capturas(Path saida, int largura, int altura) {
 
-    void gravar(TerracoPagina pagina, String estado) {
+    void gravar(TerracoPagina pagina, String estado, String... destaques) {
       Page page = pagina.page();
       Object faltando = page.evaluate(CARREGAR_FONTES);
       if (!(faltando instanceof List<?> lista) || !lista.isEmpty()) {
         throw new IllegalStateException("faces sem @font-face na página: " + faltando);
       }
       page.waitForFunction(PRONTO);
+      assertThat(page.locator(".peca[data-destaque=\"true\"]")).hasCount(destaques.length);
+      for (String peca : destaques) {
+        assertThat(page.locator(".peca[data-peca=\"" + peca + "\"]"))
+            .hasAttribute("data-destaque", "true");
+      }
       page.screenshot(
           new Page.ScreenshotOptions()
               .setFullPage(true)
