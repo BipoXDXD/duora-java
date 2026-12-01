@@ -45,6 +45,7 @@ import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
@@ -359,7 +360,12 @@ final class AplicacoesDeTeste implements AutoCloseable {
         @ComponentScan.Filter(type = FilterType.CUSTOM, classes = ForaDaAplicacao.class)
       })
   @Import(ContasDeTeste.class)
-  static class Aplicacao {}
+  static class Aplicacao {
+    @Bean
+    static PausasDaFilaDeTeste pausasDaFila() {
+      return new PausasDaFilaDeTeste();
+    }
+  }
 
   /** Impede inclusive @TestConfiguration/@Component dos outros testes de entrar no scan. */
   public static final class ForaDaAplicacao implements TypeFilter {
