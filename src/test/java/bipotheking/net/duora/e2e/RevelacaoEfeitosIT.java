@@ -52,8 +52,8 @@ import tools.jackson.databind.node.ObjectNode;
  * desligado) e o texto do resultado ganha as frases das peças que ficaram perto. Os efeitos são
  * decorativos ({@code aria-hidden}), então o teste os acha pelo {@code data-efeito}.
  */
-// Aplicação nova por classe: as salas de um IT não somam com as de outro no limite de 20 salas
-// ativas (LimitesSala), que é de produção e não muda nos testes.
+// Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
+// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(NavegadorExtension.class)

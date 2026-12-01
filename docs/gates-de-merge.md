@@ -46,6 +46,25 @@ Não remova lock ou recursos de outra execução. Antes de `clean`, preserve fon
 capturas necessários dentro da raiz, fora das pastas que o comando vai limpar. As instruções
 de coordenação acima são locais; os jobs da CI mantêm seus ambientes efêmeros próprios.
 
+## Isolamento das jornadas no PostgreSQL
+
+Cada job da matriz E2E tem runner e processo próprios. Dentro de uma JVM, a configuração de
+teste pode compartilhar o mesmo PostgreSQL entre contextos Spring: `TC_DAEMON` mantém o
+contêiner local vivo entre contextos; a CI visual no macOS usa o PostgreSQL do runner.
+Esse isolamento de execução não separa os dados das classes no mesmo banco.
+
+As salas persistem no PostgreSQL. `@DirtiesContext(AFTER_CLASS)` encerra o contexto Spring,
+mas não apaga suas linhas. O contrato da fixture `IsolamentoSqlDasJornadas` é atribuir um
+schema exclusivo a cada contexto/classe de jornadas, com datasource e Flyway apontando para
+esse mesmo schema. Na finalização da classe (`afterTestClass`), a aplicação e o pool devem
+estar fechados antes de remover somente o schema criado pela fixture. A limpeza preserva
+`public` e os schemas alheios, sem truncamento global.
+
+O isolamento mantém o limite de produção de 20 salas anônimas ativas e as 274 jornadas E2E
+existentes por navegador, com a mesma descoberta, seleção e expectativas. A aprovação desse
+contrato depende da execução dos gates completos e dos XMLs no SHA final; sua documentação
+não comprova runtime verde.
+
 ## Gates obrigatórios
 
 | Gate obrigatório | Comando local | Job da CI |

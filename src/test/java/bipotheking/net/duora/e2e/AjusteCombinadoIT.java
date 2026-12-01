@@ -23,8 +23,8 @@ import org.springframework.test.annotation.DirtiesContext;
  * O ajuste combinado da noite revelada: o pedido de Ana só volta à montagem depois do aceite de
  * Bruno, a recusa mantém a noite e a saída de Ana se despede de Bruno sem dizer quem saiu.
  */
-// Aplicação nova por classe: as salas de um IT não somam com as de outro no limite de 20 salas
-// ativas (LimitesSala), que é de produção e não muda nos testes.
+// Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
+// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(NavegadorExtension.class)
