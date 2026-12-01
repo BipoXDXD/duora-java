@@ -96,7 +96,7 @@ Prefixo Java: `src/main/java/bipotheking/net/duora/`; testes usam `src/test/java
 
 ### Task 5: Prova integrada com duas aplicações e pareamento remoto
 
-**Files:** modificar `sala/CicloDePareamento.java` e teste para batch; criar `src/test/java/bipotheking/net/duora/multiinstancia/DuasInstanciasTest.java` e fixture `AplicacoesDeTeste.java`. Ajustes de integração somente onde evidência revelar necessidade.
+**Files:** modificar `sala/CicloDePareamento.java` e teste para batch; criar `src/test/java/bipotheking/net/duora/multiinstancia/DuasInstanciasTest.java` e fixture `AplicacoesDeTeste.java`; modificar `src/test/java/bipotheking/net/duora/perfil/ExclusaoApagaTudoDoPerfilTest.java` para declarar ownership das novas tabelas. Ajustes de integração somente onde evidência revelar necessidade.
 
 **Interfaces:** consumir T2 `travarEstado` e T3 `conectadas`; ciclo obtém um Set de contas conectadas por lote e mantém semântica de ausências. Fixture cria dois contextos Spring/portas HTTP, pools/registries/UUIDs/schedulers separados, mesmo PG. Não compartilhar memória de negócio, nem usar chamadas só ao mesmo service para simular dois nós.
 
@@ -104,6 +104,7 @@ Prefixo Java: `src/main/java/bipotheking/net/duora/`; testes usam `src/test/java
 - [ ] Escrever `streamEmACausaPareamentoEmB`: SSE real em A, ciclo B observa batch global, abre par uma vez, usuário reivindica em nó alternado; a ausência local não devolve par válido.
 - [ ] Escrever `logoutEmAFechaStreamHttpEmB` (ocioso e evento concorrente, prazo3 s), `limiteGlobalEShutdownPreservamOutroNo` e `exclusaoRedigeSalaRemotaSemRessuscitarReplay`. Ler bytes/eventos e SQL; não apenas spy.
 - [ ] Rodar RED no `./mvnw -B -q -Dtest=DuasInstanciasTest test` autorizado. Corrigir integração mínima, nunca enfraquecer os testes das frentes. Se ambos passarem logo, registrar prova nova sem fabricar RED.
+- [ ] Declarar `sala_conta_ativa`, `stream_conta` e `stream_sse` como tabelas dos respectivos módulos em `DE_OUTROS_MODULOS` do teste de perfil, após confirmar guards que criam e apagam suas linhas na exclusão. Preservar o caso e todas as assertions das tabelas de perfil; mapear a cobertura própria das três novas tabelas e da mailbox. Não converter a guarda em filtro genérico por prefixo.
 - [ ] Rodar GREEN, registrar grafo/portas/instâncias e comando com resultados sem dados pessoais/segredos. Commit `test: comprova salas e streams em duas instâncias`. Revisão Astra independente do resultado integrado.
 
 ### Task 6: Documentação honesta e gates do candidato completo
