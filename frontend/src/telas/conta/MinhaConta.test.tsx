@@ -4,13 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conta, EstadoDaConta } from "../../api/estadoDaConta";
-import { avisosAtivos, desativarAvisos } from "../../notificacao/avisos";
+import { situacaoDosAvisos, desativarAvisos } from "../../notificacao/avisos";
 import { CHAVE, guardarConvitePendente } from "../../rotas/convitePendente";
 import { MinhaConta } from "./MinhaConta";
 
 vi.mock("../../notificacao/avisos", () => ({
   ativarAvisos: vi.fn(),
-  avisosAtivos: vi.fn(),
+  situacaoDosAvisos: vi.fn(),
   desativarAvisos: vi.fn(),
 }));
 
@@ -108,7 +108,7 @@ async function abrirODialogo() {
 }
 
 beforeEach(() => {
-  vi.mocked(avisosAtivos).mockResolvedValue(false);
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("inativos");
   vi.mocked(desativarAvisos).mockResolvedValue(undefined);
 });
 
@@ -250,7 +250,7 @@ describe("MinhaConta", () => {
   });
 
   it("avisosAtivosOferecemDesativar", async () => {
-    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
     prepararFetch();
     renderizar("ATIVA");
 
@@ -263,7 +263,7 @@ describe("MinhaConta", () => {
   });
 
   it("desativarVoltaAOferecerAtivar", async () => {
-    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
     prepararFetch();
     renderizar("ATIVA");
     const secao = await screen.findByRole("region", { name: "Avisos" });
@@ -305,7 +305,7 @@ describe("MinhaConta", () => {
   });
 
   it("logoutQueFalhaDepoisDeDesativarMostraAvisosInativos", async () => {
-    vi.mocked(avisosAtivos).mockResolvedValue(true);
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
     prepararFetch({ sair: () => Promise.reject(new TypeError("Failed to fetch")) });
     renderizar("ATIVA");
     const secao = await screen.findByRole("region", { name: "Avisos" });
@@ -569,4 +569,26 @@ describe("MinhaConta", () => {
     expect(sair).toHaveAttribute("aria-disabled", "true");
     expect(pedidos.map(({ url }) => url)).toEqual(["/api/conta/exclusao"]);
   });
+});
+
+it("pushDesligadoEscondeConviteEAtivacaoNaConta", async () => {
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("desligados");
+  prepararFetch();
+  renderizar();
+  await screen.findByRole("heading", { name: "Minha conta" });
+  await act(() => Promise.resolve());
+  expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Receba um aviso quando alguém compatível estiver esperando.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+});
+
+it("pushDesligadoContinuaOcultoSeLogoutFalhar", async () => {
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("desligados");
+  prepararFetch({ sair: () => Promise.reject(new TypeError("Failed to fetch")) });
+  renderizar();
+  await act(() => Promise.resolve());
+  await userEvent.click(await botaoSair());
+  expect(await screen.findByText("Não conseguimos encerrar a sessão. Tente de novo em instantes.")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
 });

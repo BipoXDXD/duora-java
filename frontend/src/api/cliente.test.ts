@@ -151,3 +151,16 @@ describe("api", () => {
     expect(init?.body).toBe(JSON.stringify({ versao: 4, pronto: true }));
   });
 });
+
+it.each(["SAIU", "EXPIROU", "CANCELADA", "CONTA_EXCLUIDA"])("preservaMotivoDeEncerramento %s", async (motivo) => {
+  responder(410, { codigo: "SALA_ENCERRADA", motivo });
+  expect(await erroDe(api.obterSala(null))).toMatchObject({ status: 410, motivo });
+});
+
+it.each([{ motivo: 42 }, { motivo: {} }, { motivo: ["CONTA_EXCLUIDA"] }, { motivo: "DESCONHECIDO" }])(
+  "descartaMotivoForaDoContrato $motivo",
+  async ({ motivo }) => {
+    responder(410, { codigo: "SALA_ENCERRADA", motivo });
+    expect(await erroDe(api.obterSala(null))).toMatchObject({ status: 410, motivo: null });
+  },
+);

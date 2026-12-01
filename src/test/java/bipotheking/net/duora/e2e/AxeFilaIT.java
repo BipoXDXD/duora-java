@@ -94,6 +94,15 @@ class AxeFilaIT extends ContaE2eBase {
   @Autowired private ContasDeTeste contas;
 
   @Test
+  void filaVaziaComPushDesligado(Participantes participantes) {
+    Page page = fila(participantes, VAZIA, null, pagina -> {}, false);
+    assertThat(estado(page))
+        .hasText("Ninguém compatível agora. Fique nesta tela para encontrar alguém.");
+    assertThat(ativarAvisos(page)).hasCount(0);
+    assertSemViolacoes(page, "fila: push desligado no servidor");
+  }
+
+  @Test
   void filaVaziaSemAvisos(Participantes participantes) {
     Page page = fila(participantes, VAZIA, pagina -> {});
 
@@ -126,7 +135,7 @@ class AxeFilaIT extends ContaE2eBase {
     assertSemViolacoes(page, "fila: capacidade cheia");
   }
 
-  /** O assento fica sem resposta: a tela para em "Abrindo o encontro…". */
+  /** O assento fica sem resposta até o timeout; a varredura cobre a abertura enquanto espera. */
   @Test
   void filaPareado(Participantes participantes) {
     Page page =
@@ -206,11 +215,28 @@ class AxeFilaIT extends ContaE2eBase {
       @Nullable String fila,
       @Nullable String stream,
       Consumer<Page> preparar) {
+    return fila(participantes, fila, stream, preparar, true);
+  }
+
+  private Page fila(
+      Participantes participantes,
+      @Nullable String fila,
+      @Nullable String stream,
+      Consumer<Page> preparar,
+      boolean pushLigado) {
     ContaPagina conta =
         ContaPagina.de(
             Contas.comConta(
                 participantes.novo(preparar), contas.criar("Lua", NASCIMENTO_DE_ADULTO), raiz()));
     Page page = conta.page();
+    page.route(
+        "**/api/push/chave-publica",
+        rota ->
+            responder(
+                rota,
+                pushLigado ? 200 : 404,
+                "application/json",
+                pushLigado ? "{\"chave\":\"BChaveVapidFicticiaParaOTeste\"}" : "{}"));
     page.route(
         "**/api/fila",
         rota -> {
@@ -245,7 +271,8 @@ class AxeFilaIT extends ContaE2eBase {
   }
 
   private static Locator estado(Page page) {
-    return page.getByTestId("estado-da-fila");
+    return page.getByRole(
+        AriaRole.STATUS, new Page.GetByRoleOptions().setName("Estado da fila").setExact(true));
   }
 
   private static Locator ativarAvisos(Page page) {

@@ -58,7 +58,7 @@ describe("CriarConvite", () => {
 
     await abrir([TERRACO], true).chegada;
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Encontro privado" })).toHaveFocus();
+    expect(await screen.findByRole("heading", { level: 1, name: "Criar convite" })).toHaveFocus();
   });
 
   it("umCenarioSoNaoMostraRadio", async () => {
@@ -66,7 +66,7 @@ describe("CriarConvite", () => {
 
     abrir([TERRACO]);
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Encontro privado" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Criar convite" })).toBeInTheDocument();
     expect(screen.getByText("Cenário: Terraço.")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("group", { name: "Cenário" })).toBeNull();
@@ -137,4 +137,11 @@ describe("CriarConvite", () => {
     });
     expect(pedidos.map((pedido) => pedido.chave)).toEqual([CRIAR, ASSENTO]);
   });
+});
+
+it("tituloDaAbaCoincideComOTituloDaTela", async () => {
+  prepararRespostas({});
+  abrir([TERRACO]);
+  expect(await screen.findByRole("heading", { level: 1, name: "Criar convite" })).toBeVisible();
+  expect(document.title).toBe("Criar convite · Duora");
 });

@@ -66,14 +66,16 @@ export function AtivarAvisos({ aoMudar }: PropsDeAtivarAvisos): ReactElement {
 
   return (
     <div className="grid gap-(--e-2) justify-items-start">
-      <button
-        type="button"
-        className={BOTAO_SECUNDARIO_SEM_MARGEM}
-        aria-disabled={ativando ? true : undefined}
-        onClick={ativar}
-      >
-        {ativando ? AVISOS.ativando : AVISOS.ativar}
-      </button>
+      {resultado !== "desligado" && (
+        <button
+          type="button"
+          className={BOTAO_SECUNDARIO_SEM_MARGEM}
+          aria-disabled={ativando ? true : undefined}
+          onClick={ativar}
+        >
+          {ativando ? AVISOS.ativando : AVISOS.ativar}
+        </button>
+      )}
       <div role="status" data-testid="resultado-dos-avisos" className="max-w-[46ch]">
         {resultado !== null && <p className={DICA}>{AVISOS.resultado[resultado]}</p>}
       </div>

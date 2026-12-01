@@ -36,7 +36,7 @@ export interface Canal {
   aoReconectar(fn: () => void): () => void;
   aoMudarEstado(fn: () => void): () => void;
   estado(): EstadoDaConexao;
-  /** Reabre já se o stream estiver fechado (ex.: depois de substituído por outra aba). */
+  /** Gesto explícito: retoma esta aba quando outra a substituiu; reabre se o stream estiver fechado. */
   retomar(): void;
 }
 
@@ -208,13 +208,10 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     return fonte === null || fonte.readyState === FECHADA;
   }
 
-  /** online, aba visível, foco e retomar(): com assinantes e o stream fechado, reabre sem esperar. */
+  /** Eventos do navegador recuperam a conexão, mas nunca tomam o stream de outra aba. */
   function reabrirSeFechado(): void {
-    if (ouvintes.size === 0 || !fechado()) {
+    if (atual === "substituido" || ouvintes.size === 0 || !fechado()) {
       return;
-    }
-    if (atual === "substituido") {
-      mudar("reconectando");
     }
     reabrir();
   }
@@ -310,7 +307,12 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     aoReconectar: (fn) => inscrever(aoReconectar, fn),
     aoMudarEstado: (fn) => inscrever(aoMudarEstado, fn),
     estado: () => atual,
-    retomar: reabrirSeFechado,
+    retomar: () => {
+      if (atual === "substituido") {
+        mudar("reconectando");
+      }
+      reabrirSeFechado();
+    },
   };
 }
 

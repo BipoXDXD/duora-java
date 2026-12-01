@@ -143,7 +143,7 @@ class AxeConviteIT extends ContaE2eBase {
     ContaPagina conta = comConta(participantes);
     Page page = conta.page();
     conta.abrir(raiz() + "encontrar/convite");
-    assertThat(conta.heading("Encontro privado")).isVisible();
+    assertThat(conta.heading("Criar convite")).isVisible();
 
     page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Criar convite")).click();
 
@@ -165,7 +165,7 @@ class AxeConviteIT extends ContaE2eBase {
                     .setContentType("application/json")
                     .setBody(DOIS_CENARIOS)));
     conta.abrir(raiz() + "encontrar/convite");
-    assertThat(conta.heading("Encontro privado")).isVisible();
+    assertThat(conta.heading("Criar convite")).isVisible();
     assertThat(page.locator("h1")).hasCount(1);
     return page;
   }

@@ -72,7 +72,7 @@ final class EncontrarPagina {
         .getByRole(
             AriaRole.LINK, new Page.GetByRoleOptions().setName("Criar convite").setExact(true))
         .click();
-    assertThat(titulo("Encontro privado")).isVisible();
+    assertThat(titulo("Criar convite")).isVisible();
     if (cenario != null) {
       Locator opcao =
           page()

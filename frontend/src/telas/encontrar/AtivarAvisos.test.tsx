@@ -35,7 +35,9 @@ describe("AtivarAvisos", () => {
       "Os avisos estão bloqueados neste navegador. Libere as notificações do Duora nas configurações do navegador.",
     ],
     ["adiado", "Tudo bem. Você pode ativar os avisos depois."],
-    ["indisponivel", "Este navegador não recebe avisos. No iPhone, adicione o Duora à Tela de Início primeiro."],
+    ["indisponivel", "Este navegador não recebe avisos."],
+    ["telaDeInicio", "No iPhone, adicione o Duora à Tela de Início para receber avisos."],
+    ["desligado", "Os avisos não estão disponíveis agora."],
     ["atualizar", "Feche todas as abas do Duora e abra de novo para ativar os avisos."],
     ["falhou", "Não conseguimos ativar os avisos. Tente de novo em instantes."],
   ])("cadaResultadoTemSeuTexto (%s)", async (devolvido, texto) => {

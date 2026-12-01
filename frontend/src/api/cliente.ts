@@ -1,13 +1,13 @@
 // Cliente da API do terraço sobre o transporte de http.ts. Não interpreta regras: devolve a
 // visão ou lança ErroApi com o código do contrato.
 
-import type { Visao } from "../dominio/visao";
+import type { MotivoEncerramento, Visao } from "../dominio/visao";
 import { ErroHttp, requisitarHttp, type RespostaHttp } from "./http";
 
 interface DadosDoErro {
   status: number;
   codigo: string;
-  motivo?: string | null;
+  motivo?: MotivoEncerramento | null;
   visao?: Visao | null;
   detalhe?: string;
 }
@@ -15,7 +15,7 @@ interface DadosDoErro {
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: string;
-  readonly motivo: string | null;
+  readonly motivo: MotivoEncerramento | null;
   readonly visao: Visao | null;
 
   constructor({ status, codigo, motivo = null, visao = null, detalhe = "" }: DadosDoErro) {
@@ -57,7 +57,7 @@ export interface Api {
 
 /** Campos de erro que só a API do terraço manda, além do código. */
 interface CorpoDeErroDaSala {
-  motivo?: string | null;
+  motivo?: unknown;
   visao?: Visao | null;
 }
 
@@ -66,7 +66,13 @@ function erroDaApi(erro: ErroHttp): ErroApi {
   return new ErroApi({
     status: erro.status,
     codigo: erro.codigo,
-    motivo: corpo.motivo ?? null,
+    motivo:
+      corpo.motivo === "SAIU" ||
+      corpo.motivo === "EXPIROU" ||
+      corpo.motivo === "CANCELADA" ||
+      corpo.motivo === "CONTA_EXCLUIDA"
+        ? corpo.motivo
+        : null,
     visao: corpo.visao ?? null,
     detalhe: erro.message,
   });
