@@ -61,10 +61,10 @@ export async function entrarNaFila(posicao: Coordenada | null): Promise<EstadoNa
   return lerEstadoNaFila(resposta.dados, resposta.status);
 }
 
-/** null quando a conta não está na fila (404 FORA_DA_FILA); outro erro rejeita. */
-export async function obterFila(): Promise<EstadoNaFila | null> {
+/** null fora da fila (404 FORA_DA_FILA); outro erro rejeita. O sinal limita a leitura de recuperação. */
+export async function obterFila(sinal?: AbortSignal): Promise<EstadoNaFila | null> {
   try {
-    const resposta = await requisitarHttp("GET", "/fila");
+    const resposta = await requisitarHttp("GET", "/fila", { sinal });
     return lerEstadoNaFila(resposta.dados, resposta.status);
   } catch (erro) {
     if (erro instanceof ErroHttp && erro.status === 404 && erro.codigo === "FORA_DA_FILA") {

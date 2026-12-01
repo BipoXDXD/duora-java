@@ -26,6 +26,8 @@ const AVISO_DE_INSTABILIDADE_MS = 3_000;
 const BASE_DO_ASSENTO_MS = 2_000;
 /** duora.pareamento.prazo-para-entrar: depois disso o servidor desfaz o par e avisa por fila.estado. */
 const PRAZO_PARA_ENTRAR_MS = 60_000;
+/** A recuperação também precisa sair de abrindo se a leitura ficar presa na rede. */
+const PRAZO_DA_RECUPERACAO_MS = 10_000;
 /** Uma nova leitura quando o GET da reconexão falha. */
 const NOVA_LEITURA_MS = 3_000;
 /** Espera padrão quando o 429 chega sem Retry-After. */
@@ -127,6 +129,25 @@ export function Fila({
   const conexao = useEstadoDaConexao(canal);
   useFocoNaChegada(titulo);
 
+  function podeContinuar(): boolean {
+    return montada.current && !sessaoExpirada.current;
+  }
+
+  function tratarSessaoExpirada(erro: unknown): boolean {
+    if (!(erro instanceof ErroHttp) || erro.status !== 401) {
+      return false;
+    }
+    if (podeContinuar()) {
+      sessaoExpirada.current = true;
+      clearTimeout(novaTentativa.current);
+      clearTimeout(novaLeitura.current);
+      esperandoARede.current = null;
+      esquecerASessao(clienteDeConsulta);
+      void navegar("/entrar", { replace: true });
+    }
+    return true;
+  }
+
   function despachar(evento: EventoDaFila): EtapaDaFila {
     const proxima = avancar(etapaAtual.current, evento);
     if (proxima !== etapaAtual.current) {
@@ -138,6 +159,9 @@ export function Fila({
 
   /** Entra na etapa pelo evento e, se ela acabou de virar pareado, pede o assento. */
   function receber(evento: EventoDaFila) {
+    if (!podeContinuar()) {
+      return;
+    }
     const antes = etapaAtual.current;
     const proxima = despachar(evento);
     if (proxima !== antes && proxima.tipo === "pareado") {
@@ -148,7 +172,7 @@ export function Fila({
   /** Só pede se a etapa ainda for este par, parado: um evento pode ter desfeito o par no meio. */
   async function abrirOEncontro(encontroId: string) {
     const atual = etapaAtual.current;
-    if (atual.tipo !== "pareado" || atual.encontroId !== encontroId) {
+    if (!podeContinuar() || atual.tipo !== "pareado" || atual.encontroId !== encontroId) {
       return;
     }
     if (tentativas.current?.encontroId !== encontroId) {
@@ -157,20 +181,32 @@ export function Fila({
     despachar({ tipo: "pediuAssento" });
     try {
       await pedirAssento(encontroId);
+      if (!podeContinuar()) {
+        return;
+      }
       // Página inteira: o encontro vive no terraço, fora da casca.
       location.assign("/");
       return;
-    } catch {
+    } catch (erro: unknown) {
+      if (!podeContinuar() || tratarSessaoExpirada(erro)) {
+        return;
+      }
       // O GET abaixo diz o que aconteceu com o par.
     }
     let lida: EstadoNaFila | null | "semResposta";
     try {
-      lida = await obterFila();
-    } catch {
+      lida = await obterFila(AbortSignal.timeout(PRAZO_DA_RECUPERACAO_MS));
+    } catch (erro: unknown) {
+      if (!podeContinuar() || tratarSessaoExpirada(erro)) {
+        return;
+      }
       lida = "semResposta";
     }
+    if (!podeContinuar()) {
+      return;
+    }
     const proxima = despachar({ tipo: "assentoFalhou", fila: lida });
-    if (proxima.tipo !== "pareado" || !montada.current) {
+    if (proxima.tipo !== "pareado" || !podeContinuar()) {
       return;
     }
     if (lida === "semResposta") {
@@ -187,7 +223,7 @@ export function Fila({
    */
   function tentarDeNovoDepois(encontroId: string) {
     const doPar = tentativas.current;
-    if (doPar?.encontroId !== encontroId) {
+    if (!podeContinuar() || doPar?.encontroId !== encontroId) {
       return;
     }
     const espera = BASE_DO_ASSENTO_MS * 2 ** doPar.feitas * (0.5 + Math.random() / 2);
@@ -204,6 +240,9 @@ export function Fila({
 
   /** A rede voltou: o assento que esperava por ela sai de novo. */
   function retomarOAssento() {
+    if (!podeContinuar()) {
+      return;
+    }
     const encontroId = esperandoARede.current;
     if (encontroId !== null) {
       esperandoARede.current = null;
@@ -212,7 +251,7 @@ export function Fila({
   }
 
   function receberEstado(estado: EstadoNaFila) {
-    if (sessaoExpirada.current) {
+    if (!podeContinuar()) {
       return;
     }
     clienteDeConsulta.setQueryData(consultaDaFila.queryKey, estado);
@@ -249,12 +288,12 @@ export function Fila({
 
   // O que chegou enquanto o canal estava caído (inclusive um fila.pareado) vem neste GET.
   function relerAFila(tentarDeNovo: boolean) {
-    if (sessaoExpirada.current) {
+    if (!podeContinuar()) {
       return;
     }
     obterFila().then(
       (lida) => {
-        if (sessaoExpirada.current || !montada.current) {
+        if (!podeContinuar()) {
           return;
         }
         if (lida === null) {
@@ -265,18 +304,11 @@ export function Fila({
         }
       },
       (erro: unknown) => {
-        if (erro instanceof ErroHttp && erro.status === 401) {
-          if (montada.current && !sessaoExpirada.current) {
-            sessaoExpirada.current = true;
-            clearTimeout(novaTentativa.current);
-            clearTimeout(novaLeitura.current);
-            esquecerASessao(clienteDeConsulta);
-            void navegar("/entrar", { replace: true });
-          }
+        if (!podeContinuar() || tratarSessaoExpirada(erro)) {
           return;
         }
         // Sem resposta: mais uma leitura; depois, a próxima reconexão.
-        if (tentarDeNovo && montada.current && !sessaoExpirada.current) {
+        if (tentarDeNovo && podeContinuar()) {
           novaLeitura.current = setTimeout(() => {
             relerAFila(false);
           }, NOVA_LEITURA_MS);
@@ -307,9 +339,14 @@ export function Fila({
     if (inicial.tipo === "pareado") {
       void abrirOEncontro(inicial.encontroId);
     }
-    lerSituacaoDosAvisos().then(setAvisos, () => {
-      if (montada.current) setAvisos("inativos");
-    });
+    lerSituacaoDosAvisos().then(
+      (situacao) => {
+        if (podeContinuar()) setAvisos(situacao);
+      },
+      () => {
+        if (podeContinuar()) setAvisos("inativos");
+      },
+    );
   });
   useEffect(() => {
     montada.current = true;
@@ -330,7 +367,7 @@ export function Fila({
       return;
     }
     const id = setInterval(() => {
-      setAgora(Date.now());
+      if (podeContinuar()) setAgora(Date.now());
     }, PASSO_DO_CRONOMETRO_MS);
     return () => {
       clearInterval(id);
@@ -345,6 +382,9 @@ export function Fila({
       return;
     }
     const id = setTimeout(() => {
+      if (!podeContinuar()) {
+        return;
+      }
       setInstavelHaTempo(true);
       conferirSessao();
     }, AVISO_DE_INSTABILIDADE_MS);
@@ -375,6 +415,9 @@ export function Fila({
    * texto. Uma concessão que chega depois (o foco já em outro lugar) não mexe no foco.
    */
   function aoMudarOsAvisos(ativos: boolean) {
+    if (!podeContinuar()) {
+      return;
+    }
     if (ativos && caixaDosAvisos.current?.contains(document.activeElement)) {
       titulo.current?.focus();
     }
@@ -382,18 +425,24 @@ export function Fila({
   }
 
   function sair() {
-    if (etapaAtual.current.tipo !== "naFila") {
+    if (!podeContinuar() || etapaAtual.current.tipo !== "naFila") {
       return;
     }
     despachar({ tipo: "pediuSair" });
     setFalha(null);
     sairDaFila().then(
       () => {
+        if (!podeContinuar()) {
+          return;
+        }
         despachar({ tipo: "saiu" });
         clienteDeConsulta.setQueryData(consultaDaFila.queryKey, null);
         void navegar("/encontrar");
       },
-      () => {
+      (erro: unknown) => {
+        if (!podeContinuar() || tratarSessaoExpirada(erro)) {
+          return;
+        }
         despachar({ tipo: "sairFalhou" });
         setFalha(FILA.falhaAoSair);
       },
@@ -401,12 +450,15 @@ export function Fila({
   }
 
   function entrarDeNovo() {
-    if (etapaAtual.current.tipo !== "foraDaFila") {
+    if (!podeContinuar() || etapaAtual.current.tipo !== "foraDaFila") {
       return;
     }
     despachar({ tipo: "pediuEntrar" });
     setFalha(null);
     entrarNaFilaComPosicao(localizacao.consentida).then(receberEstado, (erro: unknown) => {
+      if (!podeContinuar() || tratarSessaoExpirada(erro)) {
+        return;
+      }
       despachar({ tipo: "leuForaDaFila" });
       setFalha(falhaAoEntrar(erro));
     });
@@ -495,7 +547,7 @@ export function Fila({
             type="button"
             className={BOTAO_SECUNDARIO}
             onClick={() => {
-              canal.retomar();
+              if (podeContinuar()) canal.retomar();
             }}
           >
             {FILA.usarEstaAba}

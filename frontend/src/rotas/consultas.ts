@@ -78,7 +78,7 @@ export function esquecerASessao(cliente: QueryClient): void {
 // Encontros (Etapa 4).
 
 /** O estado na fila (null fora dela). Os eventos fila.estado e fila.pareado escrevem nesta chave. */
-export const consultaDaFila = queryOptions({ queryKey: ["fila"], queryFn: obterFila });
+export const consultaDaFila = queryOptions({ queryKey: ["fila"], queryFn: () => obterFila() });
 
 /** Espera típica e horários com mais gente: o servidor guarda 5 min em cache, o front também. */
 export const consultaDoMovimento = queryOptions({
