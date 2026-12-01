@@ -174,27 +174,31 @@ class Salas {
       @Nullable Long versao) {
     return comAssento(
         token,
-        (sala, assento) ->
-            sala.colocar(
-                assento,
-                peca(sala.cenario(), pecaId),
-                Optional.ofNullable(lugarId).map(id -> lugar(sala.cenario(), id)),
-                obrigatorio(versao)));
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Optional<Lugar> destino = Optional.ofNullable(lugarId).map(id -> lugar(cenario, id));
+          long atual = obrigatorio(versao);
+          return (sala, assento) -> sala.colocar(assento, peca, destino, atual);
+        });
   }
 
   Visao sinalizar(Optional<String> token, @Nullable String pecaId, @Nullable String lugarId) {
     return comAssento(
         token,
-        (sala, assento) ->
-            sala.sinalizar(assento, peca(sala.cenario(), pecaId), lugar(sala.cenario(), lugarId)));
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Lugar destino = lugar(cenario, lugarId);
+          return (sala, assento) -> sala.sinalizar(assento, peca, destino);
+        });
   }
 
   Visao confirmar(Optional<String> token, @Nullable Boolean pronto, @Nullable Long versao) {
     return comAssento(
         token,
-        (sala, assento) -> {
+        cenario -> {
           long atual = obrigatorio(versao);
-          return sala.confirmar(assento, obrigatorio(pronto), atual);
+          boolean confirmado = obrigatorio(pronto);
+          return (sala, assento) -> sala.confirmar(assento, confirmado, atual);
         });
   }
 
@@ -358,8 +362,18 @@ class Salas {
   }
 
   private Visao comAssento(Optional<String> token, BiFunction<Sala, Assento, Visao> acao) {
+    return comAssento(token, cenario -> acao);
+  }
+
+  private Visao comAssento(
+      Optional<String> token, Function<Cenario, BiFunction<Sala, Assento, Visao>> preparar) {
     return executar(agora -> {
       Registro registro = localizar(token);
+      Cenario cenario =
+          catalogo
+              .porId(registro.cenario())
+              .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+      BiFunction<Sala, Assento, Visao> acao = preparar.apply(cenario);
       exigirAberta(registro, agora);
       String resumo = Segredos.resumo(token.orElseThrow());
       Assento assento =

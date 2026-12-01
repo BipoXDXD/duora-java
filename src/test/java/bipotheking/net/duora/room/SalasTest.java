@@ -119,6 +119,17 @@ class SalasTest {
     assertCodigo(() -> salas.criar(Apelido.de("Cris"), Terraco.CENARIO), Codigo.LIMITE_SALAS);
   }
 
+  @Test
+  void pecaInvalidaTemPrioridadeSobreSalaEncerrada() {
+    Salas salas = salas(20, 40);
+    Salas.Entrada ana = salas.criar(Apelido.de("Ana"), Terraco.CENARIO);
+    sair(salas, ana);
+
+    assertCodigo(
+        () -> salas.colocar(Optional.of(ana.token()), "desconhecida", null, 0L),
+        Codigo.PECA_INVALIDA);
+  }
+
   private Salas salas(int maximoAtivas, int maximoTotal) {
     LimitesSala padrao = LimitesSala.PADRAO;
     return FixtureDeSalas.criar(
