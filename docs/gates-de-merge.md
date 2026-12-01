@@ -21,11 +21,32 @@ as suítes pesadas em série sob o lock global e com prevenção de suspensão d
 
 Os três casos permanecem no mesmo arquivo/classe, com os nomes e asserts originais:
 
-| Caso antes e depois (`ComparacaoVisualTest`) | Execução obrigatória |
-| --- | --- |
-| `imagensIguaisTemZeroDiferencas` | `./mvnw -B verify`, Surefire, job `verify` |
-| `umPixelMudadoAlemDoLimiteConta` | `./mvnw -B verify`, Surefire, job `verify` |
-| `capturasIguaisApagamODiffDeUmaRodadaAnterior` | `./mvnw -B verify`, Surefire, job `verify` |
+| Caso antes e depois (`ComparacaoVisualTest`) | Comando anterior na CI | Execução obrigatória atual |
+| --- | --- | --- |
+| `imagensIguaisTemZeroDiferencas` | `./mvnw -B -q verify`, Surefire | `./mvnw -B verify`, Surefire, job `verify` |
+| `umPixelMudadoAlemDoLimiteConta` | `./mvnw -B -q verify`, Surefire | `./mvnw -B verify`, Surefire, job `verify` |
+| `capturasIguaisApagamODiffDeUmaRodadaAnterior` | `./mvnw -B -q verify`, Surefire | `./mvnw -B verify`, Surefire, job `verify` |
+
+Os comandos anteriores abaixo são históricos, conforme os JavaDocs de `VisualIT` e
+`ComparacaoVisualTest`, a CI e o POM no commit `9f40d34`. Não são comandos de aprovação atuais.
+As fontes dos dois comandos visuais são
+`9f40d34:src/test/java/bipotheking/net/duora/e2e/VisualIT.java` e
+`9f40d34:src/test/java/bipotheking/net/duora/visual/ComparacaoVisualTest.java`.
+
+| Casos do mapa | Comando anterior exato | Local anterior | Comando e local atuais |
+| --- | --- | --- | --- |
+| Duas capturas `VisualIT#capturaOsEstadosDoTerraco`, 1440×900 e 390×844 | `./mvnw -q -Pe2e verify -Dit.test=VisualIT -Dvisual.saida=<dir>` | Failsafe, `target/failsafe-reports`; PNGs em `<dir>`; exigia propriedade de saída e Chromium | `./mvnw -B -Pvisual verify`; Failsafe, `target/visual-captura-reports`; PNGs em `target/visual-capturas` |
+| Todos os 22 IDs PNG do quadro abaixo, factory `capturasDeDepoisBatemComAsDeAntes` | `./mvnw -q test -Dtest=ComparacaoVisualTest -Dvisual.antes=<dir> -Dvisual.depois=<dir>` | `ComparacaoVisualTest`, Surefire, `target/surefire-reports`; factory condicional às duas pastas; diffs em `<depois>/diff/` | `./mvnw -B -Pvisual verify`; `ComparacaoVisualIT`, Failsafe, `target/visual-comparacao-reports`; diffs em `target/visual-capturas/diff/` |
+
+Os dois `<dir>` da comparação representavam pastas distintas: referência histórica e capturas
+novas. A execução antiga com as propriedades também coletava os três unitários do comparador.
+No `verify` anterior da CI, somente a factory real era omitida por falta das propriedades;
+os três unitários rodavam normalmente.
+
+A matriz E2E anterior usava
+`./mvnw -B -Pe2e -DskipUnitTests=true -Dspotless.check.skip=true verify -Dnavegador=${{ matrix.navegador }}`
+em `9f40d34:.github/workflows/ci.yml`. Esse comando com flags de omissão é apenas registro
+histórico. Os comandos atuais da matriz, sem essas flags, são os da tabela de gates obrigatórios.
 
 `ReferenciasVisuaisTest` verifica rejeição
 de referências alteradas, ausentes ou omitidas, nomes duplicados ou fora da pasta e PNG extra.
@@ -46,7 +67,7 @@ uma execução herdada ampla rodar todas as jornadas antes da captura. O modelo 
 
 O perfil `e2e` também usa a execução `default`, com a seleção completa das jornadas e sua
 configuração própria. O `verify` sem perfis não ativa Failsafe.
- Zero testes, arquivo ausente, manifesto inválido,
+Zero testes, arquivo ausente, manifesto inválido,
 hash diferente ou comparação reprovada fazem o gate falhar.
 
 `VisualIT` produz duas jornadas de captura, uma por viewport. `ComparacaoVisualIT` autentica
