@@ -1,6 +1,7 @@
 package bipotheking.net.duora.multiinstancia;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
@@ -605,6 +606,153 @@ class DuasInstanciasTest {
         liberar.countDown();
       }
     }
+  }
+
+  /** A exclusão segura a barreira da conta antes de esperar a registry, no mesmo backend/tx. */
+  @Test
+  void entradaAutenticadaNaoRessuscitaFilaDepoisDaExclusao() throws Exception {
+    ContaDeTeste dona = conta("FilaExcluida");
+    No a = aplicacoes.a();
+    No b = aplicacoes.b();
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      try (var pausa =
+          a.contexto.getBean(PausasDaFilaDeTeste.class).aposResumo(dona.id(), a.jdbc)) {
+        Future<Resposta> entrada =
+            executor.submit(() -> a.pedir("POST", "/api/fila", dona.cookie(), Map.of()));
+        pausa.esperar(false);
+        // O controller já autenticou e a leitura real da conta retornou; o POST ainda não
+        // iniciou TX.
+        b.pedir("POST", "/api/conta/exclusao", dona.cookie(), Map.of("confirmo", true)).status(204);
+        assertThat(estadoDaConta(dona.id())).isEqualTo("EXCLUIDA");
+        assertThat(contarContas("fila_espera", dona.id())).isZero();
+        assertThat(contarContas("evento_conta", dona.id())).isZero();
+        pausa.liberar();
+        Resposta resposta = entrada.get(10, TimeUnit.SECONDS);
+        assertSoftly(verificar -> {
+          verificar
+              .assertThat(resposta.codigo())
+              .as("entrada já autenticada recusada")
+              .isEqualTo(422);
+          verificar
+              .assertThat(resposta.corpo().path("codigo").asString())
+              .isEqualTo("PERFIL_INCOMPLETO");
+          verificar
+              .assertThat(contarContas("fila_espera", dona.id()))
+              .as("fila não ressuscita")
+              .isZero();
+          verificar
+              .assertThat(contarContas("evento_conta", dona.id()))
+              .as("evento não ressuscita")
+              .isZero();
+        });
+      }
+    }
+  }
+
+  @Test
+  void exclusaoEsperaEntradaProtegidaEApagaSeuCommit() throws Exception {
+    ContaDeTeste dona = conta("EntradaPrimeiro");
+    No a = aplicacoes.a();
+    No b = aplicacoes.b();
+    try (var executor = Executors.newFixedThreadPool(2)) {
+      try (var pausa =
+          a.contexto.getBean(PausasDaFilaDeTeste.class).antesDoCommit(dona.id(), a.jdbc, false)) {
+        Future<Resposta> entrada =
+            executor.submit(() -> a.pedir("POST", "/api/fila", dona.cookie(), Map.of()));
+        pausa.esperar(true);
+        // INSERT e evento reais ainda estão invisíveis ao outro nó, no mesmo commit
+        // pendente.
+        assertThat(contarContas("fila_espera", dona.id())).isZero();
+        assertThat(contarContas("evento_conta", dona.id())).isZero();
+        Future<Resposta> exclusao =
+            executor.submit(() ->
+                b.pedir("POST", "/api/conta/exclusao", dona.cookie(), Map.of("confirmo", true)));
+        esperar(() -> exclusaoEsperaBarreiraDaConta(dona.id(), pausa.pid()));
+        assertThat(exclusao.isDone()).isFalse();
+        pausa.liberar();
+        entrada.get(10, TimeUnit.SECONDS).status(200);
+        exclusao.get(10, TimeUnit.SECONDS).status(204);
+        assertThat(estadoDaConta(dona.id())).isEqualTo("EXCLUIDA");
+        assertThat(contarContas("fila_espera", dona.id())).isZero();
+        assertThat(contarContas("evento_conta", dona.id())).isZero();
+      }
+    }
+  }
+
+  @Test
+  void rollbackDaEntradaPreservaLocalizacaoEFilaSemEvento() throws Exception {
+    ContaDeTeste dona = conta("RollbackDaFila");
+    No a = aplicacoes.a();
+    a.pedir(
+            "PUT",
+            "/api/perfil/localizacao",
+            dona.cookie(),
+            Map.of("latitude", -23.55, "longitude", -46.63))
+        .status(204);
+    String anterior = celula(dona.id());
+    Map<String, Double> outra = Map.of("latitude", -22.90, "longitude", -43.17);
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      try (var pausa =
+          a.contexto.getBean(PausasDaFilaDeTeste.class).antesDoCommit(dona.id(), a.jdbc, true)) {
+        Future<Resposta> entrada =
+            executor.submit(() -> a.pedir("POST", "/api/fila", dona.cookie(), outra));
+        pausa.esperar(true);
+        pausa.liberar();
+        entrada.get(10, TimeUnit.SECONDS).status(500);
+        assertSoftly(verificar -> {
+          verificar.assertThat(contarContas("fila_espera", dona.id())).isZero();
+          verificar.assertThat(contarContas("evento_conta", dona.id())).isZero();
+          verificar
+              .assertThat(celula(dona.id()))
+              .as("localização participa do rollback")
+              .isEqualTo(anterior);
+        });
+      }
+    }
+    a.pedir("POST", "/api/fila", dona.cookie(), outra).status(200);
+    assertThat(celula(dona.id())).isNotEqualTo(anterior);
+    assertThat(contarContas("fila_espera", dona.id())).isOne();
+    assertThat(contarContas("evento_conta", dona.id())).isOne();
+  }
+
+  private boolean exclusaoEsperaBarreiraDaConta(ContaId conta, int holder) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql(
+            """
+            select exists (
+              select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
+              where l.locktype = 'advisory' and not l.granted and l.objsubid = 2
+                and l.database = (select oid from pg_database where datname = current_database())
+                and l.classid::bigint = (hashtext('duora.encontros.conta:')::bigint & 4294967295)
+                and l.objid::bigint = :conta and a.application_name = 'duora-multi-b'
+                and :holder = any(pg_blocking_pids(l.pid)))
+            """)
+        .param("conta", Integer.toUnsignedLong(conta.valor().hashCode()))
+        .param("holder", holder)
+        .query(Boolean.class)
+        .single();
+  }
+
+  private String estadoDaConta(ContaId conta) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql("select estado from conta where id = :conta")
+        .param("conta", conta.valor())
+        .query(String.class)
+        .single();
+  }
+
+  private String celula(ContaId conta) {
+    return aplicacoes
+        .b()
+        .jdbc
+        .sql("select celula from localizacao where conta_id = :conta")
+        .param("conta", conta.valor())
+        .query(String.class)
+        .single();
   }
 
   /** A exclusão segura a barreira da conta antes de esperar a registry, no mesmo backend/tx. */
