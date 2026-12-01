@@ -76,6 +76,9 @@ class PushController {
   @PutMapping("/inscricao")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void inscrever(@ContaAtual ContaId conta, @RequestBody InscricaoJson corpo) {
+    if (!habilitado) {
+      throw CodigoPush.PUSH_INDISPONIVEL.erro();
+    }
     ChavesJson chaves = corpo.chaves();
     if (chaves == null) {
       throw CodigoPush.INSCRICAO_INVALIDA.erro();

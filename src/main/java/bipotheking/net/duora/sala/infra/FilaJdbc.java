@@ -128,6 +128,32 @@ class FilaJdbc implements RepositorioDaFila {
   }
 
   @Override
+  public Optional<List<EntradaNaFila>> travarEncontro(String encontroId) {
+    List<EntradaNaFila> linhas =
+        jdbc.sql(
+                "select "
+                    + COLUNAS
+                    + """
+                     from fila_espera where encontro_id = :encontro
+                    order by entrou_em, conta_id for update skip locked
+                    """)
+            .param("encontro", encontroId)
+            .query(FilaJdbc::entrada)
+            .list();
+    if (linhas.size() < 2) {
+      int existentes =
+          jdbc.sql("select count(*) from fila_espera where encontro_id = :encontro")
+              .param("encontro", encontroId)
+              .query(Integer.class)
+              .single();
+      if (existentes > linhas.size()) {
+        return Optional.empty();
+      }
+    }
+    return Optional.of(linhas);
+  }
+
+  @Override
   public void marcarAusencia(ContaId conta, @Nullable Instant desde) {
     jdbc.sql("update fila_espera set ausente_desde = :desde where conta_id = :conta")
         .param("desde", desde == null ? null : OffsetDateTime.ofInstant(desde, ZoneOffset.UTC))

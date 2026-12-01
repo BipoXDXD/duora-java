@@ -259,6 +259,92 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void desistirDepoisDoParCancelaSemContarEsperaPareada() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    Cookie assentoDeAna = assento(encontro, ana);
+    fila.desistir(bia.id());
+
+    ciclo.executar();
+
+    mvc.perform(get("/api/sala").cookie(assentoDeAna))
+        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(fila.estado(ana.id()).orElseThrow().situacao())
+        .isEqualTo(SituacaoNaFila.AGUARDANDO_COMPATIVEL);
+    assertThat(linha(bia)).isEmpty();
+    assertThat(esperas.desde(INICIO)).noneMatch(Espera::pareada);
+  }
+
+  @Test
+  void parceiroForaDoLoteEIncluidoNoAcompanhamentoDoPar() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    assento(encontro, ana);
+    assento(encontro, bia);
+
+    ContaDeTeste caio = contas.criarAtiva();
+    repositorio.inserir(caio.id(), INICIO.minusSeconds(1), true);
+    cicloCom(10, 2, abertura).executar();
+
+    assertThat(esperas.desde(INICIO)).hasSize(2).allMatch(Espera::pareada);
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(abertura.encontroAtivoDe(ana.id())).contains(encontro);
+  }
+
+  @Test
+  void parceiroTravadoNaoConcluiEsperaPareada() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    assento(encontro, ana);
+    assento(encontro, bia);
+    CountDownLatch travada = new CountDownLatch(1);
+    CountDownLatch liberar = new CountDownLatch(1);
+    Future<?> trava =
+        executor.submit(() ->
+            transacao.executeWithoutResult(_ -> {
+              jdbc.sql("select conta_id from fila_espera where conta_id = :conta for update")
+                  .param("conta", bia.id().valor())
+                  .query(java.util.UUID.class)
+                  .single();
+              travada.countDown();
+              aguardar(liberar);
+            }));
+    try {
+      assertThat(travada.await(5, TimeUnit.SECONDS)).isTrue();
+      ciclo.executar();
+      assertThat(esperas.desde(INICIO)).noneMatch(Espera::pareada);
+      assertThat(abertura.encontroAtivoDe(ana.id())).contains(encontro);
+    } finally {
+      liberar.countDown();
+      trava.get(10, TimeUnit.SECONDS);
+    }
+    ciclo.executar();
+    assertThat(esperas.desde(INICIO)).hasSize(2).allMatch(Espera::pareada);
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(abertura.encontroAtivoDe(ana.id())).contains(encontro);
+  }
+
+  @Test
+  void conviteAbertoDepoisDaEntradaNaFilaNaoCriaSegundoEncontro() {
+    ContaDeTeste ana = naFila(contas.criar("Ana", NASCIMENTO));
+    ContaDeTeste bia = naFila(contas.criar("Bia", NASCIMENTO));
+    String privado = abertura.abrirPrivado(ana.id(), "terraco").encontroId();
+
+    ciclo.executar();
+
+    assertThat(abertura.encontroAtivoDe(ana.id())).contains(privado);
+    assertThat(abertura.encontroAtivoDe(bia.id())).isEmpty();
+    assertThat(linha(ana)).isEmpty();
+    assertThat(fila.estado(bia.id()).orElseThrow().situacao())
+        .isEqualTo(SituacaoNaFila.AGUARDANDO_COMPATIVEL);
+  }
+
+  @Test
   void pareadoAusenteCancelaEDevolveOPresente() throws Exception {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
@@ -653,6 +739,16 @@ class CicloDePareamentoTest extends BancoDeTeste {
     @Override
     public Optional<String> encontroAtivoDe(ContaId conta) {
       return real.encontroAtivoDe(conta);
+    }
+
+    @Override
+    public boolean ativo(String encontroId) {
+      return real.ativo(encontroId);
+    }
+
+    @Override
+    public void cancelarDaContaExcluida(ContaId conta) {
+      real.cancelarDaContaExcluida(conta);
     }
 
     @Override

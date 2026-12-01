@@ -428,6 +428,20 @@ class EventosApiTest {
     assertThat(batimento.dados()).isEqualTo("{}");
   }
 
+  /** Outra instância gravou o evento: ninguém acorda este stream, e o batimento lê o banco. */
+  @Test
+  void batimentoEntregaEventoGravadoSemAcordar() throws Exception {
+    ClienteSse cliente = abrir(conta, "/api/eventos", Map.of());
+    cliente.proximo();
+
+    transacao.executeWithoutResult(status -> {
+      repositorio.travarConta(conta.id());
+      repositorio.gravar(conta.id(), new Evento(MARCADOR, Map.of()), Instant.now());
+    });
+
+    assertThat(cliente.proximo().evento()).isEqualTo(MARCADOR);
+  }
+
   @Test
   void encerrarStreamsFechaTodosDaConta() throws Exception {
     ClienteSse primeiro = abrir(conta, "/api/eventos", Map.of());
@@ -440,6 +454,33 @@ class EventosApiTest {
     primeiro.esperarFim();
     segundo.esperarFim();
     esperarAte(() -> !canal.conectada(conta.id()));
+  }
+
+  @Test
+  void desligamentoRecusaNovaAberturaSemManterStream() throws Exception {
+    bipotheking.net.duora.eventos.web.StreamsSse streams =
+        (bipotheking.net.duora.eventos.web.StreamsSse) entrega;
+    ClienteSse cliente = abrir(conta, "/api/eventos", Map.of());
+    cliente.proximo();
+    try {
+      streams.stop();
+      cliente.esperarFim();
+      HttpResponse<java.io.InputStream> resposta =
+          HttpClient.newHttpClient()
+              .send(
+                  HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/eventos"))
+                      .header("Cookie", conta.cookie())
+                      .timeout(Duration.ofSeconds(3))
+                      .GET()
+                      .build(),
+                  HttpResponse.BodyHandlers.ofInputStream());
+      resposta.body().close();
+
+      assertThat(resposta.statusCode()).isEqualTo(503);
+      esperarAte(() -> !canal.conectada(conta.id()));
+    } finally {
+      streams.start();
+    }
   }
 
   @Test

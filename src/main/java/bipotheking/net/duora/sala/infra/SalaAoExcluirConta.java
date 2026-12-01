@@ -3,6 +3,8 @@ package bipotheking.net.duora.sala.infra;
 import bipotheking.net.duora.conta.AoExcluirConta;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.sala.AberturaDeEncontro;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -16,6 +18,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 class SalaAoExcluirConta implements AoExcluirConta {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SalaAoExcluirConta.class);
 
   private final JdbcClient jdbc;
   private final AberturaDeEncontro abertura;
@@ -37,7 +41,14 @@ class SalaAoExcluirConta implements AoExcluirConta {
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            abertura.encontroAtivoDe(conta).ifPresent(abertura::cancelar);
+            try {
+              abertura.cancelarDaContaExcluida(conta);
+            } catch (RuntimeException falha) {
+              LOG.warn(
+                  "Falha ao encerrar encontros após exclusão da conta {} ({})",
+                  conta,
+                  falha.getClass().getSimpleName());
+            }
           }
         });
   }

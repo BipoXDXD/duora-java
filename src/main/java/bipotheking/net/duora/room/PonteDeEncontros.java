@@ -91,6 +91,16 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   }
 
   @Override
+  public boolean ativo(String encontroId) {
+    return salas.encontroAtivo(encontroId);
+  }
+
+  @Override
+  public void cancelarDaContaExcluida(ContaId conta) {
+    salas.cancelarDaContaExcluida(conta);
+  }
+
+  @Override
   public void cancelar(String encontroId) {
     salas.cancelar(encontroId);
   }

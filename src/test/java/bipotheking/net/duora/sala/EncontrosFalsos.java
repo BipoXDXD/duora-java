@@ -81,6 +81,16 @@ public class EncontrosFalsos implements AberturaDeEncontro, OcupacaoDeEncontros 
   }
 
   @Override
+  public boolean ativo(String encontroId) {
+    return emEncontro.containsValue(encontroId);
+  }
+
+  @Override
+  public void cancelarDaContaExcluida(ContaId conta) {
+    emEncontro.remove(conta);
+  }
+
+  @Override
   public void cancelar(String encontroId) {
     throw new UnsupportedOperationException("fora da fila");
   }

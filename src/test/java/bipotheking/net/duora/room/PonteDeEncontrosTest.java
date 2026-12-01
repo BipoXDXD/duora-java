@@ -166,6 +166,74 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   }
 
   @Test
+  void conviteEPareamentoSimultaneosDaMesmaContaAbremUmaSala() throws Exception {
+    List<Object> resultados =
+        aoMesmoTempo(() -> ponte.abrirPrivado(ana, Terraco.ID), () -> abrir(ana, bruno));
+
+    assertThat(resultados).filteredOn(this::jaEmEncontro).hasSize(1);
+    assertThat(salas.encontrosAtivos()).hasSize(1);
+  }
+
+  @Test
+  void anonimasNoTetoNaoConsomemACotaDosEncontros() {
+    for (int i = 0; i < 20; i++) {
+      salas.criar(Apelido.de("Visitante"), Terraco.CENARIO);
+    }
+    for (int i = 0; i < 25; i++) {
+      ContaId conta = contas.criar("Pessoa", NASCIMENTO).id();
+      ponte.abrirPrivado(conta, Terraco.ID);
+    }
+
+    assertThat(ponte.encontroAtivoDe(ana)).isEmpty();
+    assertThat(abrir(ana, bruno).encontroId()).isNotBlank();
+  }
+
+  @Test
+  void encontrosNoTetoNaoConsomemACotaDasAnonimas() {
+    for (int i = 0; i < 40; i++) {
+      ContaId conta = contas.criar("Pessoa", NASCIMENTO).id();
+      ponte.abrirPrivado(conta, Terraco.ID);
+    }
+
+    assertThat(salas.criar(Apelido.de("Visitante"), Terraco.CENARIO).visao().encontroId()).isNull();
+    assertThatThrownBy(() -> ponte.abrirPrivado(ana, Terraco.ID)).isInstanceOf(ErroApi.class);
+  }
+
+  @Test
+  void privadaSemChegadaDoConvidadoEncerraELiberaVaga() {
+    ConvitePrivado convite = ponte.abrirPrivado(ana, Terraco.ID);
+    Salas.Entrada deAna = salas.reivindicar(convite.encontroId(), ana);
+    ponte.entrarPrivado(convite.convite(), bruno);
+    relogio.avancar(Duration.ofSeconds(59));
+    salas.varrer();
+    assertThat(ponte.ativos()).isEqualTo(1);
+
+    relogio.avancar(Duration.ofSeconds(2));
+    salas.varrer();
+
+    assertThat(ponte.ativos()).isZero();
+    assertThat(ponte.encontroAtivoDe(bruno)).isEmpty();
+    assertThatThrownBy(
+            () -> salas.localizar(Optional.of(deAna.token())).sala().consultar(Assento.A))
+        .isInstanceOfSatisfying(
+            ErroApi.class, erro -> assertThat(erro.extras()).containsEntry("motivo", "CANCELADA"));
+    assertThatThrownBy(() -> salas.reivindicar(convite.encontroId(), bruno))
+        .isInstanceOf(ErroDeNegocio.class);
+  }
+
+  @Test
+  void privadaComConvidadoPresenteContinuaDepoisDoPrazo() {
+    ConvitePrivado convite = ponte.abrirPrivado(ana, Terraco.ID);
+    ponte.entrarPrivado(convite.convite(), bruno);
+    salas.reivindicar(convite.encontroId(), bruno);
+    relogio.avancar(Duration.ofSeconds(61));
+
+    salas.varrer();
+
+    assertThat(ponte.ativos()).isEqualTo(1);
+  }
+
+  @Test
   void terminosPrevistosEmOrdem() {
     ContaId carla = contas.criar("Carla", NASCIMENTO).id();
     ContaId davi = contas.criar("Davi", NASCIMENTO).id();

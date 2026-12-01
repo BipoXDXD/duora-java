@@ -167,7 +167,12 @@ final class Stream {
       while (!concluido.get()) {
         Item item = fila.poll(ambiente.batimento().toMillis(), TimeUnit.MILLISECONDS);
         switch (item) {
-          case null -> enviar(BATIMENTO, VAZIO, null);
+          case null -> {
+            // Outra instância (deploy em andamento) grava sem acordar este stream: o batimento
+            // lê o banco, o que limita a entrega entre instâncias a um intervalo de batimento.
+            puxar();
+            enviar(BATIMENTO, VAZIO, null);
+          }
           case Puxar puxar -> {
             puxarPendente.set(false);
             puxar();

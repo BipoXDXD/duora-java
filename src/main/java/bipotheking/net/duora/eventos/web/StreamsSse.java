@@ -17,7 +17,9 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.random.RandomGenerator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,7 +73,10 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
    *
    * @param ultimo o último {@code id} que o cliente diz ter recebido
    */
-  SseEmitter abrir(ContaId conta, OptionalLong ultimo) {
+  synchronized SseEmitter abrir(ContaId conta, OptionalLong ultimo) {
+    if (!rodando) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
     int retry = RETRY_MINIMO_MS + aleatorio.nextInt(RETRY_MAXIMO_MS - RETRY_MINIMO_MS + 1);
     Stream novo =
         new Stream(conta, new SseEmitter(duracaoMaxima.toMillis()), ambiente, retry, this::remover);
@@ -113,13 +118,13 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
   }
 
   @Override
-  public void start() {
+  public synchronized void start() {
     rodando = true;
   }
 
   /** Fase padrão: para antes do desligamento gracioso do servidor, que esperaria os streams. */
   @Override
-  public void stop() {
+  public synchronized void stop() {
     rodando = false;
     porConta.values().forEach(streams -> streams.forEach(stream -> stream.encerrar(null)));
   }
