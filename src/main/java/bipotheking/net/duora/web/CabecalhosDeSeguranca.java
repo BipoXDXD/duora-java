@@ -70,7 +70,12 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
    */
   private static final Set<String> SEMPRE_REVALIDADOS =
       Stream.concat(
-              Stream.of("/", "/index.html", "/sw.js", "/manifest.webmanifest"),
+              Stream.of(
+                  "/",
+                  "/index.html",
+                  "/sw.js",
+                  "/manifest.webmanifest",
+                  RotasDoSpa.CAMINHO_DO_ENCONTRO),
               RotasDoSpa.CAMINHOS.stream())
           .collect(Collectors.toUnmodifiableSet());
 

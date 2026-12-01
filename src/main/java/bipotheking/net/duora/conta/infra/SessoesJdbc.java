@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Sessões no Postgres, achadas pelo resumo do token. */
 @Component
@@ -45,6 +47,28 @@ class SessoesJdbc implements RepositorioDeSessoes {
             where s.token_hash = :resumo
             """)
         .param("resumo", resumo)
+        .query((rs, linha) ->
+            new SessaoGravada(
+                rs.getObject("id", UUID.class),
+                new ContaId(rs.getObject("conta_id", UUID.class)),
+                EstadoConta.valueOf(rs.getString("estado")),
+                rs.getObject("expira_em", OffsetDateTime.class).toInstant(),
+                rs.getObject("renovada_em", OffsetDateTime.class).toInstant()))
+        .optional();
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public Optional<SessaoGravada> travar(UUID id, ContaId conta) {
+    return jdbc.sql(
+            """
+            select s.id, s.conta_id, c.estado, s.expira_em, s.renovada_em
+            from sessao s join conta c on c.id = s.conta_id
+            where s.id = :id and s.conta_id = :conta
+            for share of s
+            """)
+        .param("id", id)
+        .param("conta", conta.valor())
         .query((rs, linha) ->
             new SessaoGravada(
                 rs.getObject("id", UUID.class),
