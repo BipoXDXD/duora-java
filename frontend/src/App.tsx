@@ -211,6 +211,7 @@ export function App({
           estado={estado}
           refAviso={refAviso}
           acoes={sessao}
+          aoAvisar={aviso.avisar}
           aoCopiarConvite={(texto) => {
             aviso.avisar(texto);
           }}
