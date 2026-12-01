@@ -163,7 +163,7 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
         ></p>
         {props.acesso === "conta" && visaoDoPar && (
           <Cronometro
-            key={`${visaoDoPar.encontroId ?? visaoDoPar.encontro?.id ?? ""}:${visaoDoPar.voce.assento}`}
+            key={visaoDoPar.voce.assento}
             encontro={visaoDoPar.encontro}
             aoAvisar={props.aoAvisar ?? SEM_AVISO}
           />
