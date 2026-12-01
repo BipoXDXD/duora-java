@@ -151,7 +151,9 @@ jobs:
     name: Jornadas no navegador (${{ matrix.navegador }})
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Firefox levou 18m46 só no Maven e foi cortado ao publicar os artefatos em 20min.
+    # Os 30min cobrem setup, execução completa e publicação nos três motores.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

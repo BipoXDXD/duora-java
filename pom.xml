@@ -476,9 +476,13 @@
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <executions>
                             <execution>
-                                <id>capturar-visual</id>
+                                <!-- O parent Spring Boot já fornece integration-test+verify na
+                                     execução default. Reutilizá-la impede uma coleta ampla herdada
+                                     de rodar antes da captura com configuração de jornadas ausente. -->
+                                <id>default</id>
                                 <goals>
                                     <goal>integration-test</goal>
+                                    <goal>verify</goal>
                                 </goals>
                                 <configuration>
                                     <includes combine.self="override">
@@ -488,6 +492,9 @@
                                     <failIfNoTests>true</failIfNoTests>
                                     <reportsDirectory>${project.build.directory}/visual-captura-reports</reportsDirectory>
                                     <summaryFile>${project.build.directory}/visual-captura-reports/failsafe-summary.xml</summaryFile>
+                                    <summaryFiles>
+                                        <summaryFile>${project.build.directory}/visual-comparacao-reports/failsafe-summary.xml</summaryFile>
+                                    </summaryFiles>
                                     <systemPropertyVariables>
                                         <navegador>chromium</navegador>
                                         <visual.saida>${project.build.directory}/visual-capturas</visual.saida>
@@ -515,18 +522,6 @@
                                     <systemPropertyVariables>
                                         <visual.saida>${project.build.directory}/visual-capturas</visual.saida>
                                     </systemPropertyVariables>
-                                </configuration>
-                            </execution>
-                            <execution>
-                                <id>verificar-visual</id>
-                                <goals>
-                                    <goal>verify</goal>
-                                </goals>
-                                <configuration>
-                                    <summaryFile>${project.build.directory}/visual-captura-reports/failsafe-summary.xml</summaryFile>
-                                    <summaryFiles>
-                                        <summaryFile>${project.build.directory}/visual-comparacao-reports/failsafe-summary.xml</summaryFile>
-                                    </summaryFiles>
                                 </configuration>
                             </execution>
                         </executions>
@@ -570,6 +565,8 @@
                         </configuration>
                         <executions>
                             <execution>
+                                <!-- Mesma execução default do parent, com seleção E2E completa. -->
+                                <id>default</id>
                                 <goals>
                                     <goal>integration-test</goal>
                                     <goal>verify</goal>
