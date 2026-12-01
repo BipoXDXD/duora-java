@@ -38,7 +38,18 @@ class SessoesTest extends BancoDeTeste {
     String token = sessoes.abrir(conta, OrigemDeTeste.LOCAL);
 
     assertThat(sessoes.validar(token, OrigemDeTeste.LOCAL))
-        .contains(new SessaoAtiva(conta, EstadoConta.ATIVA, false));
+        .hasValueSatisfying(sessao -> {
+          assertThat(sessao.conta()).isEqualTo(conta);
+          assertThat(sessao.estado()).isEqualTo(EstadoConta.ATIVA);
+          assertThat(sessao.renovada()).isFalse();
+          assertThat(sessao.id())
+              .isEqualTo(
+                  jdbc.sql("select id from sessao where token_hash = :resumo")
+                      .param("resumo", Resumos.sha256(token))
+                      .query(UUID.class)
+                      .single());
+          assertThat(sessao.toString()).doesNotContain(token);
+        });
   }
 
   @Test

@@ -5,6 +5,9 @@ import bipotheking.net.duora.eventos.EstadoInicial;
 import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.eventos.dominio.EventoGravado;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
+import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
+import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Registro;
+import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Situacao;
 import io.micrometer.core.instrument.Counter;
 import java.io.IOException;
 import java.time.Duration;
@@ -12,6 +15,7 @@ import java.util.List;
 import java.util.OptionalLong;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -49,7 +53,16 @@ final class Stream {
   /** Ler do banco o que veio depois do último enviado. */
   private record Puxar() implements Item {}
 
-  private record Efemero(Evento evento) implements Item {}
+  private record Efemero(String nome, String dadosJson) implements Item {
+    @Override
+    public String toString() {
+      return "Efemero[dados omitidos]";
+    }
+  }
+
+  private static final class Encerrado extends IOException {
+    private static final long serialVersionUID = 1L;
+  }
 
   /** Mandar o aviso, se houver, e terminar a resposta. */
   private record Fim(@Nullable String aviso) implements Item {}
@@ -59,12 +72,14 @@ final class Stream {
   /** O que é igual para todos os streams. */
   record Ambiente(
       RepositorioDeEventos repositorio,
+      RepositorioDeStreams streams,
       List<EstadoInicial> estadosIniciais,
       JsonMapper json,
       Duration batimento,
       Counter estouros) {}
 
   private final ContaId conta;
+  private final Registro registro;
   private final SseEmitter emissor;
   private final Ambiente ambiente;
   private final int retry;
@@ -73,6 +88,8 @@ final class Stream {
   private final AtomicBoolean puxarPendente = new AtomicBoolean();
   private final AtomicBoolean aceitando = new AtomicBoolean(true);
   private final AtomicBoolean concluido = new AtomicBoolean();
+  private final AtomicBoolean desregistrado = new AtomicBoolean();
+  private final CountDownLatch escritorTerminou = new CountDownLatch(1);
 
   /** Só o escritor lê e escreve. */
   private long ultimoEnviado;
@@ -80,12 +97,13 @@ final class Stream {
   private boolean primeiroEnviado;
 
   Stream(
-      ContaId conta,
+      Registro registro,
       SseEmitter emissor,
       Ambiente ambiente,
       int retry,
       Consumer<Stream> aoConcluir) {
-    this.conta = conta;
+    this.registro = registro;
+    this.conta = registro.conta();
     this.emissor = emissor;
     this.ambiente = ambiente;
     this.retry = retry;
@@ -97,6 +115,14 @@ final class Stream {
 
   ContaId conta() {
     return conta;
+  }
+
+  Registro registro() {
+    return registro;
+  }
+
+  boolean aceitando() {
+    return aceitando.get();
   }
 
   SseEmitter emissor() {
@@ -115,22 +141,42 @@ final class Stream {
     }
   }
 
-  void efemero(Evento evento) {
-    oferecer(new Efemero(evento));
+  void efemero(String nome, String dadosJson) {
+    // jsonb normaliza espaços; o envelope efêmero mantém a serialização compacta anterior.
+    oferecer(
+        new Efemero(nome, ambiente.json().writeValueAsString(ambiente.json().readTree(dadosJson))));
   }
 
   /**
-   * Termina o stream pelo escritor, depois do que ele estiver escrevendo; com aviso, o cliente
-   * recebe um último evento de transporte ({@code stream.*}).
+   * Impede novos envelopes imediatamente e aciona complete em thread independente. O writer pode
+   * emitir um terminal de substituição confirmado; o término físico depende do transporte.
    */
   void encerrar(@Nullable String aviso) {
     if (!aceitando.compareAndSet(true, false)) {
       return;
     }
     fila.clear();
-    if (!fila.offer(new Fim(aviso))) {
-      terminarJa();
+    fila.offer(new Fim(aviso));
+    if (aviso == null) {
+      desregistrar();
     }
+    // complete pode esperar o write-lock do transporte: acioná-lo nunca bloqueia a validação.
+    Thread.ofVirtual()
+        .name("eventos-encerramento")
+        .start(() -> {
+          try {
+            if (aviso != null) {
+              escritorTerminou.await(100, TimeUnit.MILLISECONDS);
+            }
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+          try {
+            emissor.complete();
+          } finally {
+            concluir();
+          }
+        });
   }
 
   private void oferecer(Item item) {
@@ -139,16 +185,14 @@ final class Stream {
     }
     if (!fila.offer(item)) {
       ambiente.estouros().increment();
-      LOG.info("Fila do stream da conta {} cheia: stream fechado", conta);
+      LOG.info("Fila do stream cheia: stream fechado");
       terminarJa();
     }
   }
 
   /** Termina a resposta agora, sem esperar o escritor (que pode estar preso no banco). */
   private void terminarJa() {
-    aceitando.set(false);
-    fila.clear();
-    emissor.complete();
+    encerrar(null);
   }
 
   /** A resposta acabou, por qualquer motivo: tira o stream do registro e solta o escritor. */
@@ -157,6 +201,12 @@ final class Stream {
       aceitando.set(false);
       fila.clear();
       fila.offer(new Fim(null));
+      desregistrar();
+    }
+  }
+
+  private void desregistrar() {
+    if (desregistrado.compareAndSet(false, true)) {
       aoConcluir.accept(this);
     }
   }
@@ -168,8 +218,7 @@ final class Stream {
         Item item = fila.poll(ambiente.batimento().toMillis(), TimeUnit.MILLISECONDS);
         switch (item) {
           case null -> {
-            // Outra instância (deploy em andamento) grava sem acordar este stream: o batimento
-            // lê o banco, o que limita a entrega entre instâncias a um intervalo de batimento.
+            // Reconciliação extra: o polling compartilhado já acorda os streams em até um tick.
             puxar();
             enviar(BATIMENTO, VAZIO, null);
           }
@@ -177,7 +226,7 @@ final class Stream {
             puxarPendente.set(false);
             puxar();
           }
-          case Efemero efemero -> enviar(efemero.evento());
+          case Efemero efemero -> enviar(efemero.nome(), efemero.dadosJson(), null);
           case Fim fim -> {
             if (fim.aviso() != null && !concluido.get()) {
               enviar(fim.aviso(), VAZIO, null);
@@ -198,9 +247,13 @@ final class Stream {
     } catch (RuntimeException e) {
       // Depois de terminada, a resposta recusa o envio (IllegalStateException): não é falha.
       if (aceitando.get()) {
-        LOG.warn("Falha no stream da conta {}", conta, e);
+        LOG.warn("Falha no stream ({})", e.getClass().getSimpleName());
       }
       terminarJa();
+    } finally {
+      escritorTerminou.countDown();
+      terminarJa();
+      concluir();
     }
   }
 
@@ -210,6 +263,7 @@ final class Stream {
    * registro: o que for gravado depois da leitura do mais novo chega pela fila.
    */
   private void abrir(OptionalLong ultimo) throws IOException {
+    verificarEnvelope(false);
     RepositorioDeEventos repositorio = ambiente.repositorio();
     OptionalLong menor = repositorio.menorSeq(conta);
     OptionalLong maior = repositorio.maiorSeq(conta);
@@ -239,6 +293,7 @@ final class Stream {
       }
     }
     if (!primeiroEnviado) {
+      verificarEnvelope(false);
       emissor.send(SseEmitter.event().reconnectTime(retry));
       primeiroEnviado = true;
     }
@@ -246,6 +301,7 @@ final class Stream {
 
   /** Lê do banco o que veio depois do último enviado, em lotes, até acabar. */
   private void puxar() throws IOException {
+    verificarEnvelope(false);
     List<EventoGravado> lote;
     do {
       lote = ambiente.repositorio().depoisDe(conta, ultimoEnviado, LOTE);
@@ -265,6 +321,7 @@ final class Stream {
   }
 
   private void enviar(String nome, String dadosJson, @Nullable Long id) throws IOException {
+    verificarEnvelope(SUBSTITUIDO.equals(nome));
     SseEmitter.SseEventBuilder evento = SseEmitter.event().name(nome);
     if (id != null) {
       evento.id(Long.toString(id));
@@ -274,5 +331,30 @@ final class Stream {
       primeiroEnviado = true;
     }
     emissor.send(evento.data(dadosJson));
+  }
+
+  private void verificarEnvelope(boolean terminal) throws IOException {
+    if (concluido.get() || (!terminal && !aceitando.get())) {
+      throw new Encerrado();
+    }
+    Situacao situacao;
+    try {
+      situacao = ambiente.streams().situacao(registro);
+    } catch (RuntimeException falha) {
+      encerrar(null);
+      throw new Encerrado();
+    }
+    boolean permitido = terminal ? situacao == Situacao.SUBSTITUIDO : situacao == Situacao.ATIVO;
+    if (!permitido) {
+      encerrar(situacao == Situacao.SUBSTITUIDO ? SUBSTITUIDO : null);
+      if (!terminal && situacao == Situacao.SUBSTITUIDO && !concluido.get()) {
+        // A consulta acabou de confirmar o único terminal permitido; não há carga de domínio.
+        emissor.send(SseEmitter.event().name(SUBSTITUIDO).data(VAZIO));
+      }
+      throw new Encerrado();
+    }
+    if (concluido.get() || (!terminal && !aceitando.get())) {
+      throw new Encerrado();
+    }
   }
 }

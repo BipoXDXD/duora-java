@@ -4,8 +4,10 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import org.slf4j.Logger;
@@ -87,9 +89,14 @@ public class CanalDeEventos {
     entrega.efemero(conta, evento);
   }
 
-  /** Se a conta tem algum stream aberto nesta instância. */
+  /** Se a conta tem algum stream válido em qualquer instância. */
   public boolean conectada(ContaId conta) {
     return entrega.conectada(conta);
+  }
+
+  /** Presença global consultada em lote, sem uma consulta por candidato do pareamento. */
+  public Set<ContaId> conectadas(Collection<ContaId> contas) {
+    return entrega.conectadas(contas);
   }
 
   /** Fecha os streams abertos da conta. */

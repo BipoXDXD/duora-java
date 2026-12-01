@@ -3,7 +3,9 @@ package bipotheking.net.duora.eventos.dominio;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.eventos.Evento;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
 
 /** Os eventos gravados de cada conta (tabela {@code evento_conta}, V50). */
@@ -30,6 +32,9 @@ public interface RepositorioDeEventos {
 
   /** O maior {@code seq} da conta, o do evento mais novo; vazio se ela não tem eventos. */
   OptionalLong maiorSeq(ContaId conta);
+
+  /** Maior seq das contas pedidas em uma consulta; não cria cursor global entre contas. */
+  Map<ContaId, Long> maioresSeq(Collection<ContaId> contas);
 
   /**
    * Apaga todos os eventos da conta.

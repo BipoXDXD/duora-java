@@ -29,6 +29,11 @@ class StreamsEntreNosBaselineTest extends BancoDeTeste {
     var conta = contas.criarAtiva();
     String token = conta.cookie().split("=", 2)[1];
     SessaoAtiva sessao = sessoes.validar(token, OrigemDeTeste.LOCAL).orElseThrow();
+    jdbc.sql(
+            "update sessao set expira_em = clock_timestamp() + interval '1 day' where conta_id ="
+                + " :conta")
+        .param("conta", conta.id().valor())
+        .update();
     StreamsSse a = fabrica.createBean(StreamsSse.class);
     StreamsSse b = fabrica.createBean(StreamsSse.class);
     a.start();

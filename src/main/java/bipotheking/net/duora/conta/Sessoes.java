@@ -75,7 +75,8 @@ public class Sessoes {
         .porResumo(Token.de(token).resumo())
         .filter(sessao -> sessao.expiraEm().isAfter(agora))
         .map(sessao ->
-            new SessaoAtiva(sessao.conta(), sessao.estado(), renovar(sessao, origem, agora)));
+            new SessaoAtiva(
+                sessao.id(), sessao.conta(), sessao.estado(), renovar(sessao, origem, agora)));
   }
 
   /** Apaga a sessão do token (logout). Token desconhecido não faz nada. */
@@ -84,12 +85,14 @@ public class Sessoes {
   }
 
   /** Logout: apaga a sessão do token, que é da conta, e avisa os ganchos. */
+  @Transactional
   public void sair(ContaId conta, String token) {
     encerrar(token);
     avisar(conta);
   }
 
   /** Apaga todas as sessões da conta e avisa os ganchos. */
+  @Transactional
   public void revogarTodas(ContaId conta) {
     repositorio.apagarDaConta(conta);
     avisar(conta);
