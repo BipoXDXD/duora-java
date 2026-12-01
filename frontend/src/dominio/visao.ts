@@ -13,6 +13,8 @@ export interface Voce {
 }
 
 export interface Parceiro {
+  /** URL eleita pelo servidor ao vincular a pessoa ao encontro; ausente no legado. */
+  fotoBorradaUrl?: string | null;
   assento: Assento;
   nome: string;
   conectado: boolean;

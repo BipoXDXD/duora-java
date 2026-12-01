@@ -17,6 +17,7 @@ import { Resultado } from "./Resultado";
 
 export interface PropsPainel {
   estado: EstadoDaSessao;
+  acesso?: "conta" | "legado";
   /** O #aviso fica vazio no JSX: quem escreve nele é o criarAviso, por esta ref (uma mutação por aviso). */
   refAviso: Ref<HTMLParagraphElement>;
   acoes: AcoesDaSessao;
@@ -148,7 +149,7 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
     >
       {/* O status logo abaixo dos nomes: o que o outro fez aparece onde se olha para saber dele. */}
       <div className="par-e-aviso grid gap-(--e-2) celular:order-0 celular-deitado:order-0">
-        {visaoDoPar && <Par visao={visaoDoPar} />}
+        {visaoDoPar && <Par visao={visaoDoPar} acesso={props.acesso} />}
         <p
           ref={refAviso}
           className="aviso m-0 min-h-[1.5em] text-verde-agua data-[tipo=erro]:text-coral"
