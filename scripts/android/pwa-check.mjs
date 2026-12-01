@@ -116,7 +116,7 @@ export function prepararChrome(adb, limpar) {
 
 // ---- UI Automator ----------------------------------------------------------
 
-async function lerTela(adb) {
+export async function lerTela(adb) {
   for (let tentativa = 0; tentativa < 5; tentativa++) {
     const xml = adb.shell('uiautomator dump /sdcard/duora-ui.xml >/dev/null 2>&1; cat /sdcard/duora-ui.xml');
     if (xml.includes('<hierarchy')) {
@@ -132,6 +132,8 @@ async function lerTela(adb) {
 }
 
 const tocar = (adb, no) => adb.shell(`input tap ${no.x} ${no.y}`);
+/** Toca no centro de um nó do UI Automator (a interface nativa, fora da página). */
+export const tocarNo = tocar;
 
 async function esperarNo(adb, criterio, timeoutMs) {
   const limite = Date.now() + timeoutMs;

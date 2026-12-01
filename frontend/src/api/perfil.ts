@@ -4,6 +4,7 @@
 
 import * as v from "valibot";
 import { ErroHttp, requisitarHttp } from "./http";
+import { lerResposta } from "./lerResposta";
 
 /** As opções na ordem em que as telas as mostram; os tipos saem delas. */
 export const INTENCOES = ["AMIZADE", "NAMORO"] as const;
@@ -127,17 +128,9 @@ export interface EdicaoDaOrientacao {
   consentimento: true;
 }
 
-function ler<S extends v.GenericSchema>(esquema: S, status: number, dados: unknown): v.InferOutput<S> {
-  const resultado = v.safeParse(esquema, dados);
-  if (!resultado.success) {
-    throw new ErroHttp({ status, codigo: "RESPOSTA_INVALIDA" });
-  }
-  return resultado.output;
-}
-
 async function obter<S extends v.GenericSchema>(caminho: string, esquema: S): Promise<v.InferOutput<S>> {
   const resposta = await requisitarHttp("GET", caminho);
-  return ler(esquema, resposta.status, resposta.dados);
+  return lerResposta(esquema, resposta.status, resposta.dados);
 }
 
 async function gravar<S extends v.GenericSchema>(
@@ -146,7 +139,7 @@ async function gravar<S extends v.GenericSchema>(
   esquema: S,
 ): Promise<v.InferOutput<S>> {
   const resposta = await requisitarHttp("PUT", caminho, { corpo });
-  return ler(esquema, resposta.status, resposta.dados);
+  return lerResposta(esquema, resposta.status, resposta.dados);
 }
 
 async function semResposta(metodo: "POST" | "PUT" | "DELETE", caminho: string, corpo?: unknown): Promise<void> {
@@ -182,7 +175,7 @@ export async function enviarFoto(arquivo: Blob, chave: string): Promise<{ aprova
     formulario,
     cabecalhos: { "Idempotency-Key": chave },
   });
-  return { aprovada: ler(EsquemaFotoEnviada, resposta.status, resposta.dados).estado === "APROVADA" };
+  return { aprovada: lerResposta(EsquemaFotoEnviada, resposta.status, resposta.dados).estado === "APROVADA" };
 }
 
 /** Apaga a foto aprovada, a pendente e a marca de recusa; o perfil volta à silhueta. */
@@ -229,7 +222,7 @@ export async function obterNamoro(): Promise<DadosDeNamoro | null> {
   if (v.is(EsquemaSemNamoro, resposta.dados)) {
     return null;
   }
-  return ler(EsquemaNamoro, resposta.status, resposta.dados);
+  return lerResposta(EsquemaNamoro, resposta.status, resposta.dados);
 }
 
 export function salvarNamoro(edicao: EdicaoDoNamoro): Promise<DadosDeNamoro> {
@@ -246,7 +239,7 @@ export async function obterOrientacao(): Promise<DadosDeOrientacao | null> {
   if (v.is(EsquemaSemOrientacao, resposta.dados)) {
     return null;
   }
-  return ler(EsquemaOrientacao, resposta.status, resposta.dados);
+  return lerResposta(EsquemaOrientacao, resposta.status, resposta.dados);
 }
 
 export function salvarOrientacao(edicao: EdicaoDaOrientacao): Promise<DadosDeOrientacao> {

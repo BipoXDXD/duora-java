@@ -38,6 +38,20 @@ record Retrato(
         Optional.empty());
   }
 
+  /**
+   * Sala ligada a contas: só o criador sentado, sem contato até reivindicar. A pareada não tem
+   * convite; a privada guarda o dela até o convidado entrar.
+   */
+  static Retrato reservado(Participante criador, Instant agora, Optional<Convite> convite) {
+    return new Retrato(
+        Estado.inicial(),
+        Map.of(criador.assento(), criador),
+        convite,
+        agora,
+        Map.of(),
+        Optional.empty());
+  }
+
   Optional<Participante> participante(Assento assento) {
     return Optional.ofNullable(participantes.get(assento));
   }
@@ -64,6 +78,20 @@ record Retrato(
     todos.put(parceiro.assento(), parceiro);
     return new Retrato(novo, todos, Optional.empty(), agora, ultimoContato, encerramento)
         .comContato(parceiro.assento(), agora);
+  }
+
+  /** O convite foi usado: sai do retrato, e a reserva do convidado conta como ação. */
+  Retrato semConvite(Instant agora) {
+    return new Retrato(estado, participantes, Optional.empty(), agora, ultimoContato, encerramento);
+  }
+
+  /** Troca o resumo do token de um assento já ocupado: o token anterior deixa de valer. */
+  Retrato comResumo(Assento assento, String resumoToken) {
+    Participante atual = participantes.get(assento);
+    Map<Assento, Participante> todos = new EnumMap<>(Assento.class);
+    todos.putAll(participantes);
+    todos.put(assento, new Participante(assento, atual.apelido(), resumoToken, atual.conta()));
+    return new Retrato(estado, todos, convite, ultimaAcao, ultimoContato, encerramento);
   }
 
   Retrato encerrado(MotivoEncerramento motivo, Instant em) {

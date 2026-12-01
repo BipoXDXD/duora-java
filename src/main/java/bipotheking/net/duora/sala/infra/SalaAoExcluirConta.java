@@ -1,0 +1,43 @@
+package bipotheking.net.duora.sala.infra;
+
+import bipotheking.net.duora.conta.AoExcluirConta;
+import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
+import java.util.List;
+import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+/**
+ * Apaga o que {@code sala} guarda da conta na exclusão. A conta fica como lápide (a linha não sai),
+ * então o {@code on delete cascade} das chaves estrangeiras nunca dispara sozinho. O encontro e
+ * suas reservas são cancelados e redigidos na mesma transação; rollback preserva tudo.
+ */
+@Component
+@Order(-1000)
+class SalaAoExcluirConta implements AoExcluirConta {
+
+  private final JdbcClient jdbc;
+  private final AberturaDeEncontro abertura;
+  private final RepositorioDaFila fila;
+
+  SalaAoExcluirConta(JdbcClient jdbc, AberturaDeEncontro abertura, RepositorioDaFila fila) {
+    this.jdbc = jdbc;
+    this.abertura = abertura;
+    this.fila = fila;
+  }
+
+  @Override
+  public void excluir(ContaId conta) {
+    fila.travarContasParaEncontro(List.of(conta));
+    abertura.travarEstado();
+    jdbc.sql("delete from fila_espera where conta_id = :conta")
+        .param("conta", conta.valor())
+        .update();
+    jdbc.sql("delete from cenario_jogado where conta_id = :conta")
+        .param("conta", conta.valor())
+        .update();
+    abertura.cancelarDaContaExcluida(conta);
+  }
+}

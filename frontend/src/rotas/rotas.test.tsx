@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubarFetch } from "../teste/fetchFalso";
 import { CAMINHOS_DA_CASCA, PREFIXOS_DA_CASCA } from "./caminhosDaCasca";
+import { guardarConvitePendente, haConvitePendente } from "./convitePendente";
 import { CAMINHO_DA_VERIFICACAO, criarRotas, isolarDocumentoDaVerificacao } from "./rotas";
 
 /** O cabeçalho que o redirectDocument (react-router 7.18.6) põe para o roteador recarregar o documento. */
@@ -28,10 +29,22 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
-function rotasDaCasca(caminhoDaCarga: string): RouteObject[] {
-  return criarRotas({ clienteDeConsulta: new QueryClient(), tomarTokenDoLink: () => null, caminhoDaCarga });
+function rotasDaCasca(
+  caminhoDaCarga: string,
+  {
+    clienteDeConsulta = new QueryClient(),
+    conviteDoLink = null,
+  }: { clienteDeConsulta?: QueryClient; conviteDoLink?: string | null } = {},
+): RouteObject[] {
+  return criarRotas({
+    clienteDeConsulta,
+    tomarTokenDoLink: () => null,
+    tomarConviteDoLink: () => conviteDoLink,
+    caminhoDaCarga,
+  });
 }
 
 /** A filha da raiz com este path ("*" para a não encontrada). */
@@ -128,7 +141,12 @@ function responderAPI(respostas: Record<string, unknown>) {
 function abrirEm(caminho: string): void {
   const clienteDeConsulta = new QueryClient();
   const roteador = createMemoryRouter(
-    criarRotas({ clienteDeConsulta, tomarTokenDoLink: () => null, caminhoDaCarga: caminho }),
+    criarRotas({
+      clienteDeConsulta,
+      tomarTokenDoLink: () => null,
+      tomarConviteDoLink: () => null,
+      caminhoDaCarga: caminho,
+    }),
     {
       initialEntries: [caminho],
     },
@@ -149,6 +167,123 @@ describe("criarRotas", () => {
     expect(
       caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:[^/]+$/, "")),
     ).toEqual([...PREFIXOS_DA_CASCA]);
+  });
+
+  it("encontrarAnonimoVaiParaEntrar", async () => {
+    responderAPI({ "/api/conta": null });
+
+    const resposta = await redirectDe(carregar(filha(rotasDaCasca("/encontrar"), "encontrar"), "/encontrar"));
+
+    expect(resposta.headers.get("Location")).toBe("/entrar");
+  });
+
+  it("encontrarAguardandoVaiParaVerificacao", async () => {
+    const fetchFalso = responderAPI({ "/api/conta": contaNoEstado("AGUARDANDO_VERIFICACAO") });
+
+    const resposta = await redirectDe(carregar(filha(rotasDaCasca("/encontrar"), "encontrar"), "/encontrar"));
+
+    expect(resposta.headers.get("Location")).toBe("/verificacao");
+    expect(fetchFalso.mock.calls.map(([entrada]) => entrada)).not.toContain("/api/fila");
+  });
+
+  it("conviteAnonimoNaoRedirecionaEGuardaOToken", async () => {
+    responderAPI({ "/api/conta": null });
+
+    const dados = await carregar(filha(rotasDaCasca("/convite", { conviteDoLink: "abc" }), "convite"), "/convite");
+
+    expect(dados).toEqual({ conta: null, convite: "abc" });
+    expect(haConvitePendente(Date.now())).toBe(true);
+  });
+
+  it("revisitarOConviteNaoRenovaOPrazo", async () => {
+    responderAPI({ "/api/conta": null });
+    const guardadoEm = Date.now() - 3_000_000;
+    guardarConvitePendente("guardado", guardadoEm);
+
+    const dados = await carregar(filha(rotasDaCasca("/convite"), "convite"), "/convite");
+
+    expect(dados).toEqual({ conta: null, convite: "guardado" });
+    // O prazo segue contando da primeira guarda: 1 h depois dela, o convite já venceu.
+    expect(haConvitePendente(guardadoEm + 3_599_999)).toBe(true);
+    expect(haConvitePendente(guardadoEm + 3_600_000)).toBe(false);
+  });
+
+  it("conviteAtivoUsaOTokenGuardado", async () => {
+    responderAPI({ "/api/conta": contaNoEstado("ATIVA") });
+    guardarConvitePendente("guardado", Date.now());
+
+    const dados = await carregar(filha(rotasDaCasca("/convite"), "convite"), "/convite");
+
+    expect(dados).toEqual({ conta: contaNoEstado("ATIVA"), convite: "guardado" });
+    expect(haConvitePendente(Date.now())).toBe(false);
+  });
+
+  it("conviteNaoSeGastaQuandoALeituraDaContaFalha", async () => {
+    let conviteDoLink: string | null = "abc";
+    const rotas = criarRotas({
+      clienteDeConsulta: new QueryClient(),
+      tomarTokenDoLink: () => null,
+      tomarConviteDoLink: () => {
+        const convite = conviteDoLink;
+        conviteDoLink = null;
+        return convite;
+      },
+      caminhoDaCarga: "/convite",
+    });
+    let contaResponde = false;
+    stubarFetch(() =>
+      Promise.resolve(
+        contaResponde
+          ? new Response(JSON.stringify(contaNoEstado("ATIVA")), { headers: { "Content-Type": "application/json" } })
+          : new Response(null, { status: 503 }),
+      ),
+    );
+
+    await expect(carregar(filha(rotas, "convite"), "/convite")).rejects.toThrow();
+    contaResponde = true;
+
+    expect(await carregar(filha(rotas, "convite"), "/convite")).toEqual({
+      conta: contaNoEstado("ATIVA"),
+      convite: "abc",
+    });
+  });
+
+  it("conviteNaoRevalida", () => {
+    const convite = filha(rotasDaCasca("/convite"), "convite");
+
+    expect(typeof convite.shouldRevalidate === "function" && convite.shouldRevalidate({} as never)).toBe(false);
+  });
+
+  it("movimentoQueFalhaNaoDerrubaAEncontrar", async () => {
+    // Tudo no cache, menos o movimento: só ele sai para a rede, e responde 500.
+    const clienteDeConsulta = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const perfil = { apelido: "Lua" };
+    const localizacao = { consentida: false, atualizadaEm: null };
+    clienteDeConsulta.setQueryData(["conta"], contaNoEstado("ATIVA"));
+    clienteDeConsulta.setQueryData(["perfil"], perfil);
+    clienteDeConsulta.setQueryData(["fila"], null);
+    clienteDeConsulta.setQueryData(["perfil", "localizacao"], localizacao);
+    stubarFetch(() => Promise.resolve(new Response(null, { status: 500 })));
+
+    const dados = await carregar(filha(rotasDaCasca("/encontrar", { clienteDeConsulta }), "encontrar"), "/encontrar");
+
+    expect(dados).toEqual({ perfil, fila: null, movimento: null, localizacao });
+  });
+
+  it("movimentoQueFalhaNaoDerrubaAFila", async () => {
+    const clienteDeConsulta = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    const localizacao = { consentida: false, atualizadaEm: null };
+    clienteDeConsulta.setQueryData(["conta"], contaNoEstado("ATIVA"));
+    clienteDeConsulta.setQueryData(["fila"], null);
+    clienteDeConsulta.setQueryData(["perfil", "localizacao"], localizacao);
+    stubarFetch(() => Promise.resolve(new Response(null, { status: 500 })));
+
+    const dados = await carregar(
+      filha(rotasDaCasca("/encontrar/fila", { clienteDeConsulta }), "encontrar/fila"),
+      "/encontrar/fila",
+    );
+
+    expect(dados).toEqual({ fila: null, movimento: null, localizacao });
   });
 
   it("perfilComContaAguardandoVaiParaVerificacao", async () => {

@@ -67,6 +67,9 @@ export const TEXTO_SECUNDARIO = "m-0 text-texto-2";
 /** Título das telas da casca de conta. */
 export const TITULO_DA_CASCA = "m-0 font-titulo font-semibold text-[2rem] leading-[1.15] tracking-[-0.01em]";
 
+/** Elemento focado por script (título na chegada, aviso, alerta): sem o anel quando o foco não veio do teclado. */
+export const FOCAVEL_POR_SCRIPT = "focus:not-focus-visible:[outline:none]";
+
 /** Título de uma seção (h2) dentro de uma tela da casca. */
 export const TITULO_DE_SECAO = "m-0 font-titulo font-semibold text-[1.375rem] leading-[1.2]";
 

@@ -89,6 +89,14 @@ final class TerracoPagina {
     return page.getByLabel("Link para a outra pessoa");
   }
 
+  /** A linha do parceiro na lista de quem está no terraço. */
+  Locator parceiro(String apelido) {
+    return page.getByRole(AriaRole.LISTITEM)
+        .filter(
+            new Locator.FilterOptions()
+                .setHasText(Pattern.compile("^" + literal(apelido) + "( · sem sinal)?$")));
+  }
+
   Locator itemDoInventario(Peca peca) {
     return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Suas peças"))
         .getByRole(

@@ -1,7 +1,9 @@
 // Consultas do TanStack Query que mais de uma tela da casca lê: a mesma chave, o mesmo cache.
 
 import { queryOptions, type DataTag, type QueryClient, type UndefinedInitialDataOptions } from "@tanstack/react-query";
+import { obterCenariosDoConvite } from "../api/encontros";
 import { obterConta } from "../api/estadoDaConta";
+import { obterFila, obterMovimento } from "../api/fila";
 import { obterVersoesLegais } from "../api/legal";
 import {
   obterLocalizacao,
@@ -61,11 +63,31 @@ export function consultaDoPerfilPublico(contaId: string): ConsultaDoPerfilPublic
 }
 
 /**
- * Ao sair, excluir a conta ou perder a sessão: tira do cache a conta e tudo de perfil (o próprio e
- * os de outras pessoas), para a próxima sessão no mesmo aparelho não ver dados da anterior.
+ * Ao sair, excluir a conta ou perder a sessão: tira do cache a conta, tudo de perfil (o próprio e
+ * os de outras pessoas), a fila e os encontros, para a próxima sessão no mesmo aparelho não ver dados
+ * da anterior.
  */
 export function esquecerASessao(cliente: QueryClient): void {
   cliente.removeQueries({ queryKey: consultaDaConta.queryKey, exact: true });
   cliente.removeQueries({ queryKey: ["perfil"] });
   cliente.removeQueries({ queryKey: ["perfis"] });
+  cliente.removeQueries({ queryKey: ["fila"] });
+  cliente.removeQueries({ queryKey: ["encontros"] });
 }
+
+// Encontros (Etapa 4).
+
+/** O estado na fila (null fora dela). Os eventos fila.estado e fila.pareado escrevem nesta chave. */
+export const consultaDaFila = queryOptions({ queryKey: ["fila"], queryFn: () => obterFila() });
+
+/** Espera típica e horários com mais gente: o servidor guarda 5 min em cache, o front também. */
+export const consultaDoMovimento = queryOptions({
+  queryKey: ["fila", "movimento"],
+  queryFn: obterMovimento,
+  staleTime: 300_000,
+});
+
+export const consultaDosCenariosDoConvite = queryOptions({
+  queryKey: ["encontros", "cenarios"],
+  queryFn: obterCenariosDoConvite,
+});

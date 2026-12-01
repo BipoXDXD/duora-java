@@ -3,6 +3,8 @@ import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { ErroHttp } from "../api/http";
+import { lerConviteDoLink } from "./convitePendente";
+import { acompanharNavegacao } from "./navegacaoNoDocumento";
 import { criarRotas } from "./rotas";
 import { lerTokenDoLink } from "./tokenDoLink";
 
@@ -16,8 +18,9 @@ export function tentarDeNovo(falhas: number, erro: unknown): boolean {
 /**
  * Monta a casca de conta na raiz: React Router no modo de dados e TanStack Query. Carregado por
  * import() a partir do despacho, fora do JS inicial do terraço. O #t= do link mágico é lido aqui, uma
- * vez e antes do primeiro render, e sai da URL; a rota de confirmação o toma uma vez só. O caminho
- * da primeira carga decide o isolamento do documento da verificação.
+ * vez e antes do primeiro render, e sai da URL; a rota de confirmação o toma uma vez só. O #convite=
+ * do convite privado segue o mesmo caminho até a rota /convite. O caminho da primeira carga decide o
+ * isolamento do documento da verificação.
  */
 export function montarCasca(raiz: HTMLElement, local: Location, historia: History): Root {
   let tokenDoLink = lerTokenDoLink(local, historia);
@@ -25,6 +28,12 @@ export function montarCasca(raiz: HTMLElement, local: Location, historia: Histor
     const token = tokenDoLink;
     tokenDoLink = null;
     return token;
+  };
+  let conviteDoLink = lerConviteDoLink(local, historia);
+  const tomarConviteDoLink = () => {
+    const convite = conviteDoLink;
+    conviteDoLink = null;
+    return convite;
   };
   // Sem pausa fora do ar: o navigator.onLine erra (portal cativo, VPN), e uma consulta ou envio
   // pausado deixaria o guarda ou o botão parados. A falha de rede vira o aviso ou a repetição.
@@ -35,8 +44,9 @@ export function montarCasca(raiz: HTMLElement, local: Location, historia: Histor
     },
   });
   const roteador = createBrowserRouter(
-    criarRotas({ clienteDeConsulta, tomarTokenDoLink, caminhoDaCarga: local.pathname }),
+    criarRotas({ clienteDeConsulta, tomarTokenDoLink, tomarConviteDoLink, caminhoDaCarga: local.pathname }),
   );
+  acompanharNavegacao(roteador);
   const root = createRoot(raiz);
   root.render(
     <StrictMode>

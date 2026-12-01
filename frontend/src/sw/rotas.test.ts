@@ -38,6 +38,19 @@ describe("rotaDoPedido", () => {
     );
   });
 
+  it("eventosNuncaPassamPeloWorker", () => {
+    // O stream SSE fica aberto por até 30 min: o worker nunca o intercepta nem o guarda.
+    expect(rota({ caminho: "/api/eventos" })).toBe("ignorar");
+    expect(rota({ caminho: "/api/eventos?ultimoId=42" })).toBe("ignorar");
+  });
+
+  it.each(["/encontrar", "/encontrar/fila", "/encontrar/convite", "/convite"])(
+    "navegacaoPara%sVemDaRede",
+    (caminho) => {
+      expect(rota({ caminho, modo: "navigate" })).toBe("navegacao");
+    },
+  );
+
   it("navegacaoParaPerfisVemDaRede", () => {
     expect(rota({ caminho: "/perfis/3f2a9c1e-0000-4000-8000-000000000001", modo: "navigate" })).toBe("navegacao");
   });

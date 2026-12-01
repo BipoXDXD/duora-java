@@ -28,8 +28,8 @@ import org.springframework.test.annotation.DirtiesContext;
  * sleep real. O servidor é o de verdade; {@code page.route} só injeta falhas ou segura uma resposta
  * quando o teste pede.
  */
-// Aplicação nova por classe: as salas de um IT não somam com as de outro no limite de 20 salas
-// ativas (LimitesSala), que é de produção e não muda nos testes.
+// Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
+// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(NavegadorExtension.class)

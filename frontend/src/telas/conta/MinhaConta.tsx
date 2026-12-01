@@ -9,11 +9,15 @@ import { MarcaDoSelo } from "../../componentes/SeloVerificado";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import { esquecerASessao } from "../../rotas/consultas";
+import { situacaoDosAvisos, desativarAvisos, type SituacaoDosAvisos } from "../../notificacao/avisos";
+import { esquecerConvitePendente } from "../../rotas/convitePendente";
+import { AtivarAvisos } from "../encontrar/AtivarAvisos";
 import { CONFIRMAR, MINHA_CONTA } from "./textos";
 
 const ID_DA_FALHA_AO_SAIR = "minha-conta-falha-ao-sair";
 const ID_DA_EXCLUSAO = "minha-conta-exclusao";
 const ID_DO_PERFIL = "minha-conta-perfil";
+const ID_DOS_AVISOS = "minha-conta-avisos";
 const ID_DA_FALHA_AO_EXCLUIR = "minha-conta-falha-ao-excluir";
 
 const AVISO_DE_FALHA = "m-0 text-[0.9375rem] leading-[1.45] text-coral";
@@ -36,7 +40,8 @@ function sessaoJaEncerrada(erro: Error): boolean {
  * pede confirmação num diálogo, um par só de botão e diálogo. Depois de sair ou excluir, a conta sai
  * do cache para não deixar estado logado fantasma. Quem aguarda a verificação recebe o link para
  * ela (página inteira: a verificação vive num documento próprio); a conta verificada mostra o selo, e
- * a conta ativa, a entrada para o perfil.
+ * a conta ativa, a entrada para encontrar alguém, para o perfil e os avisos no navegador. Sair ou
+ * excluir também apaga o convite privado guardado neste aparelho e, antes, desinscreve os avisos.
  */
 export function MinhaConta(): ReactElement {
   const conta = useLoaderData<Conta>();
@@ -47,6 +52,15 @@ export function MinhaConta(): ReactElement {
   const [falhaAoSair, setFalhaAoSair] = useState<string | null>(null);
   const [falhaAoExcluir, setFalhaAoExcluir] = useState<string | null>(null);
   const tituloDaExcluida = useRef<HTMLHeadingElement>(null);
+  /** Se os avisos estão ativos neste navegador; null enquanto a leitura não chega. */
+  const [avisos, setAvisos] = useState<SituacaoDosAvisos | null>(null);
+  const [desativando, setDesativando] = useState(false);
+  const desativandoAgora = useRef(false);
+  const secaoDosAvisos = useRef<HTMLElement>(null);
+  const textoDosAvisos = useRef<HTMLParagraphElement>(null);
+  /** A troca veio de um gesto dentro da seção: o foco vai para o novo texto. */
+  const focarTextoDosAvisos = useRef(false);
+  const ativa = conta.estado === "ATIVA";
   // Trava síncrona, a mesma para sair e excluir: o isPending só chega no render seguinte, e um duplo
   // toque nessa janela mandaria o pedido duas vezes.
   const enviando = useRef(false);
@@ -57,8 +71,60 @@ export function MinhaConta(): ReactElement {
     }
   }, [excluida]);
 
+  useEffect(() => {
+    if (!ativa) {
+      return;
+    }
+    let viva = true;
+    situacaoDosAvisos().then(
+      (ativos) => {
+        if (viva) {
+          setAvisos(ativos);
+        }
+      },
+      () => {
+        if (viva) {
+          setAvisos("inativos");
+        }
+      },
+    );
+    return () => {
+      viva = false;
+    };
+  }, [ativa]);
+
+  useEffect(() => {
+    if (focarTextoDosAvisos.current) {
+      focarTextoDosAvisos.current = false;
+      textoDosAvisos.current?.focus();
+    }
+  }, [avisos]);
+
+  /** O botão que tinha o foco sai de cena; uma concessão que chega depois não mexe no foco. */
+  function mudarOsAvisos(ativos: boolean) {
+    focarTextoDosAvisos.current = secaoDosAvisos.current?.contains(document.activeElement) ?? false;
+    setAvisos(ativos ? "ativos" : "inativos");
+  }
+
+  function desativar() {
+    if (desativandoAgora.current) {
+      return;
+    }
+    desativandoAgora.current = true;
+    setDesativando(true);
+    // O navegador se desinscreve mesmo se o DELETE falhar: os avisos param de qualquer jeito.
+    void desativarAvisos()
+      .catch(() => undefined)
+      .then(() => {
+        desativandoAgora.current = false;
+        setDesativando(false);
+        mudarOsAvisos(false);
+      });
+  }
+
   function esquecerAConta() {
     esquecerASessao(clienteDeConsulta);
+    esquecerConvitePendente();
   }
 
   function irParaEntrar() {
@@ -66,8 +132,19 @@ export function MinhaConta(): ReactElement {
     void navegar("/entrar", { replace: true });
   }
 
+  /**
+   * Desinscreve os avisos deste navegador enquanto a sessão ainda vale (o DELETE pede a sessão) e só
+   * então segue. A falha nos avisos não segura a saída nem a exclusão; o navegador se desinscreve de
+   * qualquer jeito, então a seção já mostra os avisos inativos.
+   */
+  async function desinscreverAntes(acao: () => Promise<void>): Promise<void> {
+    await desativarAvisos().catch(() => undefined);
+    setAvisos((atual) => (atual === "ativos" ? "inativos" : atual));
+    await acao();
+  }
+
   const saida = useMutation({
-    mutationFn: sairDaConta,
+    mutationFn: () => desinscreverAntes(sairDaConta),
     // A trava segue fechada até a navegação.
     onSuccess: irParaEntrar,
     onError: (erro) => {
@@ -82,7 +159,7 @@ export function MinhaConta(): ReactElement {
   });
 
   const exclusao = useMutation({
-    mutationFn: excluirConta,
+    mutationFn: () => desinscreverAntes(excluirConta),
     // O 204 já expirou o cookie; a trava segue fechada, a tela muda de vez.
     onSuccess: () => {
       esquecerAConta();
@@ -174,6 +251,11 @@ export function MinhaConta(): ReactElement {
         </div>
       )}
       {conta.estado === "ATIVA" && (
+        <Link to="/encontrar" className={`mt-(--e-6) ${LINK_DE_ACAO}`}>
+          {MINHA_CONTA.encontrar}
+        </Link>
+      )}
+      {conta.estado === "ATIVA" && (
         <section aria-labelledby={ID_DO_PERFIL} className="mt-(--e-6) grid gap-(--e-1) justify-items-start">
           <h2 id={ID_DO_PERFIL} className="m-0 font-titulo font-semibold text-[1.375rem] leading-[1.2]">
             {MINHA_CONTA.tituloDoPerfil}
@@ -184,6 +266,40 @@ export function MinhaConta(): ReactElement {
           <Link to="/perfil/preferencias" className={LINK_DE_ACAO}>
             {MINHA_CONTA.preferencias}
           </Link>
+        </section>
+      )}
+      {ativa && avisos !== "desligados" && (
+        <section
+          ref={secaoDosAvisos}
+          aria-labelledby={ID_DOS_AVISOS}
+          className="mt-(--e-6) grid gap-(--e-2) justify-items-start"
+        >
+          <h2 id={ID_DOS_AVISOS} className="m-0 font-titulo font-semibold text-[1.375rem] leading-[1.2]">
+            {MINHA_CONTA.tituloDosAvisos}
+          </h2>
+          {avisos !== null && (
+            <>
+              <p
+                ref={textoDosAvisos}
+                tabIndex={-1}
+                className="m-0 text-texto-2 leading-[1.5] max-w-[46ch] focus:not-focus-visible:[outline:none]"
+              >
+                {avisos === "ativos" ? MINHA_CONTA.avisosAtivos : MINHA_CONTA.avisosInativos}
+              </p>
+              {avisos === "ativos" ? (
+                <button
+                  type="button"
+                  className={BOTAO_SECUNDARIO_SEM_MARGEM}
+                  aria-disabled={desativando ? true : undefined}
+                  onClick={desativar}
+                >
+                  {MINHA_CONTA.desativarAvisos}
+                </button>
+              ) : (
+                <AtivarAvisos aoMudar={mudarOsAvisos} />
+              )}
+            </>
+          )}
         </section>
       )}
       <div className="mt-(--e-6) grid gap-(--e-2)">

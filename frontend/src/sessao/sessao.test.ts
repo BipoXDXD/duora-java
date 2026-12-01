@@ -1408,3 +1408,13 @@ describe("criarSessao", () => {
     expect(agenda.pendentes()).toBe(0);
   });
 });
+
+it("exclusaoDaOutraContaEncerraComTextoHonesto", () => {
+  const { sessao, doPolling } = naSala();
+  doPolling().aoFalhar(new ErroApi({ status: 410, codigo: "SALA_ENCERRADA", motivo: "CONTA_EXCLUIDA" }), null);
+  expect(sessao.obter()).toMatchObject({
+    tela: "encerrado",
+    titulo: "O encontro terminou",
+    texto: "A outra pessoa saiu do Duora.",
+  });
+});

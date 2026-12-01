@@ -78,10 +78,17 @@ export const MINHA_CONTA = {
   /** Só com a verificação de idade aprovada. */
   selo: "Conta verificada",
   descricaoDoSelo: "Confirmamos que você tem 18 anos ou mais.",
+  /** Só com a conta ATIVA: a entrada para a fila e o convite privado. */
+  encontrar: "Encontrar alguém",
   /** Só com a conta ATIVA: a entrada para as telas de perfil. */
   tituloDoPerfil: "Seu perfil",
   meuPerfil: "Meu perfil",
   preferencias: "Preferências de encontro",
+  /** Só com a conta ATIVA: os avisos no navegador quando alguém compatível está esperando. */
+  tituloDosAvisos: "Avisos",
+  avisosAtivos: "Você recebe um aviso quando alguém compatível está esperando.",
+  avisosInativos: "Receba um aviso quando alguém compatível estiver esperando.",
+  desativarAvisos: "Desativar avisos",
   sair: "Sair da conta",
   saindo: "Saindo…",
   /** Falha sem resposta conclusiva (rede, servidor fora do ar): a sessão pode seguir aberta. */

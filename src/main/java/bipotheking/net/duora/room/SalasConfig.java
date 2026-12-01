@@ -1,5 +1,6 @@
 package bipotheking.net.duora.room;
 
+import bipotheking.net.duora.sala.ConfigDoPareamento;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -7,7 +8,19 @@ import org.springframework.context.annotation.Configuration;
 class SalasConfig {
 
   @Bean
-  LimitesSala limitesSala() {
-    return LimitesSala.PADRAO;
+  TempoDasSalas tempoDasSalas(RepositorioDeSalas repositorio) {
+    return repositorio::agora;
+  }
+
+  @Bean
+  LimitesSala limitesSala(ConfigDoPareamento pareamento) {
+    LimitesSala padrao = LimitesSala.PADRAO;
+    return new LimitesSala(
+        padrao.maximoSalas(),
+        padrao.maximoTotal(),
+        padrao.inatividade(),
+        padrao.lapide(),
+        padrao.presenca(),
+        pareamento.prazoParaEntrar());
   }
 }

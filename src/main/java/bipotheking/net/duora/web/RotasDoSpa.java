@@ -36,7 +36,11 @@ public class RotasDoSpa implements WebMvcConfigurer {
           "/perfil",
           "/perfil/preferencias",
           "/perfil/namoro",
-          "/perfil/orientacao");
+          "/perfil/orientacao",
+          "/encontrar",
+          "/encontrar/fila",
+          "/encontrar/convite",
+          "/convite");
 
   /**
    * Prefixos de rotas com um segmento variável depois (o id da conta em {@code /perfis/{contaId}}).

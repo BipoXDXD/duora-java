@@ -51,11 +51,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
+      - name: Testar a conferência dos relatórios JUnit
+        run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
-        run: ./mvnw -B -q verify
+        run: ./mvnw -B verify
       # O Node é o que o verify acabou de baixar (ou restaurar do cache) em frontend/node.
       - name: Testar os scripts do Android (node --test)
         run: frontend/node/node --test 'scripts/android/*.test.mjs'
+      - name: Conferir zero skips, falhas e erros nos relatórios unitários e de API
+        if: always()
+        run: python3 scripts/ci/conferir-relatorios-junit.py target/surefire-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-verify
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar relatório de cobertura
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -64,11 +77,152 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  visual:
+    name: Captura Chromium e comparação visual (22 referências históricas)
+    needs: verify
+    # Referências históricas macOS; runner padrão arm64, sem variante large/xlarge.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      # Banco sintético efêmero; test/test preserva também as conexões diretas das fixtures.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:55432/duora
+      SPRING_DATASOURCE_USERNAME: test
+      SPRING_DATASOURCE_PASSWORD: test
+      PNPM_STORE: ~/Library/pnpm/store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Calcular as chaves de cache do front
+        id: front
+        run: scripts/ci/versoes-do-front.sh
+      - name: Restaurar o Node e o pnpm do front
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: frontend/node
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.front.outputs.chave-node }}
+      - name: Restaurar o store do pnpm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ steps.front.outputs.chave-store }}
+      - name: Restaurar o Chromium do Playwright
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: playwright-1.65.1-chromium-xcode-27-${{ runner.os }}-${{ runner.arch }}
+      - name: Registrar o ambiente e os hashes das fontes históricas
+        run: |
+          mkdir -p target/visual-ambiente
+          {
+            sw_vers
+            uname -m
+            java -version
+            printf 'Runner image: %s %s\n' "${ImageOS:-nao-informada}" "${ImageVersion:-nao-informada}"
+            shasum -a 256 src/main/resources/static/assets/fonts/*.woff2
+          } > target/visual-ambiente/runner-fontes.log 2>&1
+          cat target/visual-ambiente/runner-fontes.log
+      - name: Instalar vips e PostgreSQL 18 no runner efêmero
+        run: |
+          brew install vips postgresql@18
+          brew list --versions vips postgresql@18
+          vips --version
+      - name: Iniciar somente o PostgreSQL sintético deste job
+        run: |
+          pg_bin="$(brew --prefix postgresql@18)/bin"
+          printf '%s\n' "$pg_bin" >> "$GITHUB_PATH"
+          pg_data="$RUNNER_TEMP/duora-visual-pgdata"
+          pg_password="$RUNNER_TEMP/duora-visual-pg-password"
+          umask 077
+          printf '%s\n' test > "$pg_password"
+          "$pg_bin/initdb" -D "$pg_data" --username=test --pwfile="$pg_password" \
+            --encoding=UTF8 --locale=C --auth=scram-sha-256
+          rm -- "$pg_password"
+          {
+            printf "listen_addresses = '127.0.0.1'\n"
+            printf 'port = 55432\n'
+            printf "unix_socket_directories = ''\n"
+          } >> "$pg_data/postgresql.conf"
+          "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/duora-visual-postgres.log" -w -t 60 start
+          PGPASSWORD='test' "$pg_bin/createdb" --host=127.0.0.1 --port=55432 --username=test duora
+          PGPASSWORD='test' "$pg_bin/psql" --host=127.0.0.1 --port=55432 --username=test --dbname=duora \
+            --set=ON_ERROR_STOP=1 \
+            --command='SELECT current_user, current_database(), version(), datlocprovider, datcollate, datctype, datlocale, pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = current_database();' \
+            > target/visual-ambiente/postgres-config.log
+          cat target/visual-ambiente/postgres-config.log
+      # Coordenadas completas evitam a busca do prefixo exec; versão do exec-maven-plugin no POM.
+      - name: Instalar o Chromium e suas dependências
+        run: >-
+          ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e
+          -Dexec.mainClass=com.microsoft.playwright.CLI
+          -Dexec.classpathScope=test
+          -Dexec.args="install --with-deps chromium"
+      - name: Registrar versões de Chromium, vips e PostgreSQL
+        run: |
+          {
+            brew list --versions vips postgresql@18
+            pg_ctl --version
+            ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e \
+              -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScope=test \
+              -Dexec.args="install --list"
+          } > target/visual-ambiente/ferramentas.log 2>&1
+          cat target/visual-ambiente/ferramentas.log
+      - name: Capturar o HEAD e comparar todas as referências históricas
+        run: ./mvnw -B -Pvisual verify
+      - name: Conferir zero skips, falhas e erros nas três etapas do gate visual
+        if: always()
+        run: >-
+          python3 scripts/ci/conferir-relatorios-junit.py
+          target/surefire-reports target/visual-captura-reports target/visual-comparacao-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-visual
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publicar capturas, diferenças e relatórios visuais
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-chromium
+          path: |
+            target/visual-capturas
+            target/visual-captura-reports
+            target/visual-comparacao-reports
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Encerrar somente o PostgreSQL deste job
+        if: always()
+        run: |
+          pg_data="$RUNNER_TEMP/duora-visual-pgdata"
+          if [[ -f "$pg_data/postmaster.pid" ]]; then
+            "$(brew --prefix postgresql@18)/bin/pg_ctl" -D "$pg_data" -m fast -w -t 60 stop
+          fi
+          rm -f -- "$RUNNER_TEMP/duora-visual-pg-password"
+      - name: Publicar diagnóstico do ambiente macOS e PostgreSQL
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-macos-ambiente
+          path: |
+            target/visual-ambiente
+            ${{ runner.temp }}/duora-visual-postgres.log
+          if-no-files-found: error
+          retention-days: 14
+
   e2e:
     name: Jornadas no navegador (${{ matrix.navegador }})
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Firefox levou 18m46 só no Maven e foi cortado ao publicar os artefatos em 20min.
+    # Os 30min cobrem setup, execução completa e publicação nos três motores.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -110,16 +264,30 @@ jobs:
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
       # O Chromium completo entra em todos os jobs: o InstalabilidadeIT sempre o usa.
+      # Mesma versão do POM; o bootstrap não depende dos metadados de prefixo exec.
       - name: Instalar o navegador do Playwright, o Chromium e as dependências do sistema
         run: >-
-          ./mvnw -B -q exec:java -e
+          ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e
           -Dexec.mainClass=com.microsoft.playwright.CLI
           -Dexec.classpathScope=test
           -Dexec.args="install --with-deps ${{ matrix.navegador }} chromium"
-      - name: Rodar as jornadas E2E (testes unitários já rodaram no verify)
+      - name: Rodar as jornadas E2E com todos os testes e verificações
         run: >-
-          ./mvnw -B -Pe2e -DskipUnitTests=true -Dspotless.check.skip=true verify
+          ./mvnw -B -Pe2e verify
           -Dnavegador=${{ matrix.navegador }}
+      - name: Conferir zero skips, falhas e erros nos testes e nas jornadas
+        if: always()
+        run: >-
+          python3 scripts/ci/conferir-relatorios-junit.py
+          target/surefire-reports target/failsafe-reports
+      - name: Publicar relatórios completos dos testes unitários e de API
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: junit-e2e-${{ matrix.navegador }}
+          path: target/surefire-reports
+          if-no-files-found: error
+          retention-days: 14
       - name: Publicar capturas e relatórios das jornadas
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

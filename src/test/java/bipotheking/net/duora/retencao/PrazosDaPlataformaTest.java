@@ -38,7 +38,7 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
       Map.ofEntries(
           entry("Link de entrada", List.of("links-de-entrada")),
           entry("Sessão", List.of("sessoes-expiradas")),
-          entry("E-mails na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
+          entry("E-mails e avisos na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
           entry("Chaves de repetição de pedidos", List.of("chaves-de-idempotencia")),
           entry("Registros de acesso (IP, porta e horário)", List.of("registros-de-acesso")),
           entry("Denúncias feitas sem conta", List.of("denuncias-publicas")),
@@ -46,19 +46,28 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Tentativas de verificação de idade", List.of("tentativas-de-verificacao")),
           entry("Arquivos temporários de imagem", List.of("imagens-temporarias")),
           entry("Arquivo de foto trocada, recusada ou removida", List.of("fotos-orfas")),
-          entry("Localização (área de cerca de 5 km)", List.of("localizacoes-paradas")));
+          entry("Localização (área de cerca de 5 km)", List.of("localizacoes-paradas")),
+          entry("Avisos de tempo real (fila e encontro)", List.of("eventos-de-conta")),
+          entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")),
+          entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")));
 
   /**
-   * Linhas dos dados do perfil que não têm política de retenção: ficam até a pessoa apagar,
-   * desligar ou excluir a conta, e saem pelos ganchos da exclusão. Ajustes de busca (tabela {@code
-   * preferencias}), namoro e orientação dependem de {@code perfil}.
+   * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a
+   * conta, e saem pelos ganchos da exclusão. Ajustes de busca (tabela {@code preferencias}), namoro
+   * e orientação dependem de {@code perfil}; os pares vetados (tabela {@code par_vetado}) e os
+   * cenários já jogados (tabela {@code cenario_jogado}) nunca vencem; o lugar na fila (tabela
+   * {@code fila_espera}) sai pela desistência, pelo encontro ou pela ausência, no ciclo do
+   * pareamento.
    */
-  private static final List<String> LINHAS_SEM_POLITICA_DO_PERFIL =
+  private static final List<String> LINHAS_SEM_POLITICA =
       List.of(
           "Conta, perfil e foto",
           "Ajustes de busca (idade e distância)",
           "Gênero e quem você quer conhecer",
-          "Orientação");
+          "Orientação",
+          "Pares que não voltam a se encontrar",
+          "Cenários que você já jogou",
+          "Lugar na fila de espera");
 
   private static final Pattern PRAZO = Pattern.compile("(\\d+) (minutos?|horas?|dias?|mês|meses)");
 
@@ -85,15 +94,38 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
   }
 
   @Test
-  void linhasDoPerfilSemPoliticaEstaoNaTabela() throws IOException {
+  void linhasSemPoliticaEstaoNaTabela() throws IOException {
     Map<String, String> tabela = tabelaDeRetencao();
 
-    assertThat(LINHAS_SEM_POLITICA_DO_PERFIL)
+    assertThat(LINHAS_SEM_POLITICA)
         .allSatisfy(dado -> {
           assertThat(tabela).as(dado).containsKey(dado);
           assertThat(tabela.get(dado)).as(dado).contains("até");
         })
         .doesNotContainAnyElementsOf(POLITICAS_POR_LINHA.keySet());
+  }
+
+  /**
+   * Cada tabela da Etapa 4 tem a sua linha na tabela de retenção (E1, P4, P5, P6, E5 e P9), com
+   * política ou em {@link #LINHAS_SEM_POLITICA}.
+   */
+  @Test
+  void linhasDaEtapa4EstaoNaTabela() throws IOException {
+    List<String> daEtapa4 =
+        List.of(
+            "Avisos de tempo real (fila e encontro)",
+            "Pares que não voltam a se encontrar",
+            "Cenários que você já jogou",
+            "Lugar na fila de espera",
+            "Inscrição de avisos do navegador",
+            "Tempo de espera na fila, sem identificar a conta");
+
+    assertThat(tabelaDeRetencao()).containsKeys(daEtapa4.toArray(String[]::new));
+    assertThat(daEtapa4)
+        .allSatisfy(dado ->
+            assertThat(POLITICAS_POR_LINHA.containsKey(dado) || LINHAS_SEM_POLITICA.contains(dado))
+                .as(dado)
+                .isTrue());
   }
 
   /** As linhas da tabela da seção de retenção: dado para o texto do prazo. */

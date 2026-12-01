@@ -23,6 +23,10 @@ export const CAMINHOS_DA_CASCA = [
   "/perfil/preferencias",
   "/perfil/namoro",
   "/perfil/orientacao",
+  "/encontrar",
+  "/encontrar/fila",
+  "/encontrar/convite",
+  "/convite",
 ] as const;
 
 export type CaminhoDaCasca = (typeof CAMINHOS_DA_CASCA)[number];

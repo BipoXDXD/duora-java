@@ -2,9 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conta, EstadoDaConta } from "../../api/estadoDaConta";
+import { situacaoDosAvisos, desativarAvisos } from "../../notificacao/avisos";
+import { CHAVE, guardarConvitePendente } from "../../rotas/convitePendente";
 import { MinhaConta } from "./MinhaConta";
+
+vi.mock("../../notificacao/avisos", () => ({
+  ativarAvisos: vi.fn(),
+  situacaoDosAvisos: vi.fn(),
+  desativarAvisos: vi.fn(),
+}));
 
 const FALTA_CONFIRMAR = "Falta confirmar sua idade.";
 const SEM_CONTEUDO = { status: 204 };
@@ -99,8 +107,14 @@ async function abrirODialogo() {
   return { usuario, dialogo };
 }
 
+beforeEach(() => {
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("inativos");
+  vi.mocked(desativarAvisos).mockResolvedValue(undefined);
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe("MinhaConta", () => {
@@ -117,6 +131,21 @@ describe("MinhaConta", () => {
     );
     // Antes do Sair, na ordem do documento.
     expect(secao.compareDocumentPosition(await botaoSair()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("ativaTemLinkEncontrar", async () => {
+    prepararFetch();
+    renderizar("ATIVA");
+
+    expect(await screen.findByRole("link", { name: "Encontrar alguém" })).toHaveAttribute("href", "/encontrar");
+  });
+
+  it("aguardandoNaoTemLinkEncontrar", async () => {
+    prepararFetch();
+    renderizar("AGUARDANDO_VERIFICACAO");
+
+    await botaoSair();
+    expect(screen.queryByRole("link", { name: "Encontrar alguém" })).not.toBeInTheDocument();
   });
 
   it("contaAguardandoNaoTemLinksDoPerfil", async () => {
@@ -198,6 +227,150 @@ describe("MinhaConta", () => {
     await screen.findByRole("heading", { name: "Tela de entrar" });
     expect(cliente.getQueryCache().findAll({ queryKey: ["perfil"] })).toHaveLength(0);
     expect(cliente.getQueryCache().findAll({ queryKey: ["perfis"] })).toHaveLength(0);
+  });
+
+  it("sairApagaConvitePendente", async () => {
+    prepararFetch();
+    guardarConvitePendente("convite-guardado", Date.now());
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(localStorage.getItem(CHAVE)).toBeNull();
+  });
+
+  it("avisosInativosOferecemAtivar", async () => {
+    prepararFetch();
+    renderizar("ATIVA");
+
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    expect(await within(secao).findByText("Receba um aviso quando alguém compatível estiver esperando.")).toBeVisible();
+    expect(within(secao).getByRole("button", { name: "Ativar avisos" })).toBeInTheDocument();
+  });
+
+  it("avisosAtivosOferecemDesativar", async () => {
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
+    prepararFetch();
+    renderizar("ATIVA");
+
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    expect(
+      await within(secao).findByText("Você recebe um aviso quando alguém compatível está esperando."),
+    ).toBeVisible();
+    expect(within(secao).getByRole("button", { name: "Desativar avisos" })).toBeInTheDocument();
+    expect(within(secao).queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+  });
+
+  it("desativarVoltaAOferecerAtivar", async () => {
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
+    prepararFetch();
+    renderizar("ATIVA");
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+
+    await userEvent.click(await within(secao).findByRole("button", { name: "Desativar avisos" }));
+
+    expect(desativarAvisos).toHaveBeenCalledOnce();
+    const texto = await within(secao).findByText("Receba um aviso quando alguém compatível estiver esperando.");
+    expect(texto).toHaveFocus();
+  });
+
+  it("aguardandoNaoTemAvisos", async () => {
+    prepararFetch();
+    renderizar("AGUARDANDO_VERIFICACAO");
+
+    await botaoSair();
+    expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  });
+
+  it("sairDesinscreveAntesDoLogout", async () => {
+    const ordem: string[] = [];
+    vi.mocked(desativarAvisos).mockImplementation(() => {
+      ordem.push("desativarAvisos");
+      return Promise.resolve();
+    });
+    const pedidos = prepararFetch({
+      sair: () => {
+        ordem.push("logout");
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(ordem).toEqual(["desativarAvisos", "logout"]);
+    expect(pedidos.map(({ url }) => url)).toEqual(["/api/conta/sair"]);
+  });
+
+  it("logoutQueFalhaDepoisDeDesativarMostraAvisosInativos", async () => {
+    vi.mocked(situacaoDosAvisos).mockResolvedValue("ativos");
+    prepararFetch({ sair: () => Promise.reject(new TypeError("Failed to fetch")) });
+    renderizar("ATIVA");
+    const secao = await screen.findByRole("region", { name: "Avisos" });
+    await within(secao).findByText("Você recebe um aviso quando alguém compatível está esperando.");
+
+    await userEvent.click(await botaoSair());
+
+    expect(await screen.findByText("Não conseguimos encerrar a sessão. Tente de novo em instantes.")).toBeVisible();
+    expect(within(secao).getByText("Receba um aviso quando alguém compatível estiver esperando.")).toBeVisible();
+  });
+
+  it("excluirDesinscreveAntesDaExclusao", async () => {
+    const ordem: string[] = [];
+    vi.mocked(desativarAvisos).mockImplementation(() => {
+      ordem.push("desativarAvisos");
+      return Promise.resolve();
+    });
+    prepararFetch({
+      exclusao: () => {
+        ordem.push("exclusao");
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    renderizar();
+    const { usuario, dialogo } = await abrirODialogo();
+
+    await usuario.click(within(dialogo).getByRole("button", { name: "Excluir conta" }));
+
+    await screen.findByRole("heading", { level: 1, name: "Conta excluída" });
+    expect(ordem).toEqual(["desativarAvisos", "exclusao"]);
+  });
+
+  it("falhaAoDesativarOsAvisosNaoImpedeExcluir", async () => {
+    vi.mocked(desativarAvisos).mockRejectedValue(new Error("rede"));
+    prepararFetch();
+    renderizar();
+    const { usuario, dialogo } = await abrirODialogo();
+
+    await usuario.click(within(dialogo).getByRole("button", { name: "Excluir conta" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta excluída" })).toBeInTheDocument();
+  });
+
+  it("falhaAoDesativarOsAvisosNaoImpedeSair", async () => {
+    vi.mocked(desativarAvisos).mockRejectedValue(new Error("rede"));
+    prepararFetch();
+    renderizar();
+
+    await userEvent.click(await botaoSair());
+
+    expect(await screen.findByRole("heading", { name: "Tela de entrar" })).toBeInTheDocument();
+  });
+
+  it("sairEsqueceAFilaEOsEncontrosDoCache", async () => {
+    prepararFetch();
+    const { cliente } = renderizar();
+    cliente.setQueryData(["fila"], null);
+    cliente.setQueryData(["fila", "movimento"], { esperaTipicaMinutos: 4, horasDePico: [] });
+    cliente.setQueryData(["encontros", "cenarios"], []);
+
+    await userEvent.click(await botaoSair());
+
+    await screen.findByRole("heading", { name: "Tela de entrar" });
+    expect(cliente.getQueryCache().findAll({ queryKey: ["fila"] })).toHaveLength(0);
+    expect(cliente.getQueryCache().findAll({ queryKey: ["encontros"] })).toHaveLength(0);
   });
 
   it("duploToqueEmSairEnviaUmaVez", async () => {
@@ -396,4 +569,26 @@ describe("MinhaConta", () => {
     expect(sair).toHaveAttribute("aria-disabled", "true");
     expect(pedidos.map(({ url }) => url)).toEqual(["/api/conta/exclusao"]);
   });
+});
+
+it("pushDesligadoEscondeConviteEAtivacaoNaConta", async () => {
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("desligados");
+  prepararFetch();
+  renderizar();
+  await screen.findByRole("heading", { name: "Minha conta" });
+  await act(() => Promise.resolve());
+  expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  expect(screen.queryByText("Receba um aviso quando alguém compatível estiver esperando.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
+});
+
+it("pushDesligadoContinuaOcultoSeLogoutFalhar", async () => {
+  vi.mocked(situacaoDosAvisos).mockResolvedValue("desligados");
+  prepararFetch({ sair: () => Promise.reject(new TypeError("Failed to fetch")) });
+  renderizar();
+  await act(() => Promise.resolve());
+  await userEvent.click(await botaoSair());
+  expect(await screen.findByText("Não conseguimos encerrar a sessão. Tente de novo em instantes.")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Avisos" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Ativar avisos" })).not.toBeInTheDocument();
 });

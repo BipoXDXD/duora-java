@@ -1,6 +1,8 @@
 // O terraço do ponto de vista de quem pede, campo a campo como o room/Visao.java serializa.
 // Campos anuláveis do contrato chegam como null (o Jackson não omite nulos).
 
+export type MotivoEncerramento = "SAIU" | "EXPIROU" | "CANCELADA" | "CONTA_EXCLUIDA";
+
 export type Fase = "AGUARDANDO_PAR" | "MONTANDO" | "REVELADO";
 
 export type Assento = "A" | "B";
@@ -77,6 +79,8 @@ export interface Visao {
   abertura: VisaoAbertura | null;
   /** Resumo SHA-256 (hex) do convite da sala, nos dois assentos e em toda fase: reconhece o próprio link. */
   conviteDaSala: string;
+  /** Id do encontro ligado a contas (privado ou pareado); o terraço anônimo não tem e o servidor omite o campo. */
+  encontroId?: string | null;
 }
 
 /** A abertura ainda espera os dois: sem instrução, sem peças no painel, só as lanternas na cena. */
