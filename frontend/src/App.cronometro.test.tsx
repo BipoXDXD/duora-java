@@ -67,6 +67,57 @@ it("a conta só mostra o cronômetro após avisoFinal do servidor e anuncia uma 
   expect(screen.getByRole("button", { name: "Sair" })).toHaveFocus();
 });
 
+it("metadados X→ausente→X sem encontroId não repetem o anúncio na conta", async () => {
+  const encontro = {
+    id: "enc-tempo",
+    terminaEm: "2026-12-01T15:05:00Z",
+    avisoFinal: true,
+    pedidoDeEncerrar: null,
+  };
+  // A resposta é serializada em JSON: undefined omite o encontroId legado do HTTP.
+  const visaoSemEncontroId = { ...VISAO, encontroId: undefined };
+  const pedidos = prepararRespostas({
+    "GET /api/encontro": [
+      { status: 200, corpo: { ...visaoSemEncontroId, encontro } },
+      { status: 200, corpo: visaoSemEncontroId },
+      { status: 200, corpo: { ...visaoSemEncontroId, encontro } },
+    ],
+  });
+  render(<App convite={null} cenario={cenarioDoTerraco()} acesso="conta" />);
+  const registros: MutationRecord[] = [];
+  const observador = new MutationObserver((lista) => registros.push(...lista));
+  observador.observe(screen.getByRole("status"), { childList: true, subtree: true, characterData: true });
+  const anunciosEfetivos = () => {
+    registros.push(...observador.takeRecords());
+    return registros.filter(
+      (registro) =>
+        registro.type === "childList" &&
+        Array.from(registro.addedNodes).some((no) => no.textContent === "Faltam 5 minutos."),
+    );
+  };
+  try {
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("timer")).toHaveTextContent("Faltam 5 min");
+    expect(anunciosEfetivos()).toHaveLength(1);
+
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(anunciosEfetivos()).toHaveLength(1);
+
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByRole("timer")).toHaveTextContent("Faltam 5 min");
+    expect(screen.getByRole("button", { name: "Pronto para olhar o céu" })).toBeVisible();
+    expect(pedidos.map((pedido) => pedido.chave)).toEqual([
+      "GET /api/encontro",
+      "GET /api/encontro",
+      "GET /api/encontro",
+    ]);
+    expect(anunciosEfetivos()).toHaveLength(1);
+  } finally {
+    observador.disconnect();
+  }
+});
+
 it("zero no clock local não encerra, navega nem envia ação por conta própria", async () => {
   const pedidos = prepararRespostas({
     "GET /api/encontro": {
