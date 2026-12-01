@@ -80,8 +80,8 @@ class ConcorrenciaTest {
               .visao()
               .voce()
               .nome();
-      Salas.Assentado a = salas.localizar(Optional.of(criacao.token()));
-      assertThat(a.sala().consultar(Assento.A).parceiro().nome()).isEqualTo(vencedor);
+      assertThat(salas.consultar(Optional.of(criacao.token())).parceiro().nome())
+          .isEqualTo(vencedor);
     }
   }
 
@@ -184,7 +184,44 @@ class ConcorrenciaTest {
     }
   }
 
-  private record Mesa(Sala a, Sala b) {}
+  private record Jogador(Salas salas, String token) {
+    Visao consultar(Assento quem) {
+      return salas.consultar(Optional.of(token));
+    }
+
+    Visao colocar(
+        Assento quem,
+        bipotheking.net.duora.game.Peca peca,
+        Optional<bipotheking.net.duora.game.Lugar> destino,
+        long versao) {
+      return salas.colocar(
+          Optional.of(token),
+          peca.id(),
+          destino.map(bipotheking.net.duora.game.Lugar::id).orElse(null),
+          versao);
+    }
+
+    Visao sinalizar(
+        Assento quem,
+        bipotheking.net.duora.game.Peca peca,
+        bipotheking.net.duora.game.Lugar lugar) {
+      return salas.sinalizar(Optional.of(token), peca.id(), lugar.id());
+    }
+
+    Visao confirmar(Assento quem, boolean pronto, long versao) {
+      return salas.confirmar(Optional.of(token), pronto, versao);
+    }
+
+    Visao pedirAjuste(Assento quem) {
+      return salas.pedirAjuste(Optional.of(token));
+    }
+
+    Visao tocarAbertura(Assento quem) {
+      return salas.tocarAbertura(Optional.of(token));
+    }
+  }
+
+  private record Mesa(Jogador a, Jogador b) {}
 
   private record Desfecho(Visao visao, Optional<Codigo> erro) {
     boolean aceito() {
@@ -194,7 +231,7 @@ class ConcorrenciaTest {
 
   private Salas salas(int maximo) {
     LimitesSala padrao = LimitesSala.PADRAO;
-    return new Salas(
+    return FixtureDeSalas.criar(
         relogio,
         new LimitesSala(
             maximo, maximo * 2, padrao.inatividade(), padrao.lapide(), padrao.presenca()));
@@ -204,10 +241,7 @@ class ConcorrenciaTest {
   private static Mesa mesaMontando(Salas salas) {
     Salas.Entrada criacao = salas.criar(Apelido.de("Ana"), Terraco.CENARIO);
     Salas.Entrada entrada = salas.entrar(criacao.visao().convite(), Apelido.de("Bruno"));
-    Mesa mesa =
-        new Mesa(
-            salas.localizar(Optional.of(criacao.token())).sala(),
-            salas.localizar(Optional.of(entrada.token())).sala());
+    Mesa mesa = new Mesa(new Jogador(salas, criacao.token()), new Jogador(salas, entrada.token()));
     mesa.a().tocarAbertura(Assento.A);
     mesa.b().tocarAbertura(Assento.B);
     return mesa;

@@ -10,7 +10,6 @@ import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -26,18 +25,26 @@ class ExclusaoDosEncontrosTest extends BancoDeTeste {
     ContaId bruno = contas.criarAtiva().id();
     ContaId caio = contas.criarAtiva().id();
     ContaId davi = contas.criarAtiva().id();
-    // Simula as duas salas que a versão anterior permitia para a mesma conta.
+    // O protocolo novo impede duplicatas no PG. Esta porta de teste conserva a regressão
+    // de limpeza de aggregates legados, sem enfraquecer a constraint produtiva de conta única.
     Sala primeira = pareada("primeira", ana, bruno);
     Sala segunda = pareada("segunda", ana, caio);
     Sala alheia = pareada("alheia", bruno, davi);
-    Set<Sala> legado = ConcurrentHashMap.newKeySet();
-    legado.addAll(Set.of(primeira, segunda, alheia));
-    ReflectionTestUtils.setField(salas, "todas", legado);
+    FixtureDeSalas.Memoria legado = new FixtureDeSalas.Memoria(relogio);
+    String tokenPrimeiro = Segredos.resumo("legado-primeiro");
+    String tokenSegundo = Segredos.resumo("legado-segundo");
+    primeira.reivindicar(bruno, tokenPrimeiro);
+    segunda.reivindicar(caio, tokenSegundo);
+    for (Sala sala : Set.of(primeira, segunda, alheia)) {
+      legado.gravar(sala.registro());
+    }
+    Object anterior = ReflectionTestUtils.getField(salas, "repositorio");
+    ReflectionTestUtils.setField(salas, "repositorio", legado);
     try {
       exclusao.excluir(ana, true);
 
-      for (Sala sala : Set.of(primeira, segunda)) {
-        assertThatThrownBy(() -> sala.consultar(Assento.B))
+      for (String token : Set.of("legado-primeiro", "legado-segundo")) {
+        assertThatThrownBy(() -> salas.consultar(java.util.Optional.of(token)))
             .isInstanceOfSatisfying(
                 ErroApi.class,
                 erro -> {
@@ -45,9 +52,9 @@ class ExclusaoDosEncontrosTest extends BancoDeTeste {
                   assertThat(erro.getMessage()).isEqualTo("A outra pessoa saiu do Duora.");
                 });
       }
-      assertThat(alheia.ativa()).isTrue();
+      assertThat(salas.encontroAtivo("alheia")).isTrue();
     } finally {
-      salas.esquecerTodas();
+      ReflectionTestUtils.setField(salas, "repositorio", anterior);
     }
   }
 

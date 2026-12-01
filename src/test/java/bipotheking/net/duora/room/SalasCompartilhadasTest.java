@@ -12,7 +12,11 @@ import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.BancoDeTeste;
 import com.zaxxer.hikari.HikariDataSource;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -252,6 +256,55 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertCodigo(() -> consultar(noA.salas(), criador), Codigo.SALA_ENCERRADA);
   }
 
+  @Test
+  void relogiosLocaisDivergentesNaoAlteramTempoProdutivoSql() {
+    Instant antes =
+        jdbc.sql("select clock_timestamp()")
+            .query((rs, linha) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+            .single();
+    try (NosDeSalasDeTeste passado =
+            new NosDeSalasDeTeste(
+                origem,
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                LimitesSala.PADRAO,
+                catalogo,
+                json,
+                true);
+        NosDeSalasDeTeste futuro =
+            new NosDeSalasDeTeste(
+                origem,
+                Clock.fixed(Instant.parse("2099-01-01T00:00:00Z"), ZoneOffset.UTC),
+                LimitesSala.PADRAO,
+                catalogo,
+                json,
+                true)) {
+      Salas.Entrada criada = passado.salas().criar(Apelido.de("Ana"), Terraco.CENARIO);
+      assertThat(consultar(futuro.salas(), criada).voce().nome()).isEqualTo("Ana");
+      Instant aberta =
+          jdbc.sql("select aberta_em from sala_compartilhada")
+              .query((rs, linha) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+              .single();
+      Instant depois =
+          jdbc.sql("select clock_timestamp()")
+              .query((rs, linha) -> rs.getObject(1, OffsetDateTime.class).toInstant())
+              .single();
+      assertThat(aberta).isBetween(antes, depois);
+      jdbc.sql(
+              "update sala_compartilhada set aberta_em = clock_timestamp() - interval '31 minutes',"
+                  + " ultima_acao = clock_timestamp() - interval '31 minutes'")
+          .update();
+      assertCodigo(() -> consultar(passado.salas(), criada), Codigo.SALA_ENCERRADA);
+      assertCodigo(() -> consultar(futuro.salas(), criada), Codigo.SALA_ENCERRADA);
+      assertThat(
+              jdbc.sql(
+                      "select count(*) from sala_compartilhada where snapshot is null and"
+                          + " convite_valor is null")
+                  .query(Integer.class)
+                  .single())
+          .isEqualTo(1);
+    }
+  }
+
   private NosDeSalasDeTeste novoNo() {
     return new NosDeSalasDeTeste(origem, relogio, LimitesSala.PADRAO, catalogo, json);
   }
@@ -270,14 +323,49 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     }
   }
 
-  private static Sala sala(Salas salas, Salas.Entrada entrada) {
-    return assertDoesNotThrow(() -> salas.localizar(Optional.of(entrada.token()))).sala();
+  private record Jogador(Salas salas, String token) {
+    Visao tocarAbertura(Assento quem) {
+      return salas.tocarAbertura(Optional.of(token));
+    }
+
+    Visao colocar(
+        Assento quem,
+        bipotheking.net.duora.game.Peca peca,
+        Optional<bipotheking.net.duora.game.Lugar> lugar,
+        long versao) {
+      return salas.colocar(
+          Optional.of(token),
+          peca.id(),
+          lugar.map(bipotheking.net.duora.game.Lugar::id).orElse(null),
+          versao);
+    }
+
+    Visao sinalizar(
+        Assento quem,
+        bipotheking.net.duora.game.Peca peca,
+        bipotheking.net.duora.game.Lugar lugar) {
+      return salas.sinalizar(Optional.of(token), peca.id(), lugar.id());
+    }
+
+    Visao confirmar(Assento quem, boolean pronto, long versao) {
+      return salas.confirmar(Optional.of(token), pronto, versao);
+    }
+
+    Visao pedirAjuste(Assento quem) {
+      return salas.pedirAjuste(Optional.of(token));
+    }
+
+    void sair() {
+      salas.sair(Optional.of(token));
+    }
+  }
+
+  private static Jogador sala(Salas salas, Salas.Entrada entrada) {
+    return new Jogador(salas, entrada.token());
   }
 
   private static Visao consultar(Salas salas, Salas.Entrada entrada) {
-    Salas.Assentado assentado =
-        assertDoesNotThrow(() -> salas.localizar(Optional.of(entrada.token())));
-    return assentado.sala().consultar(assentado.assento());
+    return salas.consultar(Optional.of(entrada.token()));
   }
 
   private static void assertCodigo(Runnable acao, Codigo esperado) {

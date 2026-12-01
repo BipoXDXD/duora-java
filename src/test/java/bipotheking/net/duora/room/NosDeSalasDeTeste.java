@@ -23,6 +23,16 @@ final class NosDeSalasDeTeste implements AutoCloseable {
       LimitesSala limites,
       CatalogoDeCenarios catalogo,
       JsonMapper json) {
+    this(origem, relogio, limites, catalogo, json, false);
+  }
+
+  NosDeSalasDeTeste(
+      HikariDataSource origem,
+      Clock relogio,
+      LimitesSala limites,
+      CatalogoDeCenarios catalogo,
+      JsonMapper json,
+      boolean tempoSql) {
     HikariConfig config = new HikariConfig();
     config.setJdbcUrl(origem.getJdbcUrl());
     config.setUsername(origem.getUsername());
@@ -40,6 +50,10 @@ final class NosDeSalasDeTeste implements AutoCloseable {
     contexto.registerBean(JdbcClient.class, () -> JdbcClient.create(pool));
     contexto.registerBean(
         TransactionTemplate.class, () -> new TransactionTemplate(new JdbcTransactionManager(pool)));
+    contexto.registerBean(
+        TempoDasSalas.class,
+        () ->
+            tempoSql ? () -> contexto.getBean(RepositorioDeSalas.class).agora() : relogio::instant);
     contexto.register(Salas.class);
     contexto.scan("bipotheking.net.duora.room.infra");
     contexto.refresh();

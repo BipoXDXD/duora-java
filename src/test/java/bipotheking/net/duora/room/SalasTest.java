@@ -3,7 +3,6 @@ package bipotheking.net.duora.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.web.RelogioDeTeste;
 import java.time.Duration;
@@ -44,8 +43,8 @@ class SalasTest {
     salas.varrer();
 
     assertThat(salas.total()).isZero();
-    assertCodigo(() -> salas.localizar(Optional.of(ana.token())), Codigo.SALA_INEXISTENTE);
-    assertCodigo(() -> salas.localizar(Optional.of(bruno.token())), Codigo.SALA_INEXISTENTE);
+    assertCodigo(() -> salas.consultar(Optional.of(ana.token())), Codigo.SALA_INEXISTENTE);
+    assertCodigo(() -> salas.consultar(Optional.of(bruno.token())), Codigo.SALA_INEXISTENTE);
   }
 
   @Test
@@ -96,7 +95,7 @@ class SalasTest {
     salas.criar(Apelido.de("Duda"), Terraco.CENARIO);
 
     assertThat(salas.total()).isEqualTo(3);
-    assertCodigo(() -> salas.localizar(Optional.of(primeira.token())), Codigo.SALA_INEXISTENTE);
+    assertCodigo(() -> salas.consultar(Optional.of(primeira.token())), Codigo.SALA_INEXISTENTE);
     assertCodigo(() -> consultar(salas, segunda), Codigo.SALA_ENCERRADA);
   }
 
@@ -122,18 +121,18 @@ class SalasTest {
 
   private Salas salas(int maximoAtivas, int maximoTotal) {
     LimitesSala padrao = LimitesSala.PADRAO;
-    return new Salas(
+    return FixtureDeSalas.criar(
         relogio,
         new LimitesSala(
             maximoAtivas, maximoTotal, padrao.inatividade(), padrao.lapide(), padrao.presenca()));
   }
 
   private static void sair(Salas salas, Salas.Entrada entrada) {
-    salas.localizar(Optional.of(entrada.token())).sala().sair();
+    salas.sair(Optional.of(entrada.token()));
   }
 
   private static Visao consultar(Salas salas, Salas.Entrada entrada) {
-    return salas.localizar(Optional.of(entrada.token())).sala().consultar(Assento.A);
+    return salas.consultar(Optional.of(entrada.token()));
   }
 
   private static void assertCodigo(Executable acao, Codigo esperado) {

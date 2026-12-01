@@ -12,8 +12,10 @@ import bipotheking.net.duora.game.Regras;
 import bipotheking.net.duora.sala.CodigoSala;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -103,6 +105,93 @@ final class Sala {
     this.convitePrivado = convitePrivado;
     this.ocupaVagaDesde = tipo == Tipo.PAREADA ? abertaEm : null;
     this.retrato = retratoInicial.apply(abertaEm);
+  }
+
+  /** Reconstitui somente sala ativa; lápides redigidas são resolvidas pela fachada. */
+  Sala(RepositorioDeSalas.Registro registro, Cenario cenario, Clock relogio, LimitesSala limites) {
+    RepositorioDeSalas.Conteudo conteudo = Objects.requireNonNull(registro.conteudo());
+    this.id = registro.id();
+    this.resumoConvite = registro.resumoConvite();
+    this.cenario = cenario;
+    this.relogio = relogio;
+    this.limites = limites;
+    this.abertaEm = registro.abertaEm();
+    this.tipo = Tipo.valueOf(registro.tipo());
+    this.convitePrivado = registro.convite() == null ? null : new Convite(registro.convite());
+    this.reservado = conteudo.reservado() == null ? null : participante(conteudo.reservado());
+    this.ocupaVagaDesde = registro.ocupaVagaDesde();
+    this.reivindicados.addAll(conteudo.reivindicados());
+    Map<Assento, Participante> participantes = new EnumMap<>(Assento.class);
+    conteudo
+        .participantes()
+        .forEach((assento, pessoa) -> participantes.put(assento, participante(pessoa)));
+    this.retrato =
+        new Retrato(
+            conteudo.estado(),
+            participantes,
+            Optional.ofNullable(registro.convite()).map(Convite::new),
+            registro.ultimaAcao(),
+            conteudo.ultimoContato(),
+            Optional.empty());
+  }
+
+  /** Exporta o aggregate inteiro, redigindo conteúdo e contas assim que houver encerramento. */
+  RepositorioDeSalas.Registro registro() {
+    trava.lock();
+    try {
+      Retrato atual = retratoVigente(relogio.instant());
+      Map<Assento, String> emitidos = new EnumMap<>(Assento.class);
+      Map<Assento, RepositorioDeSalas.Pessoa> participantes = new EnumMap<>(Assento.class);
+      atual
+          .participantes()
+          .forEach((assento, p) -> {
+            participantes.put(assento, pessoa(p));
+            if (tipo == Tipo.ANONIMA || reivindicados.contains(assento)) {
+              emitidos.put(assento, p.resumoToken());
+            }
+          });
+      Encerramento fim = atual.encerramento().orElse(null);
+      RepositorioDeSalas.Conteudo conteudo =
+          fim == null
+              ? new RepositorioDeSalas.Conteudo(
+                  atual.estado(),
+                  participantes,
+                  reservado == null ? null : pessoa(reservado),
+                  reivindicados,
+                  atual.ultimoContato())
+              : null;
+      return new RepositorioDeSalas.Registro(
+          id,
+          tipo.name(),
+          cenario.id(),
+          abertaEm,
+          atual.ultimaAcao(),
+          ocupaVagaDesde,
+          resumoConvite,
+          fim == null ? atual.convite().map(Convite::valor).orElse(null) : null,
+          fim == null ? null : fim.em(),
+          fim == null ? null : fim.motivo().name(),
+          conteudo,
+          emitidos);
+    } finally {
+      trava.unlock();
+    }
+  }
+
+  private static RepositorioDeSalas.Pessoa pessoa(Participante participante) {
+    return new RepositorioDeSalas.Pessoa(
+        participante.assento(),
+        participante.apelido().valor(),
+        participante.resumoToken(),
+        participante.conta() == null ? null : participante.conta().valor());
+  }
+
+  private static Participante participante(RepositorioDeSalas.Pessoa pessoa) {
+    return new Participante(
+        pessoa.assento(),
+        Apelido.de(pessoa.apelido()),
+        pessoa.resumoToken(),
+        pessoa.conta() == null ? null : new ContaId(pessoa.conta()));
   }
 
   /**

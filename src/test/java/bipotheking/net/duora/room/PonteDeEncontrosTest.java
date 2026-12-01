@@ -48,6 +48,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   @Autowired private Perfis perfis;
   @Autowired private CatalogoDeCenarios catalogo;
   @Autowired private TransactionTemplate transacao;
+  @Autowired private RepositorioDeSalas repositorio;
 
   private Salas salas;
   private PonteDeEncontros ponte;
@@ -80,9 +81,9 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     Salas.Entrada entrada = salas.reivindicar(id, ana);
 
-    Salas.Assentado assentado = salas.localizar(Optional.of(entrada.token()));
-    assertThat(assentado.sala().id()).isEqualTo(id);
-    assertThat(assentado.assento()).isEqualTo(Assento.A);
+    Visao assentado = salas.consultar(Optional.of(entrada.token()));
+    assertThat(assentado.encontroId()).isEqualTo(id);
+    assertThat(assentado.voce().assento()).isEqualTo(Assento.A);
     assertThat(entrada.visao().encontroId()).isEqualTo(id);
   }
 
@@ -93,10 +94,10 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     Salas.Entrada segunda = salas.reivindicar(id, bruno);
 
-    assertThatThrownBy(() -> salas.localizar(Optional.of(primeira.token())))
+    assertThatThrownBy(() -> salas.consultar(Optional.of(primeira.token())))
         .isInstanceOfSatisfying(
             ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE));
-    assertThat(salas.localizar(Optional.of(segunda.token())).assento()).isEqualTo(Assento.B);
+    assertThat(salas.consultar(Optional.of(segunda.token())).voce().assento()).isEqualTo(Assento.B);
   }
 
   @Test
@@ -108,7 +109,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     salas.reivindicar(id, bruno);
 
-    Visao depois = salas.localizar(Optional.of(deAna.token())).sala().consultar(Assento.A);
+    Visao depois = salas.consultar(Optional.of(deAna.token()));
     assertThat(depois.parceiro()).isNotNull();
     assertThat(depois.fase()).isNotEqualTo("AGUARDANDO_PAR");
   }
@@ -131,8 +132,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     ponte.cancelar(id);
 
-    Salas.Assentado assentado = salas.localizar(Optional.of(deAna.token()));
-    assertThatThrownBy(() -> assentado.sala().consultar(Assento.A))
+    assertThatThrownBy(() -> salas.consultar(Optional.of(deAna.token())))
         .isInstanceOfSatisfying(
             ErroApi.class,
             erro -> {
@@ -171,7 +171,8 @@ class PonteDeEncontrosTest extends BancoDeTeste {
         aoMesmoTempo(() -> ponte.abrirPrivado(ana, Terraco.ID), () -> abrir(ana, bruno));
 
     assertThat(resultados).filteredOn(this::jaEmEncontro).hasSize(1);
-    assertThat(salas.encontrosAtivos()).hasSize(1);
+    assertThat(repositorio.todas().stream().filter(r -> r.deContas() && r.encerradaEm() == null))
+        .hasSize(1);
   }
 
   @Test
@@ -213,8 +214,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     assertThat(ponte.ativos()).isZero();
     assertThat(ponte.encontroAtivoDe(bruno)).isEmpty();
-    assertThatThrownBy(
-            () -> salas.localizar(Optional.of(deAna.token())).sala().consultar(Assento.A))
+    assertThatThrownBy(() -> salas.consultar(Optional.of(deAna.token())))
         .isInstanceOfSatisfying(
             ErroApi.class, erro -> assertThat(erro.extras()).containsEntry("motivo", "CANCELADA"));
     assertThatThrownBy(() -> salas.reivindicar(convite.encontroId(), bruno))
@@ -302,7 +302,8 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     assertThat(resultados).filteredOn(ConvitePrivado.class::isInstance).hasSize(1);
     assertThat(resultados).filteredOn(this::jaEmEncontro).hasSize(1);
-    assertThat(salas.encontrosAtivos()).hasSize(1);
+    assertThat(repositorio.todas().stream().filter(r -> r.deContas() && r.encerradaEm() == null))
+        .hasSize(1);
   }
 
   @Test
@@ -380,7 +381,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   }
 
   private void usarLimites(LimitesSala limites) {
-    salas = new Salas(relogio, limites);
+    salas = new Salas(repositorio, relogio::instant, limites, catalogo, transacao);
     ponte = new PonteDeEncontros(salas, perfis, catalogo);
   }
 
