@@ -101,7 +101,7 @@ class CicloDePareamentoTest extends BancoDeTeste {
     List<ContaDeTeste> lote = quatroNaFila();
     CanalDeEventos contado = spy(canal);
 
-    cicloCom(0, config.lote(), abertura, contado).executar();
+    cicloCom(1, config.lote(), abertura, contado).executar();
 
     verify(contado)
         .conectadas(
