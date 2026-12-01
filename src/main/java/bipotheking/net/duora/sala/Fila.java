@@ -92,6 +92,20 @@ public class Fila {
   public EstadoNaFila entrar(ContaId conta, Optional<Coordenadas> coordenadas) {
     limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     coordenadas.ifPresent(ponto -> CelulaGeohash.de(ponto.latitude(), ponto.longitude()));
+    boolean deTeste =
+        contas
+            .porId(conta)
+            .map(ContaResumo::deTeste)
+            .orElseThrow(CodigoSala.PERFIL_INCOMPLETO::erro);
+    return Objects.requireNonNull(
+        transacao.execute(_ -> entrarProtegida(conta, coordenadas, deTeste)));
+  }
+
+  private EstadoNaFila entrarProtegida(
+      ContaId conta, Optional<Coordenadas> coordenadas, boolean deTeste) {
+    // A exclusão usa a mesma ordem: conta, registro de salas e só depois linhas da fila.
+    repositorio.travarContasParaEncontro(List.of(conta));
+    encontros.travarEstado();
     Optional<EstadoNaFila> atual = estado(conta);
     if (atual.isPresent()) {
       return atual.get();
@@ -110,12 +124,7 @@ public class Fila {
       Coordenadas ponto = coordenadas.get();
       localizacoes.atualizar(conta, ponto.latitude(), ponto.longitude());
     }
-    boolean deTeste =
-        contas
-            .porId(conta)
-            .map(ContaResumo::deTeste)
-            .orElseThrow(() -> new IllegalStateException("Conta pronta sem resumo: " + conta));
-    return Objects.requireNonNull(transacao.execute(_ -> inserir(conta, deTeste)));
+    return inserir(conta, deTeste);
   }
 
   private EstadoNaFila inserir(ContaId conta, boolean deTeste) {
