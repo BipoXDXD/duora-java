@@ -33,8 +33,9 @@ JVMs; a prova integrada e os gates do candidato final continuam necessários.
 - **Polling e presença compartilhados.** `stream_conta` guarda geração de revogação; `stream_sse`
   guarda conta/sessão/instância/conexão, ordem, geração, datas e substituição. Emissores continuam
   locais, mas presença e autorização consultam sessão vigente, conta ATIVA, geração e lease no
-  banco. O ciclo consulta presença em lote, sem SELECT por candidato. Aviso local acelera; polling
-  remoto em lote reconcilia duráveis e retira a mailbox sem depender desse aviso.
+  banco. A integração do ciclo exige consulta de presença em lote, sem SELECT por candidato.
+  Aviso local acelera; polling remoto em lote reconcilia duráveis e retira a mailbox sem depender
+  desse aviso.
 - **Validação independente do transporte.** Tick de validação a cada 1s renova leases de 5s em
   lote, sem ressuscitar vencidos. Transporte e limpeza usam outro executor; limpeza é tentada a
   cada 5s, em lotes de até 1000. Retry inicial, estado inicial, replay, efêmeros e batimentos passam

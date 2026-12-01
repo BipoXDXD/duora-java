@@ -153,6 +153,19 @@ Backups/WAL existentes não foram comprovados; não afirmar remoção física de
 
 O primeiro deploy da versão compartilhada não consegue importar a memória de uma versão antiga. A implementação deve documentar essa fronteira de compatibilidade e impedir alegar continuidade de salas entre uma JVM antiga sem o protocolo e a nova. Suporte e provas de overlap/reinício valem para instâncias que implementam o protocolo compartilhado. A estratégia efetiva desse primeiro rollout será confrontada na revisão final, sem alteração autônoma de infraestrutura.
 
+## Execução local e preservação
+
+Todo código, worktree, clone, plano, relatório, captura, log e temporário de projeto fica dentro
+da raiz original do repositório. Usar `.claude/tmp/<execucao>` para `TMPDIR`/`java.io.tmpdir`;
+ferramentas, SDKs e caches globais normais permanecem externos. Não versionar caminhos locais
+pessoais, segredos ou evidências privadas.
+
+Maven, Docker, browsers e suítes completas locais exigem janela coordenada e o lock único
+`.claude/locks/duora-pesado.lock` da raiz original, compartilhado entre worktrees e clones.
+Lock livre não libera a janela. Preservar fontes e evidências antes de limpeza autorizada;
+após troca de branch/migrações, executar uma prova limpa e vinculada ao SHA/base atuais,
+conforme [Gates de merge](../../gates-de-merge.md).
+
 ## Critérios de aceitação e prova
 
 1. Dois grafos de serviços, registries, adapters, DataSources e transações independentes no mesmo PG; prova integrada também por duas portas HTTP. Somente o banco/catálogo imutável/fixtures podem ser comuns. Nada de mapa, cache ou mock estático compartilhando estado de negócio.

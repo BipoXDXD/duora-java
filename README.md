@@ -16,6 +16,17 @@ escolheu. Dá para voltar a ajustar e revelar de novo.
 |---|---|---|---|
 | ![Tela de entrada no celular](docs/capturas/entrada-390x844.webp) | ![Montagem do terraço no celular](docs/capturas/colocacao-390x844.webp) | ![Espera pela confirmação da outra pessoa no celular](docs/capturas/espera-390x844.webp) | ![Céu revelado no celular](docs/capturas/final-390x844.webp) |
 
+## Arquivos e execuções locais
+
+Todo código, worktree, clone, plano, relatório, captura, log e temporário do projeto deve ficar
+dentro da raiz original do repositório. Use `.claude/tmp/<execucao>` dessa raiz para `TMPDIR` e
+`java.io.tmpdir`, conforme a preparação em [Gates de merge](docs/gates-de-merge.md).
+Ferramentas, SDKs e caches globais normais continuam em seus locais próprios.
+
+Execuções pesadas locais precisam de janela coordenada e compartilham um único lock:
+`.claude/locks/duora-pesado.lock` na raiz original, inclusive entre worktrees e clones. Preserve
+fontes e evidências antes de uma limpeza autorizada; lock livre não libera a janela por si só.
+
 ## Experimentar localmente
 
 Pré-requisitos: JDK 25 e Docker (veja [Banco local](#banco-local)). O Maven vem pelo wrapper
