@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -32,9 +33,11 @@ class FilaVaziaIT extends ContaE2eBase {
   private final List<EncontroDaContaPagina> paginas = new ArrayList<>();
 
   @AfterEach
-  void tirarDaFila() {
-    criadas.forEach(fila::desistir);
-    paginas.forEach(EncontroDaContaPagina::semTransporteLegado);
+  void tirarDaFila() throws Throwable {
+    List<Executable> etapas = new ArrayList<>();
+    criadas.forEach(conta -> etapas.add(() -> fila.desistir(conta)));
+    etapas.addAll(EncontroDaContaPagina.limpezas(paginas, raiz()));
+    LimpezaDeJornada.executar(etapas);
   }
 
   @Test
