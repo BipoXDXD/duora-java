@@ -81,3 +81,22 @@ Somente `VisualIT` passa de ferramenta opt-in a gate padrão obrigatório nesta 
 O job `imagem` verifica o empacotamento e as propriedades da imagem. O Dockerfile mantém o
 empacotamento com `skipTests`/`skipUnitTests` (Java e Vitest), pois Testcontainers exige Docker;
 os testes completos são obrigação dos jobs anteriores e dos gates acima.
+
+## Evidência XML da CI
+
+Cada job Maven publica o diretório completo `target/surefire-reports`, incluindo XMLs e
+relatórios de texto, mesmo em falha: `junit-verify`, `junit-visual` e
+`junit-e2e-<navegador>`. Os artefatos `visual-chromium` e `e2e-capturas-<navegador>` continuam
+publicando capturas, diffs e XMLs Failsafe. O upload dos relatórios unitários/API falha se
+não encontrar arquivos.
+
+Após cada gate, `scripts/ci/conferir-relatorios-junit.py` verifica todas as pastas JUnit
+aplicáveis ao job. Ele exige XMLs `TEST-*.xml`, contadores inteiros consistentes com os casos,
+algum teste executado em cada pasta e zero `skipped`, `failures` e `errors`. Também rejeita
+os elementos individuais `skipped`, `failure` e `error`, mesmo com resumo zerado. O checker
+roda com `if: always()`; o upload permanece ativo se a conferência reprovar.
+
+Essa conferência cobre os XMLs produzidos. A revisão do denominador e a execução dos comandos
+completos continuam obrigatórias: o checker não infere uma classe de teste removida da coleta.
+Os testes leves da CLI rodam no job `verify` com
+`python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v`.
