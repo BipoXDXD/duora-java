@@ -10,6 +10,7 @@ import static org.mockito.Mockito.reset;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ExclusaoDeConta;
+import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.perfil.Perfis;
@@ -329,22 +330,81 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
             .isEqualTo(convite.encontroId());
       }
     }
-    var encerrada = a.repositorio().porId(convite.encontroId()).orElseThrow();
-    assertThat(encerrada.conteudo()).isNull();
-    assertThat(encerrada.convite()).isNull();
-    assertThat(encerrada.motivo()).isEqualTo("CONTA_EXCLUIDA");
     assertThat(b.servico(AberturaDeEncontro.class).encontroAtivoDe(excluida)).isEmpty();
     assertThat(b.servico(HistoricoDeCenarios.class).jogados(excluida)).isEmpty();
+    assertThat(b.servico(Fila.class).estado(excluida)).isEmpty();
     assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", excluida))
         .isZero();
-    assertThat(b.jdbc().sql("select count(*) from sala_convite").query(Integer.class).single())
-        .isZero();
-    assertThatThrownBy(() -> b.salas().consultar(Optional.of(assento.token())))
-        .isInstanceOfSatisfying(
-            ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_ENCERRADA));
+    assertThat(
+            b.jdbc()
+                .sql(
+                    "select count(*) from chave_de_idempotencia where escopo = :escopo and chave ="
+                        + " 'entrar-corrida' and resposta is not null")
+                .param("escopo", "convite-entrar:" + bruno)
+                .query(Integer.class)
+                .single())
+        .isEqualTo(exclusaoPrimeiro ? 0 : 1);
     assertThatThrownBy(() -> privados(a).entrar(bruno, convite.convite(), "nova-tentativa"))
-        .isInstanceOf(ErroDeNegocio.class);
-    assertThat(b.repositorio().porId(convite.encontroId()).orElseThrow().conteudo()).isNull();
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
+            erro ->
+                assertThat(erro.codigo())
+                    .isEqualTo(
+                        excluirConvidado
+                            ? CodigoSala.PERFIL_INCOMPLETO
+                            : CodigoSala.CONVITE_INVALIDO));
+    var estado = a.repositorio().porId(convite.encontroId()).orElseThrow();
+    if (exclusaoPrimeiro && excluirConvidado) {
+      // Bruno ainda não pertence à sala. O GET de Ana continua com 200; só o aceite dele é
+      // recusado.
+      assertThat(estado.encerradaEm()).isNull();
+      assertThat(estado.motivo()).isNull();
+      assertThat(estado.conteudo()).isNotNull();
+      assertThat(estado.conteudo().reservado()).isNull();
+      assertThat(estado.conteudo().participantes()).containsOnlyKeys(Assento.A);
+      assertThat(estado.ocupaVagaDesde()).isNull();
+      assertThat(estado.convite()).isEqualTo(convite.convite());
+      assertThat(b.servico(AberturaDeEncontro.class).criadorDoConvite(convite.convite()))
+          .contains(ana);
+      assertThat(b.servico(AberturaDeEncontro.class).encontroAtivoDe(ana))
+          .contains(convite.encontroId());
+      assertThat(b.servico(HistoricoDeCenarios.class).jogados(ana)).isEmpty();
+      assertThat(b.salas().consultar(Optional.of(assento.token())).fase())
+          .isEqualTo("AGUARDANDO_PAR");
+      assertThat(b.salas().consultar(Optional.of(assento.token())).convite())
+          .isEqualTo(convite.convite());
+      assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", ana))
+          .isEqualTo(1);
+      assertThat(b.jdbc().sql("select count(*) from sala_convite").query(Integer.class).single())
+          .isEqualTo(1);
+
+      ContaId carla = conta("Carla");
+      EncontroAberto aceito = privados(b).entrar(carla, convite.convite(), "terceira-conta");
+      assertThat(aceito.encontroId()).isEqualTo(convite.encontroId());
+      assertThat(aceito.a()).isEqualTo(ana);
+      assertThat(aceito.b()).isEqualTo(carla);
+      assertThat(
+              a.repositorio()
+                  .porId(convite.encontroId())
+                  .orElseThrow()
+                  .conteudo()
+                  .reservado()
+                  .conta())
+          .isEqualTo(carla.valor());
+      assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", bruno))
+          .isZero();
+    } else {
+      // Criador excluído, ou convidado já reservado: lápide redigida e GET do assento retorna 410.
+      assertThat(estado.conteudo()).isNull();
+      assertThat(estado.convite()).isNull();
+      assertThat(estado.motivo()).isEqualTo("CONTA_EXCLUIDA");
+      assertThat(b.jdbc().sql("select count(*) from sala_convite").query(Integer.class).single())
+          .isZero();
+      assertThatThrownBy(() -> b.salas().consultar(Optional.of(assento.token())))
+          .isInstanceOfSatisfying(
+              ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_ENCERRADA));
+      assertThat(b.repositorio().porId(convite.encontroId()).orElseThrow().conteudo()).isNull();
+    }
   }
 
   @Test
