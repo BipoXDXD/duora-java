@@ -180,6 +180,7 @@ public class CicloDePareamento {
           });
     }
 
+    tirarQuemJaEstaEmEncontro(esperando, agora);
     List<EntradaNaFila> seguemEsperando = new ArrayList<>(esperando.values());
     seguemEsperando.addAll(devolvidas);
     seguemEsperando.sort(ORDEM_DE_CHEGADA);
@@ -242,8 +243,18 @@ public class CicloDePareamento {
    */
   private List<EntradaNaFila> acompanhar(
       String encontro, List<EntradaNaFila> linhas, Instant agora) {
-    ContaId umaDasContas = linhas.getFirst().conta();
-    boolean ativo = abertura.encontroAtivoDe(umaDasContas).filter(encontro::equals).isPresent();
+    if (linhas.size() < 2) {
+      return repositorio
+          .travarEncontro(encontro)
+          .map(completas -> acompanharTravadas(encontro, completas, agora))
+          .orElseGet(List::of);
+    }
+    return acompanharTravadas(encontro, linhas, agora);
+  }
+
+  private List<EntradaNaFila> acompanharTravadas(
+      String encontro, List<EntradaNaFila> linhas, Instant agora) {
+    boolean ativo = abertura.ativo(encontro);
     if (!ativo) {
       abertura.cancelar(encontro);
       linhas.forEach(linha -> repositorio.devolver(linha.conta()));
@@ -252,11 +263,13 @@ public class CicloDePareamento {
     Map<ContaId, Boolean> chegou = new HashMap<>();
     linhas.forEach(linha -> chegou.put(linha.conta(), abertura.presente(encontro, linha.conta())));
     Instant pareadoEm = Objects.requireNonNull(linhas.getFirst().pareadoEm());
-    if (!chegou.containsValue(false)) {
+    boolean parCompleto = linhas.size() == 2;
+    if (parCompleto && !chegou.containsValue(false)) {
       linhas.forEach(linha -> sair(linha.conta(), pareadoEm, true));
       return List.of();
     }
-    if (Duration.between(pareadoEm, agora).compareTo(config.prazoParaEntrar()) <= 0) {
+    if (parCompleto
+        && Duration.between(pareadoEm, agora).compareTo(config.prazoParaEntrar()) <= 0) {
       return List.of();
     }
     abertura.cancelar(encontro);
@@ -290,6 +303,7 @@ public class CicloDePareamento {
 
   /** Quem espera com o perfil lido agora; quem não pode mais esperar sai da fila. */
   private List<Candidato> candidatos(Map<ContaId, EntradaNaFila> esperando, Instant agora) {
+    tirarQuemJaEstaEmEncontro(esperando, agora);
     Map<ContaId, PerfilDeFila> prontos = perfis.paraFila(esperando.keySet());
     List<Candidato> candidatos = new ArrayList<>();
     for (EntradaNaFila entrada : List.copyOf(esperando.values())) {
@@ -302,6 +316,15 @@ public class CicloDePareamento {
       }
     }
     return candidatos;
+  }
+
+  private void tirarQuemJaEstaEmEncontro(Map<ContaId, EntradaNaFila> esperando, Instant agora) {
+    for (ContaId conta : List.copyOf(esperando.keySet())) {
+      if (abertura.encontroAtivoDe(conta).isPresent()) {
+        sair(conta, agora, false);
+        esperando.remove(conta);
+      }
+    }
   }
 
   private Optional<EncontroAberto> abrir(ParPareado par, Instant agora, Abertas abertas) {

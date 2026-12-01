@@ -59,11 +59,11 @@ class Salas {
    * só. No teto de memória, a lápide mais antiga é descartada para abrir espaço.
    */
   synchronized Entrada criar(Apelido apelido, Cenario cenario) {
-    if (todas.size() >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga();
+    if (total(false) >= limites.maximoTotal()) {
+      descartarLapideMaisAntiga(false);
     }
     long ativas = todas.stream().filter(sala -> !sala.deContas() && sala.ativa()).count();
-    if (ativas >= limites.maximoSalas() || todas.size() >= limites.maximoTotal()) {
+    if (ativas >= limites.maximoSalas() || total(false) >= limites.maximoTotal()) {
       throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
     }
     String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
@@ -84,10 +84,12 @@ class Salas {
    */
   synchronized String criarPareada(
       ContaId a, Apelido apelidoA, ContaId b, Apelido apelidoB, Cenario cenario) {
-    if (todas.size() >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga();
+    exigirSemEncontro(a);
+    exigirSemEncontro(b);
+    if (total(true) >= limites.maximoTotal()) {
+      descartarLapideMaisAntiga(true);
     }
-    if (todas.size() >= limites.maximoTotal()) {
+    if (total(true) >= limites.maximoTotal()) {
       throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
     }
     Participante criador = new Participante(Assento.A, apelidoA, resumoDescartado(), a);
@@ -108,10 +110,10 @@ class Salas {
    */
   synchronized Privada criarPrivada(ContaId criador, Apelido apelido, Cenario cenario) {
     exigirSemEncontro(criador);
-    if (todas.size() >= limites.maximoTotal()) {
-      descartarLapideMaisAntiga();
+    if (total(true) >= limites.maximoTotal()) {
+      descartarLapideMaisAntiga(true);
     }
-    if (todas.size() >= limites.maximoTotal()) {
+    if (total(true) >= limites.maximoTotal()) {
       throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
     }
     Convite convite = Convite.novo();
@@ -191,6 +193,16 @@ class Salas {
     return porId(salaId).map(sala -> sala.presente(conta)).orElse(false);
   }
 
+  boolean encontroAtivo(String salaId) {
+    return porId(salaId).filter(Sala::deContas).map(Sala::ativa).orElse(false);
+  }
+
+  synchronized void cancelarDaContaExcluida(ContaId conta) {
+    todas.stream()
+        .filter(sala -> sala.deContas() && sala.daConta(conta))
+        .forEach(sala -> sala.encerrar(MotivoEncerramento.CONTA_EXCLUIDA));
+  }
+
   /** Encerra a sala sem jogo; id desconhecido não muda nada. */
   void cancelar(String salaId) {
     porId(salaId).ifPresent(Sala::cancelar);
@@ -259,10 +271,14 @@ class Salas {
     }
   }
 
-  private void descartarLapideMaisAntiga() {
+  private long total(boolean deContas) {
+    return todas.stream().filter(sala -> sala.deContas() == deContas).count();
+  }
+
+  private void descartarLapideMaisAntiga(boolean deContas) {
     todas.forEach(Sala::expirarSeInativa);
     todas.stream()
-        .filter(sala -> sala.encerradaEm().isPresent())
+        .filter(sala -> sala.deContas() == deContas && sala.encerradaEm().isPresent())
         .min(Comparator.comparing(sala -> sala.encerradaEm().orElseThrow()))
         .ifPresent(this::esquecer);
   }

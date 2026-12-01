@@ -337,8 +337,12 @@ final class Sala {
 
   /** Aberta e dentro do prazo de inatividade. */
   boolean ativa() {
-    Retrato atual = retrato;
-    return atual.encerramento().isEmpty() && relogio.instant().isBefore(atual.expiraEm(limites));
+    trava.lock();
+    try {
+      return retratoVigente(relogio.instant()).encerramento().isEmpty();
+    } finally {
+      trava.unlock();
+    }
   }
 
   /** Lápide vencida: a sala pode ser esquecida. */
@@ -425,7 +429,7 @@ final class Sala {
     encerrar(MotivoEncerramento.CANCELADA);
   }
 
-  private void encerrar(MotivoEncerramento motivo) {
+  void encerrar(MotivoEncerramento motivo) {
     trava.lock();
     try {
       Instant agora = relogio.instant();
@@ -510,6 +514,18 @@ final class Sala {
   /** Retrato com a expiração por inatividade aplicada. Chamar com o lock. */
   private Retrato retratoVigente(Instant agora) {
     Retrato atual = retrato;
+    Instant reserva = ocupaVagaDesde;
+    if (atual.encerramento().isEmpty()
+        && tipo == Tipo.PRIVADA
+        && reservado != null
+        && reserva != null
+        && !reivindicados.contains(Assento.B)
+        && agora.isAfter(reserva.plus(limites.prazoParaEntrar()))) {
+      atual =
+          atual.encerrado(MotivoEncerramento.CANCELADA, reserva.plus(limites.prazoParaEntrar()));
+      retrato = atual;
+      LOG.info("Sala {} encerrada: {}", id, MotivoEncerramento.CANCELADA);
+    }
     if (atual.encerramento().isEmpty() && !agora.isBefore(atual.expiraEm(limites))) {
       atual = atual.encerrado(MotivoEncerramento.EXPIROU, atual.expiraEm(limites));
       retrato = atual;

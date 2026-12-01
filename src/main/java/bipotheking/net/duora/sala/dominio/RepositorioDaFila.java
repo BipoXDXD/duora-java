@@ -44,6 +44,13 @@ public interface RepositorioDaFila {
    */
   List<EntradaNaFila> travarLote(int limite);
 
+  /**
+   * Completa o acompanhamento de um encontro que atravessou o lote, travando suas linhas mesmo além
+   * do limite. Vazio se alguma linha ainda existente está presa por outra transação: o ciclo adia
+   * esse encontro. Uma lista com uma linha indica que a outra realmente saiu da fila.
+   */
+  Optional<List<EntradaNaFila>> travarEncontro(String encontroId);
+
   /** Anota desde quando a conta está sem a tela aberta; {@code null} limpa a ausência. */
   void marcarAusencia(ContaId conta, @Nullable Instant desde);
 

@@ -1,15 +1,19 @@
 package bipotheking.net.duora.sala.infra;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.Mockito.mock;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ExclusaoDeConta;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.HistoricoDeCenarios;
 import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
 import bipotheking.net.duora.web.BancoDeTeste;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A conta excluída vira lápide (a linha não sai), então o {@code on delete cascade} de {@code
@@ -22,6 +26,25 @@ class SalaAoExcluirContaTest extends BancoDeTeste {
   @Autowired private ContasDeTeste contas;
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private RepositorioDaFila fila;
+  @Autowired private TransactionTemplate transacao;
+
+  @Test
+  void falhaNoCancelamentoDepoisDoCommitNaoDesfazNemFalhaAExclusao() {
+    ContaId lia = contas.criarAtiva().id();
+    historico.registrar(lia, "terraco");
+    AberturaDeEncontro indisponivel =
+        mock(
+            AberturaDeEncontro.class,
+            chamada -> {
+              throw new IllegalStateException("falha simulada no registro de salas");
+            });
+    SalaAoExcluirConta gancho = new SalaAoExcluirConta(jdbc, indisponivel);
+
+    assertThatCode(() -> transacao.executeWithoutResult(_ -> gancho.excluir(lia)))
+        .doesNotThrowAnyException();
+
+    assertThat(historico.jogados(lia)).isEmpty();
+  }
 
   @Test
   void excluirContaApagaOHistorico() {

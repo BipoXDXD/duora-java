@@ -25,6 +25,12 @@ public interface AberturaDeEncontro {
   /** O encontro em andamento da conta, se houver. */
   Optional<String> encontroAtivoDe(ContaId conta);
 
+  /** Se aquele encontro ainda está em andamento, independente de outros da mesma conta. */
+  boolean ativo(String encontroId);
+
+  /** Encerra todos os encontros da conta excluída, inclusive eventuais salas legadas. */
+  void cancelarDaContaExcluida(ContaId conta);
+
   /** Encerra o encontro sem jogo (ex.: ninguém entrou no prazo). */
   void cancelar(String encontroId);
 
