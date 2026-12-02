@@ -55,4 +55,13 @@ public interface RepositorioDeContas {
    * @return se a conta estava {@code AGUARDANDO_VERIFICACAO} e mudou
    */
   boolean ativar(ContaId id, Instant agora);
+
+  /**
+   * Leva a conta a {@code SUSPENSA} num UPDATE condicional: só sai de {@code
+   * AGUARDANDO_VERIFICACAO} ou {@code ATIVA}, preservando a obrigatoriedade da data de nascimento
+   * no banco.
+   *
+   * @return se a conta mudou para {@code SUSPENSA}
+   */
+  boolean suspender(ContaId id);
 }

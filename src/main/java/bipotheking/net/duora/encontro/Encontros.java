@@ -393,6 +393,35 @@ class Encontros {
         });
   }
 
+  Optional<ConsultaDeEncontros.EncontroResumo> resumoPorId(String id) {
+    return encontrosRepo.porId(id).map(this::toResumo);
+  }
+
+  private ConsultaDeEncontros.EncontroResumo toResumo(EncontroGravado gravado) {
+    List<ContaId> participantes =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    Map<Assento, Presenca> presencas = encontrosRepo.historicoPresencas(gravado.id());
+    boolean ambosChegaram =
+        presencas.size() == 2
+            && presencas.values().stream().allMatch(p -> p.chegouEm().isPresent());
+    boolean chegouEmAndamento =
+        "EM_ANDAMENTO".equals(gravado.retrato().faseDoEncontro())
+            || gravado.retrato().faseNativa().filter(EmAndamento.class::isInstance).isPresent()
+            || ambosChegaram
+            || gravado
+                .motivo()
+                .filter(m -> "TEMPO_ESGOTADO".equals(m) || "ACORDO".equals(m))
+                .isPresent();
+    return new ConsultaDeEncontros.EncontroResumo(
+        gravado.id(),
+        participantes,
+        chegouEmAndamento,
+        gravado.encerradoEm().orElse(null),
+        gravado.motivo().orElse(null));
+  }
+
   SituacaoDoEncontro situacaoParaChat(ContaId conta) {
     return situacaoParaChat(conta, false);
   }
@@ -531,6 +560,24 @@ class Encontros {
   void encerrarPor(ContaId quem, bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
     executar(agora -> {
       localizarV80(quem, agora)
+          .ifPresent(gravado -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+            Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+            encontro.encerrarPor(quem, motivo);
+          });
+      return null;
+    });
+  }
+
+  void encerrarAtivoDoPar(
+      ContaId quem,
+      ContaId outro,
+      bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
+    executar(agora -> {
+      localizarV80(quem, agora)
+          .filter(gravado ->
+              gravado.retrato().participantes().values().stream()
+                  .anyMatch(p -> p.conta().equals(outro)))
           .ifPresent(gravado -> {
             Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
             Encontro encontro = restaurarV80(gravado, presencas, agora, true);
