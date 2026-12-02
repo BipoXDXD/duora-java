@@ -518,6 +518,43 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void encontroEncerradoPorSaidaAposEntradaDosDoisRemoveAmbosDaFilaSemDevolver() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(fila.estado(ana.id())).isEmpty();
+    assertThat(fila.estado(bia.id())).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO, true), new Espera(INICIO, INICIO, true));
+  }
+
+  @Test
+  void encontroEncerradoPorSaidaAntesDeOOutroChegarNaoDevolveQuemSaiu() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO, false), new Espera(INICIO, INICIO, false));
+  }
+
+  @Test
   void encontroSumidoDevolveOsDois() {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);

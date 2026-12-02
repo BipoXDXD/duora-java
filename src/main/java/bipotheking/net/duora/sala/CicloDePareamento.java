@@ -259,8 +259,7 @@ public class CicloDePareamento {
     List<ContaId> contas = linhas.stream().map(EntradaNaFila::conta).toList();
     Optional<AberturaDeEncontro.AcompanhamentoDoEncontro> encontrado =
         abertura.acompanhar(encontro, contas);
-    if (encontrado.isEmpty()
-        || (!encontrado.get().ativo() && !encontrado.get().canceladoPorAusencia())) {
+    if (encontrado.isEmpty()) {
       abertura.cancelar(encontro);
       linhas.forEach(linha -> repositorio.devolver(linha.conta()));
       return linhas.stream().map(CicloDePareamento::devolvida).toList();
@@ -269,8 +268,12 @@ public class CicloDePareamento {
     Instant pareadoEm = Objects.requireNonNull(linhas.getFirst().pareadoEm());
     boolean parCompleto = linhas.size() == 2;
     boolean todosChegaram = parCompleto && acompanhamento.presentes().containsAll(contas);
-    if (acompanhamento.ativo() && todosChegaram) {
+    if (todosChegaram) {
       linhas.forEach(linha -> sair(linha.conta(), pareadoEm, true));
+      return List.of();
+    }
+    if (!acompanhamento.ativo() && !acompanhamento.canceladoPorAusencia()) {
+      linhas.forEach(linha -> sair(linha.conta(), agora, false));
       return List.of();
     }
     if (acompanhamento.ativo()
