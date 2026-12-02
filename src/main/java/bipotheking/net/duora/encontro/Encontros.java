@@ -21,6 +21,7 @@ import bipotheking.net.duora.game.Peca;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.pareamento.ParDeContas;
+import bipotheking.net.duora.perfil.FotoId;
 import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.CodigoWeb;
@@ -184,6 +185,19 @@ class Encontros {
   }
 
   String criarPareada(ContaId a, Apelido apelidoA, ContaId b, Apelido apelidoB, Cenario cenario) {
+    return criarPareada(a, apelidoA, Optional.empty(), b, apelidoB, Optional.empty(), cenario);
+  }
+
+  String criarPareada(
+      ContaId a,
+      Apelido apelidoA,
+      Optional<FotoId> fotoA,
+      ContaId b,
+      Apelido apelidoB,
+      Optional<FotoId> fotoB,
+      Cenario cenario) {
+    Objects.requireNonNull(fotoA);
+    Objects.requireNonNull(fotoB);
     return executar(agora -> {
       prepararCota(true, agora);
       exigirSemEncontro(a, agora);
@@ -196,9 +210,9 @@ class Encontros {
               Estado.inicial(),
               Map.of(
                   Assento.A,
-                  new ParticipanteGravado(Assento.A, a, apelidoA.valor(), Optional.empty()),
+                  new ParticipanteGravado(Assento.A, a, apelidoA.valor(), fotoA),
                   Assento.B,
-                  new ParticipanteGravado(Assento.B, b, apelidoB.valor(), Optional.empty())),
+                  new ParticipanteGravado(Assento.B, b, apelidoB.valor(), fotoB)),
               Optional.empty(),
               Set.of(),
               Optional.of(new AguardandoPresenca(agora, Set.of())),
@@ -217,6 +231,12 @@ class Encontros {
   }
 
   Privada criarPrivada(ContaId conta, Apelido apelido, Cenario cenario) {
+    return criarPrivada(conta, apelido, Optional.empty(), cenario);
+  }
+
+  Privada criarPrivada(
+      ContaId conta, Apelido apelido, Optional<FotoId> fotoEleita, Cenario cenario) {
+    Objects.requireNonNull(fotoEleita);
     return executar(agora -> {
       varrer(agora);
       exigirSemEncontro(conta, agora);
@@ -229,7 +249,7 @@ class Encontros {
               Estado.inicial(),
               Map.of(
                   Assento.A,
-                  new ParticipanteGravado(Assento.A, conta, apelido.valor(), Optional.empty())),
+                  new ParticipanteGravado(Assento.A, conta, apelido.valor(), fotoEleita)),
               Optional.empty(),
               Set.of(),
               Optional.of(new AguardandoConvidado(agora)),
@@ -262,6 +282,12 @@ class Encontros {
   }
 
   EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
+    return entrarPrivado(convite, convidado, apelido, Optional.empty());
+  }
+
+  EntradaPrivada entrarPrivado(
+      String convite, ContaId convidado, Apelido apelido, Optional<FotoId> fotoConvidado) {
+    Objects.requireNonNull(fotoConvidado);
     return executar(agora -> {
       varrer(agora);
       EncontroGravado gravado =
@@ -281,8 +307,7 @@ class Encontros {
       Map<Assento, ParticipanteGravado> participantes = new EnumMap<>(Assento.class);
       participantes.put(Assento.A, pA);
       participantes.put(
-          Assento.B,
-          new ParticipanteGravado(Assento.B, convidado, apelido.valor(), Optional.empty()));
+          Assento.B, new ParticipanteGravado(Assento.B, convidado, apelido.valor(), fotoConvidado));
       boolean aPresente = chegou(gravado, presencas, Assento.A);
       String fase = aPresente ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
       Set<Assento> presentes = aPresente ? Set.of(Assento.A) : Set.of();

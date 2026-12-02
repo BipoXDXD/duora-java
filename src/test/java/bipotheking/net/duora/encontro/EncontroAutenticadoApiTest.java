@@ -25,10 +25,16 @@ import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.eventos.EntregaEspia;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.perfil.FotoId;
+import bipotheking.net.duora.perfil.FotosDeTeste;
+import bipotheking.net.duora.perfil.UrlDaFoto;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.ConvitePrivado;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.CodigoWeb;
 import bipotheking.net.duora.web.MesmaOrigem;
+import bipotheking.net.duora.web.Variante;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -53,9 +59,11 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
   private static final LocalDate NASCIMENTO = LocalDate.of(1995, 3, 1);
 
   @Autowired private ContasDeTeste contas;
+  @Autowired private FotosDeTeste fotosDeTeste;
   @Autowired private EncontrosDeTeste pares;
   @Autowired private EntregaEspia espia;
   @Autowired private Encontros salas;
+  @Autowired private AberturaDeEncontro abertura;
   @Autowired private Sessoes sessoes;
   @Autowired private AcessoAoEncontro acesso;
   @MockitoSpyBean private RepositorioDeEncontros encontrosRepo;
@@ -384,6 +392,87 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     } finally {
       reset(encontrosRepo);
     }
+  }
+
+  @Test
+  void parComFotoAprovadaExibeUrlBorradaEParSemFotoOmite() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    ContaDeTeste carla = conta("Carla");
+    FotoId fotoAna = fotosDeTeste.enviarAprovada(ana.id());
+    pares.parear(ana, bia);
+
+    String urlBorrada = UrlDaFoto.de(fotoAna, Variante.BORRADA);
+    consultar(bia)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.parceiro.fotoBorradaUrl").value(urlBorrada));
+    consultar(ana)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.parceiro.fotoBorradaUrl").doesNotExist());
+
+    mvc.perform(get(urlBorrada).cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(get(UrlDaFoto.de(fotoAna, Variante.NITIDA)).cookie(cookie(bia)))
+        .andExpect(status().isNotFound());
+
+    mvc.perform(get(urlBorrada).cookie(cookie(carla))).andExpect(status().isNotFound());
+    mvc.perform(get("/api/perfis/{id}", ana.id().valor()).cookie(cookie(carla)))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void parEncerradoVeBorradaAteVinteEQuatroHorasESomeDepois() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    ContaDeTeste carla = conta("Carla");
+    FotoId fotoAna = fotosDeTeste.enviarAprovada(ana.id());
+    pares.parear(ana, bia);
+    consultar(ana).andExpect(status().isOk());
+    consultar(bia).andExpect(status().isOk());
+    agir(bia, "sair", "{}").andExpect(status().isNoContent());
+
+    String urlBorrada = UrlDaFoto.de(fotoAna, Variante.BORRADA);
+    String urlPerfil = "/api/perfis/" + ana.id().valor();
+
+    relogio.avancar(Duration.ofHours(24));
+    mvc.perform(get(urlBorrada).cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(get(urlPerfil).cookie(cookie(bia)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.foto").value(urlBorrada));
+    mvc.perform(get(UrlDaFoto.de(fotoAna, Variante.NITIDA)).cookie(cookie(bia)))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(urlBorrada).cookie(cookie(carla))).andExpect(status().isNotFound());
+    mvc.perform(get(urlPerfil).cookie(cookie(carla))).andExpect(status().isNotFound());
+
+    relogio.avancar(Duration.ofSeconds(1));
+    mvc.perform(get(urlBorrada).cookie(cookie(bia))).andExpect(status().isNotFound());
+    mvc.perform(get(urlPerfil).cookie(cookie(bia))).andExpect(status().isNotFound());
+  }
+
+  @Test
+  void privadoPreservaFotoBorradaParaOParBloqueandoEstranho() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    ContaDeTeste estranho = conta("Estranho");
+    FotoId fotoAna = fotosDeTeste.enviarAprovada(ana.id());
+    FotoId fotoBia = fotosDeTeste.enviarAprovada(bia.id());
+
+    ConvitePrivado convite = abertura.abrirPrivado(ana.id(), Terraco.ID);
+    mvc.perform(get(UrlDaFoto.borrada(fotoAna)).cookie(cookie(estranho)))
+        .andExpect(status().isNotFound());
+
+    abertura.entrarPrivado(convite.convite(), bia.id());
+
+    consultar(bia)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.parceiro.fotoBorradaUrl").value(UrlDaFoto.borrada(fotoAna)));
+    consultar(ana)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.parceiro.fotoBorradaUrl").value(UrlDaFoto.borrada(fotoBia)));
+    mvc.perform(get(UrlDaFoto.borrada(fotoAna)).cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(get(UrlDaFoto.de(fotoAna, Variante.NITIDA)).cookie(cookie(bia)))
+        .andExpect(status().isNotFound());
+    mvc.perform(get(UrlDaFoto.borrada(fotoAna)).cookie(cookie(estranho)))
+        .andExpect(status().isNotFound());
   }
 
   private ContaDeTeste conta(String apelido) {

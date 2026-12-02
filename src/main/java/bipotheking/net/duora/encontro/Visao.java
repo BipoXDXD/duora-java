@@ -56,7 +56,16 @@ record Visao(
 
   record Voce(Assento assento, String nome) {}
 
-  record Parceiro(Assento assento, String nome, boolean conectado) {}
+  record Parceiro(
+      Assento assento,
+      String nome,
+      boolean conectado,
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String fotoBorradaUrl) {
+
+    Parceiro(Assento assento, String nome, boolean conectado) {
+      this(assento, nome, conectado, null);
+    }
+  }
 
   /** Peças próprias trazem lugares permitidos e bloqueio; as do parceiro, destinos sugeríveis. */
   sealed interface VisaoPeca permits PecaPropria, PecaDoParceiro {}
@@ -115,6 +124,19 @@ record Visao(
       LimitesSala limites,
       @Nullable String encontroId,
       @Nullable VisaoEncontro encontro) {
+    return de(cenario, retrato, resumoConvite, quem, agora, limites, encontroId, encontro, null);
+  }
+
+  static Visao de(
+      Cenario cenario,
+      Retrato retrato,
+      String resumoConvite,
+      Assento quem,
+      Instant agora,
+      LimitesSala limites,
+      @Nullable String encontroId,
+      @Nullable VisaoEncontro encontro,
+      @Nullable String fotoBorradaParceiro) {
     Estado estado = retrato.estado();
     Assento outro = quem.parceiro();
     return new Visao(
@@ -125,7 +147,11 @@ record Visao(
         retrato
             .participante(outro)
             .map(p ->
-                new Parceiro(outro, p.apelido().valor(), retrato.conectado(outro, agora, limites)))
+                new Parceiro(
+                    outro,
+                    p.apelido().valor(),
+                    retrato.conectado(outro, agora, limites),
+                    fotoBorradaParceiro))
             .orElse(null),
         conviteVisivel(retrato, quem),
         cenario.pecas().stream().map(peca -> visaoDa(cenario, peca, estado, quem)).toList(),

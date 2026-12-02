@@ -20,6 +20,7 @@ import bipotheking.net.duora.game.Peca;
 import bipotheking.net.duora.game.Recusa;
 import bipotheking.net.duora.game.Regras;
 import bipotheking.net.duora.perfil.FotoId;
+import bipotheking.net.duora.perfil.UrlDaFoto;
 import bipotheking.net.duora.sala.CodigoSala;
 import java.time.Clock;
 import java.time.Instant;
@@ -1245,7 +1246,21 @@ final class Encontro {
         agora,
         limites,
         encontroId(),
-        visaoEncontro(quem, agora));
+        visaoEncontro(quem, agora),
+        fotoBorradaDoParceiro(atual, quem.parceiro()));
+  }
+
+  private @Nullable String fotoBorradaDoParceiro(Retrato atual, Assento outro) {
+    if (!deContas()) {
+      return null;
+    }
+    return atual
+        .participante(outro)
+        .map(Participante::conta)
+        .filter(conta -> !conta.equals(contaRedigida))
+        .flatMap(conta -> fotosEleitas.getOrDefault(conta, Optional.empty()))
+        .map(UrlDaFoto::borrada)
+        .orElse(null);
   }
 
   private Visao.@Nullable VisaoEncontro visaoEncontro(Assento quem, Instant agora) {

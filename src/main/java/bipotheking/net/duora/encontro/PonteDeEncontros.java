@@ -4,7 +4,10 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Cenario;
 import bipotheking.net.duora.pareamento.ParPareado;
+import bipotheking.net.duora.perfil.FotoId;
+import bipotheking.net.duora.perfil.PerfilPublico;
 import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.perfil.UrlDaFoto;
 import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.ConvitePrivado;
 import bipotheking.net.duora.sala.EncontroAberto;
@@ -49,7 +52,11 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   @Override
   public EncontroAberto abrirPareado(ParPareado par, String cenarioId) {
     Cenario cenario = cenario(cenarioId);
-    String id = salas.criarPareada(par.a(), apelido(par.a()), par.b(), apelido(par.b()), cenario);
+    ParticipantePublico a = participante(par.a());
+    ParticipantePublico b = participante(par.b());
+    String id =
+        salas.criarPareada(
+            par.a(), a.apelido(), a.fotoEleita(), par.b(), b.apelido(), b.fotoEleita(), cenario);
     return new EncontroAberto(id, cenario.id(), par.a(), par.b());
   }
 
@@ -63,7 +70,9 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   @Override
   public ConvitePrivado abrirPrivado(ContaId criador, String cenarioId) {
     Cenario cenario = cenario(cenarioId);
-    Encontros.Privada privada = salas.criarPrivada(criador, apelido(criador), cenario);
+    ParticipantePublico dados = participante(criador);
+    Encontros.Privada privada =
+        salas.criarPrivada(criador, dados.apelido(), dados.fotoEleita(), cenario);
     return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
   }
 
@@ -76,7 +85,9 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
    */
   @Override
   public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
-    Encontros.EntradaPrivada entrada = salas.entrarPrivado(convite, convidado, apelido(convidado));
+    ParticipantePublico dados = participante(convidado);
+    Encontros.EntradaPrivada entrada =
+        salas.entrarPrivado(convite, convidado, dados.apelido(), dados.fotoEleita());
     return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
   }
 
@@ -137,12 +148,14 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
         .orElseThrow(() -> new IllegalArgumentException("Cenário desconhecido: " + cenarioId));
   }
 
-  private Apelido apelido(ContaId conta) {
-    String apelido =
+  private record ParticipantePublico(Apelido apelido, Optional<FotoId> fotoEleita) {}
+
+  private ParticipantePublico participante(ContaId conta) {
+    PerfilPublico perfil =
         perfis
             .publico(conta)
-            .orElseThrow(() -> new IllegalStateException("Conta sem perfil público: " + conta))
-            .apelido();
-    return Apelido.de(apelido);
+            .orElseThrow(() -> new IllegalStateException("Conta sem perfil público: " + conta));
+    Optional<FotoId> fotoEleita = perfil.fotoBorradaUrl().flatMap(UrlDaFoto::idDeBorrada);
+    return new ParticipantePublico(Apelido.de(perfil.apelido()), fotoEleita);
   }
 }

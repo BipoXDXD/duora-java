@@ -344,6 +344,18 @@ final class FixtureDeSalas {
               Comparator.comparing(EncontroGravado::abertoEm).thenComparing(EncontroGravado::id))
           .toList();
     }
+
+    @Override
+    public boolean existeEncontroAtivoOuRecente(
+        ContaId uma, ContaId outra, Instant limiteEncerramento) {
+      return registros.values().stream()
+          .filter(
+              e -> e.encerradoEm().isEmpty() || !e.encerradoEm().get().isBefore(limiteEncerramento))
+          .anyMatch(e -> {
+            Map<ContaId, Assento> envolvidos = historico.getOrDefault(e.id(), Map.of());
+            return envolvidos.containsKey(uma) && envolvidos.containsKey(outra);
+          });
+    }
   }
 
   static final class Memoria implements RepositorioDeSalas {

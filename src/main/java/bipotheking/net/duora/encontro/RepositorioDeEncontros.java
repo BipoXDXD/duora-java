@@ -106,4 +106,10 @@ public interface RepositorioDeEncontros {
 
   /** Encontros já encerrados vinculados à conta; leitura sem gravação. */
   List<EncontroGravado> encerradosDaConta(ContaId conta);
+
+  /**
+   * Indica se as duas contas dividem um encontro aberto ou encerrado a partir de {@code
+   * limiteEncerramento} (inclusive); leitura sem gravação.
+   */
+  boolean existeEncontroAtivoOuRecente(ContaId uma, ContaId outra, Instant limiteEncerramento);
 }

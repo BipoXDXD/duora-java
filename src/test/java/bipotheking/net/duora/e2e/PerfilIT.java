@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import bipotheking.net.duora.eventos.EntregaEspia;
 import bipotheking.net.duora.perfil.FilaDeFotos;
 import bipotheking.net.duora.perfil.FotoPendente;
 import bipotheking.net.duora.perfil.FotosDeTeste;
+import bipotheking.net.duora.sala.EncontrosDeTeste;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
@@ -19,14 +21,17 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 
 /**
- * A prova da Etapa 3: quem não é o titular vê a silhueta ou a foto borrada, nunca a nítida; o
- * titular vê a nítida, já com o EXIF aplicado. Servidor, banco e armazém de imagens de verdade; só
- * a moderação é feita pelo teste, direto na {@link FilaDeFotos}.
+ * A prova da Etapa 3 com a regra P3 da Etapa 5: titular vê a nítida com EXIF aplicado, parceiro do
+ * encontro vê silhueta/borrada (nunca a nítida) e estranho recebe 404. Servidor, banco e armazém de
+ * imagens de verdade; só a moderação é feita pelo teste, direto na {@link FilaDeFotos}.
  */
+@Import(EncontrosDeTeste.class)
 class PerfilIT extends ContaE2eBase {
 
   private static final LocalDate NASCIMENTO_DE_ADULTO = LocalDate.of(1990, 5, 10);
@@ -37,9 +42,16 @@ class PerfilIT extends ContaE2eBase {
   @Autowired private ContasDeTeste contas;
   @Autowired private FilaDeFotos fila;
   @Autowired private FotosDeTeste fotos;
+  @Autowired private EncontrosDeTeste encontros;
+  @Autowired private EntregaEspia entrega;
+
+  @BeforeEach
+  void limparEntrega() {
+    entrega.esquecer();
+  }
 
   @Test
-  void perfilBorradoParaTerceirosENitidoParaOTitular(Participantes participantes) {
+  void perfilBorradoParaParENitidoParaOTitularEEstranhoRecebe404(Participantes participantes) {
     ContaDeTeste contaDaAna = contas.criarVerificada();
     PerfilPagina ana = entrar(participantes, contaDaAna);
     ana.abrirMeuPerfil(raiz());
@@ -51,7 +63,9 @@ class PerfilIT extends ContaE2eBase {
     assertThat(ana.page().getByText("Aguardando aprovação. Até lá, os outros veem uma silhueta."))
         .isVisible();
 
-    PerfilPagina bia = entrar(participantes, contas.criarAtiva());
+    ContaDeTeste contaDaBia = contas.criar("Bia", NASCIMENTO_DE_ADULTO);
+    encontros.parear(contaDaAna, contaDaBia);
+    PerfilPagina bia = entrar(participantes, contaDaBia);
     bia.abrirPerfilDe(raiz(), contaDaAna.id());
     assertThat(titulo(bia.page())).hasText("Ana");
     assertThat(bia.silhueta()).isVisible();
@@ -63,11 +77,21 @@ class PerfilIT extends ContaE2eBase {
     Locator borrada = bia.foto("Ana");
     assertThat(borrada).hasAttribute("src", Pattern.compile("/borrada$"));
     assertThat(PerfilPagina.dimensoes(borrada)[0]).isPositive();
-    String nitidaDaAna =
-        Objects.requireNonNull(borrada.getAttribute("src")).replaceFirst("/borrada$", "/nitida");
+    String urlBorradaDaAna = Objects.requireNonNull(borrada.getAttribute("src"));
+    String nitidaDaAna = urlBorradaDaAna.replaceFirst("/borrada$", "/nitida");
     assertThat(bia.page().request().get(absoluta(nitidaDaAna)).status()).isEqualTo(404);
     assertThat(bia.page().getByText("Verificado", new Page.GetByTextOptions().setExact(true)))
         .isVisible();
+
+    PerfilPagina estranho = entrar(participantes, contas.criarAtiva());
+    assertThat(
+            estranho
+                .page()
+                .request()
+                .get(raiz() + "api/perfis/" + contaDaAna.id().valor())
+                .status())
+        .isEqualTo(404);
+    assertThat(estranho.page().request().get(absoluta(urlBorradaDaAna)).status()).isEqualTo(404);
 
     ana.page().reload();
     Locator nitida = ana.foto("Ana");
