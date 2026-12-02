@@ -17,4 +17,8 @@ public class ConsultaDeEncontros {
   public SituacaoDoEncontro situacaoParaChat(ContaId conta) {
     return encontros.situacaoParaChat(Objects.requireNonNull(conta));
   }
+
+  public SituacaoDoEncontro situacaoParaChatEmEscrita(ContaId conta) {
+    return encontros.situacaoParaChatCompartilhada(Objects.requireNonNull(conta));
+  }
 }

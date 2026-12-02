@@ -172,4 +172,38 @@ describe("ChatDoEncontro", () => {
       expect.objectContaining({ method: "GET" }),
     );
   });
+
+  it("mensagemDeImagemRenderizaBorradaEDenunciarChamaCallback", async () => {
+    const usuario = userEvent.setup();
+    const falso = canalFalso();
+    const aoDenunciarImagem = vi.fn();
+    const imagemMsg: MensagemDoEncontro = {
+      id: "55555555-5555-4000-8000-555555555555",
+      seq: 7,
+      minha: false,
+      tipo: "IMAGEM",
+      segmentos: [],
+      imagem: {
+        id: "66666666-6666-4000-8000-666666666666",
+        urlBorrada: "/api/encontro/imagens/66666666-6666-4000-8000-666666666666/borrada",
+        urlNitida: "/api/encontro/imagens/66666666-6666-4000-8000-666666666666/nitida",
+        largura: 800,
+        altura: 1200,
+      },
+      criadaEm: "2026-11-22T12:00:00Z",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(respostaJson({ mensagens: [imagemMsg] }));
+
+    render(<ChatDoEncontro canalEventos={falso.canal} aoDenunciarImagem={aoDenunciarImagem} />);
+
+    const img = await screen.findByRole("img");
+    expect(img).toHaveAttribute("src", imagemMsg.imagem?.urlBorrada);
+
+    await usuario.click(screen.getByRole("button", { name: "Ver imagem" }));
+    expect(img).toHaveAttribute("src", imagemMsg.imagem?.urlNitida);
+
+    await usuario.click(screen.getByRole("button", { name: "Denunciar imagem" }));
+    expect(aoDenunciarImagem).toHaveBeenCalledWith("66666666-6666-4000-8000-666666666666");
+  });
 });

@@ -108,10 +108,9 @@ public class ImagensDoEncontro {
     exigirHabilitadasAntesDoProcessamento(sessao);
     limiteDeTaxa.consumir(REGRA_LIMITE, sessao.conta().valor().toString());
     try (ImagemProcessada processada = processador.processar(new ByteArrayInputStream(arquivo))) {
-      try {
-        moderacao.avaliar(processada.paraModeracao());
-      } catch (RuntimeException erro) {
-        LOG.warn("Moderação automática falhou ao avaliar imagem do encontro", erro);
+      ModeracaoDeImagem.Veredito veredito = avaliarModeracao(processada);
+      if (veredito == ModeracaoDeImagem.Veredito.SINALIZADA) {
+        throw CodigoChat.IMAGEM_RECUSADA.erro();
       }
       try {
         return Objects.requireNonNull(
@@ -120,6 +119,15 @@ public class ImagensDoEncontro {
         LOG.error("O armazém de imagens não guardou a imagem do encontro", erro);
         throw new ErroDeNegocio(CodigoWeb.PROCESSAMENTO_INDISPONIVEL, MENSAGEM_INDISPONIVEL);
       }
+    }
+  }
+
+  private ModeracaoDeImagem.Veredito avaliarModeracao(ImagemProcessada processada) {
+    try {
+      return moderacao.avaliar(processada.paraModeracao());
+    } catch (RuntimeException erro) {
+      LOG.warn("Moderação automática falhou ao avaliar imagem do encontro", erro);
+      return ModeracaoDeImagem.Veredito.INDISPONIVEL;
     }
   }
 
@@ -142,7 +150,9 @@ public class ImagensDoEncontro {
   }
 
   public void ocultarPara(UUID imagemId, ContaId conta) {
-    imagens.ocultarPara(Objects.requireNonNull(imagemId), Objects.requireNonNull(conta));
+    Objects.requireNonNull(imagemId);
+    Objects.requireNonNull(conta);
+    transacao.executeWithoutResult(status -> imagens.ocultarPara(imagemId, conta));
   }
 
   private void exigirHabilitadasAntesDoProcessamento(SessaoAtiva sessao) {
@@ -154,7 +164,8 @@ public class ImagensDoEncontro {
 
   private MensagemVisao gravarNaTransacao(SessaoAtiva sessao, ImagemProcessada processada) {
     sessoes.conferir(sessao);
-    SituacaoDoEncontro.EmAndamento andamento = exigirComImagensHabilitadas(sessao.conta());
+    SituacaoDoEncontro.EmAndamento andamento =
+        exigirComImagensHabilitadas(encontros.situacaoParaChatEmEscrita(sessao.conta()));
     limitesDeContaNova.consumir(sessao.conta(), TipoDeLimiteNovo.IMAGEM);
 
     Instant agora = relogio.instant();
@@ -190,8 +201,12 @@ public class ImagensDoEncontro {
   }
 
   private SituacaoDoEncontro.EmAndamento exigirComImagensHabilitadas(ContaId conta) {
+    return exigirComImagensHabilitadas(encontros.situacaoParaChat(conta));
+  }
+
+  private SituacaoDoEncontro.EmAndamento exigirComImagensHabilitadas(SituacaoDoEncontro situacao) {
     SituacaoDoEncontro.EmAndamento andamento =
-        switch (encontros.situacaoParaChat(conta)) {
+        switch (situacao) {
           case SituacaoDoEncontro.EmAndamento ativo -> ativo;
           case SituacaoDoEncontro.SemChat _ -> throw CodigoChat.ENCONTRO_SEM_CHAT.erro();
           case SituacaoDoEncontro.ForaDeEncontro _ -> throw CodigoEncontro.FORA_DE_ENCONTRO.erro();

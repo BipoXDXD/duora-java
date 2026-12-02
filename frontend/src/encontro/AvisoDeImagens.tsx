@@ -1,4 +1,4 @@
-import { type ReactElement, type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, seDisponivel } from "../componentes/estilos";
 
 export interface PropsAvisoDeImagens {
@@ -8,16 +8,66 @@ export interface PropsAvisoDeImagens {
   aoFechar: () => void;
 }
 
+function ConteudoDoAviso({
+  idDoTexto,
+  cancelarRef,
+  enviando,
+  aoPermitir,
+  aoCancelar,
+}: {
+  idDoTexto: string;
+  cancelarRef: RefObject<HTMLButtonElement | null>;
+  enviando: boolean;
+  aoPermitir: () => void;
+  aoCancelar: () => void;
+}): ReactElement {
+  const [entendi, definirEntendi] = useState(false);
+  const idDaCaixa = useId();
+  const indisponivel = !entendi || enviando;
+
+  return (
+    <>
+      <p id={idDoTexto} className="mt-(--e-3) mb-0 text-texto-2 leading-[1.5]">
+        As imagens só ligam quando os dois aceitam, chegam borradas para proteger você, podem ser desligadas a qualquer
+        hora e qualquer imagem pode ser denunciada.
+      </p>
+      <label htmlFor={idDaCaixa} className="mt-(--e-4) flex items-start gap-(--e-3) cursor-pointer">
+        <input
+          id={idDaCaixa}
+          type="checkbox"
+          checked={entendi}
+          onChange={(evento) => {
+            definirEntendi(evento.target.checked);
+          }}
+          className="mt-1 h-[20px] w-[20px] accent-ambar cursor-pointer"
+        />
+        <span>Entendi as regras</span>
+      </label>
+      <div className="mt-(--e-6) flex flex-wrap justify-end gap-(--e-3)">
+        <button ref={cancelarRef} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={aoCancelar}>
+          Cancelar
+        </button>
+        <button
+          type="button"
+          className={BOTAO_PRIMARIO}
+          aria-disabled={indisponivel ? true : undefined}
+          onClick={seDisponivel(indisponivel, aoPermitir)}
+        >
+          {enviando ? "Permitindo…" : "Permitir"}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** Aviso obrigatório antes de habilitar envio de imagens no encontro. */
 export function AvisoDeImagens({ aberto, enviando = false, aoPermitir, aoFechar }: PropsAvisoDeImagens): ReactElement {
-  const [entendi, definirEntendi] = useState(false);
   const dialogo = useRef<HTMLDialogElement>(null);
   const cancelarRef = useRef<HTMLButtonElement>(null);
   const origem = useRef<HTMLElement | null>(null);
   const abertoAtual = useRef(aberto);
   const idDoTitulo = useId();
   const idDoTexto = useId();
-  const idDaCaixa = useId();
 
   useEffect(() => {
     abertoAtual.current = aberto;
@@ -34,19 +84,13 @@ export function AvisoDeImagens({ aberto, enviando = false, aoPermitir, aoFechar 
     }
   }, [aberto]);
 
-  function fechar() {
-    definirEntendi(false);
-    aoFechar();
-  }
-
   function aoPedirParaFechar(evento: SyntheticEvent<HTMLDialogElement>) {
     evento.preventDefault();
-    fechar();
+    aoFechar();
   }
 
   function aoFecharDialogo() {
     if (abertoAtual.current) {
-      definirEntendi(false);
       aoFechar();
     }
     const ativo = document.activeElement;
@@ -56,8 +100,6 @@ export function AvisoDeImagens({ aberto, enviando = false, aoPermitir, aoFechar 
     }
     origem.current = null;
   }
-
-  const indisponivel = !entendi || enviando;
 
   return (
     <dialog
@@ -76,37 +118,13 @@ export function AvisoDeImagens({ aberto, enviando = false, aoPermitir, aoFechar 
         Permitir envio de imagens
       </h2>
       {aberto && (
-        <>
-          <p id={idDoTexto} className="mt-(--e-3) mb-0 text-texto-2 leading-[1.5]">
-            As imagens só ligam quando os dois aceitam, chegam borradas para proteger você, podem ser desligadas a
-            qualquer hora e qualquer imagem pode ser denunciada.
-          </p>
-          <label htmlFor={idDaCaixa} className="mt-(--e-4) flex items-start gap-(--e-3) cursor-pointer">
-            <input
-              id={idDaCaixa}
-              type="checkbox"
-              checked={entendi}
-              onChange={(evento) => {
-                definirEntendi(evento.target.checked);
-              }}
-              className="mt-1 h-[20px] w-[20px] accent-ambar cursor-pointer"
-            />
-            <span>Entendi as regras</span>
-          </label>
-          <div className="mt-(--e-6) flex flex-wrap justify-end gap-(--e-3)">
-            <button ref={cancelarRef} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={fechar}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className={BOTAO_PRIMARIO}
-              aria-disabled={indisponivel ? true : undefined}
-              onClick={seDisponivel(indisponivel, aoPermitir)}
-            >
-              {enviando ? "Permitindo…" : "Permitir"}
-            </button>
-          </div>
-        </>
+        <ConteudoDoAviso
+          idDoTexto={idDoTexto}
+          cancelarRef={cancelarRef}
+          enviando={enviando}
+          aoPermitir={aoPermitir}
+          aoCancelar={aoFechar}
+        />
       )}
     </dialog>
   );

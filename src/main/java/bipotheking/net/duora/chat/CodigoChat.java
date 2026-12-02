@@ -14,7 +14,11 @@ public enum CodigoChat implements CodigoDeErro {
       TipoDeErro.CONFLITO,
       "Imagens desligadas",
       "As imagens só são liberadas quando os dois permitem."),
-  IMAGEM_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Imagem inexistente", "Esta imagem não existe.");
+  IMAGEM_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Imagem inexistente", "Esta imagem não existe."),
+  IMAGEM_RECUSADA(
+      TipoDeErro.REGRA_DE_NEGOCIO,
+      "Imagem recusada",
+      "Esta imagem parece violar as regras e não foi enviada.");
 
   private final TipoDeErro tipo;
   private final String titulo;

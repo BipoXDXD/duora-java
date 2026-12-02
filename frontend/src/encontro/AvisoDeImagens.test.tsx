@@ -50,5 +50,10 @@ describe("AvisoDeImagens", () => {
     await usuario.click(permitir);
     expect(aoPermitir).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await usuario.click(screen.getByRole("button", { name: "Permitir imagens" }));
+    const dialogoReaberto = screen.getByRole("dialog", { name: "Permitir envio de imagens" });
+    expect(within(dialogoReaberto).getByRole("checkbox", { name: "Entendi as regras" })).not.toBeChecked();
+    expect(within(dialogoReaberto).getByRole("button", { name: "Permitir" })).toHaveAttribute("aria-disabled", "true");
   });
 });

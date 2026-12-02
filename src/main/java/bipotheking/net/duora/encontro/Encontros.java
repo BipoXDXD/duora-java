@@ -394,8 +394,19 @@ class Encontros {
   }
 
   SituacaoDoEncontro situacaoParaChat(ContaId conta) {
+    return situacaoParaChat(conta, false);
+  }
+
+  SituacaoDoEncontro situacaoParaChatCompartilhada(ContaId conta) {
+    return situacaoParaChat(conta, true);
+  }
+
+  private SituacaoDoEncontro situacaoParaChat(ContaId conta, boolean travaCompartilhada) {
     Instant agora = tempo.agora();
-    Optional<EncontroGravado> encontrado = encontrosRepo.ativoDe(conta);
+    Optional<EncontroGravado> encontrado =
+        travaCompartilhada
+            ? encontrosRepo.ativoDeParaLeituraCompartilhada(conta)
+            : encontrosRepo.ativoDe(conta);
     if (encontrado.isEmpty()) {
       return encontrosRepo.existeEncerradoRecente(conta, agora.minus(Duration.ofHours(24)))
           ? new SituacaoDoEncontro.SemChat()

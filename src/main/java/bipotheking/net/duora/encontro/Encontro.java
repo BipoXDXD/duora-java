@@ -919,9 +919,11 @@ final class Encontro {
     return switch (RegrasDoEncontro.consentirImagens(
         retratoDoEncontro(base), quem, aceito, agora, limitesDoEncontro)) {
       case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
-        consentimentoDeImagens.clear();
-        consentimentoDeImagens.addAll(novo.consentimentoDeImagens());
-        publicar(base, true, agora, true);
+        if (!consentimentoDeImagens.equals(novo.consentimentoDeImagens())) {
+          consentimentoDeImagens.clear();
+          consentimentoDeImagens.addAll(novo.consentimentoDeImagens());
+          publicar(base, true, agora, true);
+        }
         yield visao(base, quem, agora);
       }
       case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();

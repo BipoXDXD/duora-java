@@ -19,6 +19,7 @@ import bipotheking.net.duora.web.Variante;
 import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -112,6 +113,35 @@ class RetencaoDasImagensDoEncontroTest extends BancoDeTeste {
     assertThat(politica.expirar(relogio.instant().minus(politica.prazo()))).isZero();
     assertThat(contarImagens(encontroId)).isOne();
     assertThat(armazem.ler("encontro", imagemId, Variante.NITIDA)).isPresent();
+  }
+
+  @Test
+  void milDuzentasImagensSaemEmLotes() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    String encontroId = iniciarComImagens(ana, bia);
+    sair(ana);
+
+    jdbc.sql(
+            """
+            insert into imagem_encontro
+                (id, encontro_id, autor, largura, altura, criada_em, versao)
+            select
+                gen_random_uuid(), :encontro, :autor, 800, 1200, :agora, 0
+            from generate_series(1, 1200)
+            """)
+        .param("encontro", UUID.fromString(encontroId))
+        .param("autor", ana.id().valor())
+        .param("agora", relogio.instant().atOffset(ZoneOffset.UTC))
+        .update();
+
+    relogio.avancar(Duration.ofDays(31));
+
+    PoliticaDeRetencao politica = politica();
+    assertThat(politica.tamanho()).isEqualTo(1200L);
+    assertThat(politica.expirar(relogio.instant().minus(politica.prazo()))).isEqualTo(1200);
+    assertThat(politica.tamanho()).isZero();
+    assertThat(contarImagens(encontroId)).isZero();
   }
 
   private PoliticaDeRetencao politica() {

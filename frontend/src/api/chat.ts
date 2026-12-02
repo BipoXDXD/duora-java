@@ -45,7 +45,7 @@ const EsquemaMensagens = v.strictObject({
 });
 
 const EsquemaConsentimento = v.object({
-  imagens: v.object({
+  imagens: v.strictObject({
     voce: v.boolean(),
     parceiro: v.boolean(),
     habilitadas: v.boolean(),

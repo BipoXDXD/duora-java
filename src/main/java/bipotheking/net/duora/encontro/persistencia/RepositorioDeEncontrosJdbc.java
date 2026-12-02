@@ -344,6 +344,18 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   }
 
   @Override
+  public Optional<EncontroGravado> ativoDeParaLeituraCompartilhada(ContaId conta) {
+    exigirTransacao();
+    Objects.requireNonNull(conta);
+    return jdbc.sql(
+            COLUNAS_CONTA
+                + " where p.conta_id = :conta and p.ativo and e.encerrado_em is null for share of e")
+        .param("conta", conta.valor())
+        .query(this::ler)
+        .optional();
+  }
+
+  @Override
   public Optional<EncontroGravado> porConvite(String conviteResumo) {
     Objects.requireNonNull(conviteResumo);
     return jdbc.sql(COLUNAS + " where convite_resumo = :resumo and encerrado_em is null")
