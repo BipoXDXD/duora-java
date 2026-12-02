@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useRef, useState } from "react";
 import { apiDoEncontro, type ApiDoCenario, ErroApi } from "../api/cliente";
 import { criarPolling as criarPollingPadrao, type GanchosDoPolling, type Polling } from "../api/polling";
 import type { CenarioFront } from "../cenario/tipos";
@@ -273,7 +273,7 @@ export interface RetornoUseEncontro {
   sessao: Sessao;
   estado: EstadoDaSessao;
   refCena: React.RefObject<CenaRef | null>;
-  refAviso: React.RefObject<HTMLParagraphElement | null>;
+  refAviso: Ref<HTMLParagraphElement>;
   avisar: (texto: string) => void;
   recarregar: () => void;
   navegar: (caminho: string) => void;
@@ -290,7 +290,6 @@ export function useEncontro({
   canalEventos = canal,
   aoNavegar = redirecionarPadrao,
 }: OpcoesUseEncontro): RetornoUseEncontro {
-  const refAviso = useRef<HTMLParagraphElement>(null);
   const refCena = useRef<CenaRef>(null);
   const navegarRef = useRef(aoNavegar);
   const parceiroRef = useRef<string | null>(null);
@@ -316,11 +315,14 @@ export function useEncontro({
     };
   });
 
-  useLayoutEffect(() => {
-    if (refAviso.current !== null) {
-      aviso.ligar(refAviso.current);
-    }
-  }, [aviso]);
+  const refAviso = useCallback(
+    (el: HTMLParagraphElement | null) => {
+      if (el !== null) {
+        aviso.ligar(el);
+      }
+    },
+    [aviso],
+  );
 
   useEffect(() => {
     navegarRef.current = aoNavegar;

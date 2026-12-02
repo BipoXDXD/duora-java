@@ -116,4 +116,82 @@ describe("TelaDoEncontro", () => {
     expect(screen.getByRole("button", { name: "Denunciar" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Bloquear" })).toBeVisible();
   });
+
+  it("anunciaNoNovoAvisoAposSairDeCarregando", async () => {
+    const { canal, emitir } = canalFalso();
+    let resolverSala!: (valor: Awaited<ReturnType<ApiDoCenario["obterSala"]>>) => void;
+    const api: ApiDoCenario = {
+      obterSala: vi.fn<ApiDoCenario["obterSala"]>(
+        () =>
+          new Promise((resolve) => {
+            resolverSala = resolve;
+          }),
+      ),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn(),
+    };
+
+    const { container } = render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} />);
+    expect(screen.getByText("Procurando seu terraço…")).toBeVisible();
+    const avisoInicial = container.querySelector("#aviso");
+    expect(avisoInicial).not.toBeNull();
+
+    await act(async () => {
+      resolverSala({ naoMudou: false, visao: VISAO, etag: '"e1"' });
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByRole("button", { name: "Sair" })).toBeVisible();
+    const avisoDaMontagem = container.querySelector("#aviso");
+    expect(avisoDaMontagem).not.toBeNull();
+    expect(avisoDaMontagem).not.toBe(avisoInicial);
+
+    act(() => {
+      emitir("encontro.estado", {
+        ...VISAO,
+        versao: 2,
+        pecas: [
+          { peca: "telescopio", assento: "A", lugar: null, lugaresPermitidos: ["C1"] },
+          { peca: "banco", assento: "B", lugar: "C2" },
+        ],
+      });
+    });
+
+    expect(avisoDaMontagem).toHaveTextContent("Bia colocou o banco: centro, à direita.");
+  });
+
+  it("desligaBotaoDeSomAoEncerrar", async () => {
+    const usuario = userEvent.setup();
+    const { canal } = canalFalso();
+    const api: ApiDoCenario = {
+      obterSala: vi.fn().mockResolvedValue({ naoMudou: false, visao: VISAO, etag: '"e1"' }),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const { container } = render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} />);
+
+    expect(await screen.findByRole("button", { name: "Sair" })).toBeVisible();
+    const botaoSom = screen.getByRole("button", { name: /Som/i });
+    await usuario.click(botaoSom);
+    expect(botaoSom).toHaveAttribute("aria-pressed", "true");
+
+    await usuario.click(screen.getByRole("button", { name: "Sair" }));
+    await usuario.click(screen.getByRole("button", { name: "Sair agora" }));
+
+    expect(await screen.findByRole("heading", { name: "O encontro terminou." })).toBeVisible();
+    const somEncerrado = container.querySelector("#som");
+    expect(somEncerrado).toHaveAttribute("aria-pressed", "false");
+    expect(somEncerrado).toHaveAttribute("hidden");
+  });
 });
