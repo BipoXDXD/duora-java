@@ -851,51 +851,53 @@ final class Encontro {
   }
 
   Visao pedirEncerramento(Assento quem) {
-    Instant agora;
-    Retrato atual;
     trava.lock();
     try {
-      agora = relogio.instant();
-      Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
-      switch (RegrasDoEncontro.pedirEncerramento(
-          retratoDoEncontro(base), quem, agora, limitesDoEncontro)) {
-        case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
-          this.faseNativa = novo.fase();
-          atual = base;
-          publicar(atual, true, agora, true);
-        }
-        case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();
-      }
-      return visao(atual, quem, agora);
+      return aplicarPedidoEncerramento(quem);
     } finally {
       trava.unlock();
     }
   }
 
+  private Visao aplicarPedidoEncerramento(Assento quem) {
+    Instant agora = relogio.instant();
+    Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
+    return switch (RegrasDoEncontro.pedirEncerramento(
+        retratoDoEncontro(base), quem, agora, limitesDoEncontro)) {
+      case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
+        this.faseNativa = novo.fase();
+        publicar(base, true, agora, true);
+        yield visao(base, quem, agora);
+      }
+      case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();
+    };
+  }
+
   Optional<Visao> responderPedido(Assento quem, boolean aceito) {
-    Instant agora;
-    Retrato atual;
     trava.lock();
     try {
-      agora = relogio.instant();
-      Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
-      switch (RegrasDoEncontro.responderPedido(
-          retratoDoEncontro(base), quem, aceito, agora, limitesDoEncontro)) {
-        case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
-          if (novo.fase() instanceof Encerrado fim) {
-            encerrarInterno(base, fim, sqlMotivo(fim.motivo()), Optional.empty(), false, false);
-            return Optional.empty();
-          }
-          this.faseNativa = novo.fase();
-          atual = base;
-          publicar(atual, true, agora, true);
-        }
-        case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();
-      }
-      return Optional.of(visao(atual, quem, agora));
+      return aplicarRespostaPedido(quem, aceito);
     } finally {
       trava.unlock();
     }
+  }
+
+  private Optional<Visao> aplicarRespostaPedido(Assento quem, boolean aceito) {
+    Instant agora = relogio.instant();
+    Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
+    return switch (RegrasDoEncontro.responderPedido(
+        retratoDoEncontro(base), quem, aceito, agora, limitesDoEncontro)) {
+      case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
+        if (novo.fase() instanceof Encerrado fim) {
+          encerrarInterno(base, fim, sqlMotivo(fim.motivo()), Optional.empty(), false, false);
+          yield Optional.empty();
+        }
+        this.faseNativa = novo.fase();
+        publicar(base, true, agora, true);
+        yield Optional.of(visao(base, quem, agora));
+      }
+      case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();
+    };
   }
 
   /** Encerra a sala para as duas pessoas. Sair de sala já encerrada não muda nada. */
@@ -1046,28 +1048,30 @@ final class Encontro {
    * antes de publicar o novo retrato em memória.
    */
   private Visao agir(Assento quem, BiFunction<Estado, Instant, Decisao> regra) {
-    Instant agora;
-    Retrato atual;
     trava.lock();
     try {
-      agora = relogio.instant();
-      Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
-      switch (regra.apply(base.estado(), agora)) {
-        case Decisao.Aceita(Estado novo) -> {
-          atual = comAberturaAvancada(base.comAcao(novo, agora), agora);
-          publicar(atual, precisavaPersistir(atual), agora, true);
-        }
-        case Decisao.Recusada(Recusa recusa) -> {
-          if (!deContas()) {
-            retrato = base;
-          }
-          throw recusar(recusa, base, quem, agora);
-        }
-      }
-      return visao(atual, quem, agora);
+      return aplicarRegra(quem, regra);
     } finally {
       trava.unlock();
     }
+  }
+
+  private Visao aplicarRegra(Assento quem, BiFunction<Estado, Instant, Decisao> regra) {
+    Instant agora = relogio.instant();
+    Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
+    return switch (regra.apply(base.estado(), agora)) {
+      case Decisao.Aceita(Estado novo) -> {
+        Retrato atual = comAberturaAvancada(base.comAcao(novo, agora), agora);
+        publicar(atual, precisavaPersistir(atual), agora, true);
+        yield visao(atual, quem, agora);
+      }
+      case Decisao.Recusada(Recusa recusa) -> {
+        if (!deContas()) {
+          retrato = base;
+        }
+        throw recusar(recusa, base, quem, agora);
+      }
+    };
   }
 
   private void publicar(Retrato novo, boolean gravar, Instant agora, boolean emitirEstado) {

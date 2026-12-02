@@ -424,6 +424,24 @@ class EncerramentoApiTest extends BancoDeTeste {
     assertThat(contagemMetrica("TEMPO_ESGOTADO")).isEqualTo(tempoAntes + 2.0);
   }
 
+  @Test
+  void relogioDosEncontrosPreservaPresentesParaAcompanharAposCancelarPorAusencia()
+      throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    String id = pares.parear(ana, bia);
+    consultar(ana).andExpect(status().isOk());
+
+    relogio.avancar(Duration.ofSeconds(61));
+    relogioDosEncontros.verificar();
+
+    assertThat(motivoSql(id)).isEqualTo("CANCELADA");
+    assertThat(encontros.acompanhar(id, List.of(ana.id(), bia.id())))
+        .contains(
+            new bipotheking.net.duora.sala.AberturaDeEncontro.AcompanhamentoDoEncontro(
+                false, true, java.util.Set.of(ana.id())));
+  }
+
   private void entrarPareadaDireta(ContaDeTeste a, String apelidoA, ContaDeTeste b, String apelidoB)
       throws Exception {
     encontros.criarPareada(

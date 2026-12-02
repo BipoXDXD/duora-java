@@ -575,7 +575,10 @@ class Encontros {
     return encontrosRepo
         .porId(id)
         .map(g -> {
-          Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+          Map<Assento, Presenca> presencas =
+              g.encerradoEm().isPresent()
+                  ? encontrosRepo.historicoPresencas(g.id())
+                  : encontrosRepo.presencas(g.id());
           Set<ContaId> presentes = new HashSet<>();
           for (ContaId conta : contas) {
             if (presenteNoRegistro(g, presencas, conta)) {

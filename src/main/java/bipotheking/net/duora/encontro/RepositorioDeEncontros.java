@@ -75,6 +75,9 @@ public interface RepositorioDeEncontros {
   /** Presenças ativas do encontro; leitura sem gravação. */
   Map<Assento, Presenca> presencas(String id);
 
+  /** Presenças registradas do encontro, inclusive após encerramento; leitura sem gravação. */
+  Map<Assento, Presenca> historicoPresencas(String id);
+
   /** Desativa todas as participações do encontro, conservando o vínculo histórico. */
   void sairTodos(String id);
 

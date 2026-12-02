@@ -483,6 +483,41 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void encontroCanceladoPorAusenciaAntesDoCicloDevolveOPresenteERemoveOAusente() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    // Expira primeiro via GET /api/encontro antes do ciclo de pareamento rodar.
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
+
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    assertThat(
+            jdbc.sql("select count(*) from participante_encontro where encontro_id = :id and ativo")
+                .param("id", UUID.fromString(encontro))
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(abertura.acompanhar(encontro, List.of(ana.id(), bia.id())))
+        .contains(new AberturaDeEncontro.AcompanhamentoDoEncontro(false, true, Set.of(ana.id())));
+
+    ciclo.executar();
+
+    assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
+    assertThat(linha(ana)).isPresent();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO.minusSeconds(60), INICIO, false));
+  }
+
+  @Test
   void encontroSumidoDevolveOsDois() {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);

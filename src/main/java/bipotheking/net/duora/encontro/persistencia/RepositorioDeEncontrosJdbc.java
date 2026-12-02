@@ -239,17 +239,28 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
 
   @Override
   public Map<Assento, Presenca> presencas(String id) {
+    return carregarPresencas(id, true);
+  }
+
+  @Override
+  public Map<Assento, Presenca> historicoPresencas(String id) {
+    return carregarPresencas(id, false);
+  }
+
+  private Map<Assento, Presenca> carregarPresencas(String id, boolean somenteAtivos) {
     UUID encontroId = uuidOpcional(id);
     if (encontroId == null) {
       return Map.of();
     }
+    String filtroAtivo = somenteAtivos ? " and ativo" : "";
     Map<Assento, Presenca> mapa = new EnumMap<>(Assento.class);
     jdbc.sql(
             """
             select assento, chegou_em, ultimo_contato
             from participante_encontro
-            where encontro_id = :id and ativo
-            """)
+            where encontro_id = :id\
+            """
+                + filtroAtivo)
         .param("id", encontroId)
         .query((rs, _) -> {
           Assento assento = Assento.valueOf(rs.getString("assento").trim());

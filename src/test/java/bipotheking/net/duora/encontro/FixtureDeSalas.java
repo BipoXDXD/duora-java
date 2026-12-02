@@ -231,6 +231,22 @@ final class FixtureDeSalas {
 
     @Override
     public Map<Assento, Presenca> presencas(String id) {
+      Map<Assento, Presenca> resultado = new EnumMap<>(Assento.class);
+      Map<ContaId, Assento> ativosDoEncontro = ativos.getOrDefault(id, Map.of());
+      Map<Assento, Presenca> registradas = presencas.getOrDefault(id, Map.of());
+      ativosDoEncontro
+          .values()
+          .forEach(assento -> {
+            Presenca p = registradas.get(assento);
+            if (p != null) {
+              resultado.put(assento, p);
+            }
+          });
+      return Map.copyOf(resultado);
+    }
+
+    @Override
+    public Map<Assento, Presenca> historicoPresencas(String id) {
       return Map.copyOf(presencas.getOrDefault(id, Map.of()));
     }
 
@@ -242,7 +258,15 @@ final class FixtureDeSalas {
     @Override
     public void apagarParticipacaoDaConta(ContaId conta) {
       ativos.values().forEach(contas -> contas.remove(conta));
-      historico.values().forEach(contas -> contas.remove(conta));
+      historico.forEach((id, contas) -> {
+        Assento assento = contas.remove(conta);
+        if (assento != null) {
+          Map<Assento, Presenca> mapa = presencas.get(id);
+          if (mapa != null) {
+            mapa.remove(assento);
+          }
+        }
+      });
     }
 
     @Override
