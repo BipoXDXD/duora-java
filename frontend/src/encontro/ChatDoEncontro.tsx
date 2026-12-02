@@ -1,6 +1,6 @@
 import { type ReactElement, type SubmitEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { analisarMensagemEvento, enviarMensagem, listarMensagens, type MensagemDoEncontro } from "../api/chat";
-import { ErroHttp } from "../api/http";
+import { ErroHttp, novaChaveDeIdempotencia } from "../api/http";
 import { BOTAO_PRIMARIO, DICA, ENTRADA_DE_TEXTO, ERRO_DE_CAMPO } from "../componentes/estilos";
 import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
@@ -8,6 +8,7 @@ import { AvisoDeSaida } from "./AvisoDeSaida";
 import { MensagemComLinks } from "./MensagemComLinks";
 
 const LIMITE_CODE_POINTS = 500;
+const LIMITE_PAGINA = 100;
 
 export interface PropsDoChatDoEncontro {
   canalEventos?: Canal;
@@ -29,6 +30,26 @@ function contarCodePoints(texto: string): number {
   return Array.from(texto).length;
 }
 
+async function buscarPaginasDepois(
+  depoisInicial: number,
+  sinal: AbortSignal,
+  aoLote: (lote: MensagemDoEncontro[]) => void,
+): Promise<void> {
+  let cursor = depoisInicial;
+  for (let pagina = 0; pagina < 1000; pagina += 1) {
+    const lote = await listarMensagens(cursor, sinal);
+    if (sinal.aborted) {
+      return;
+    }
+    aoLote(lote);
+    const ultimo = lote.at(-1);
+    if (lote.length < LIMITE_PAGINA || ultimo === undefined || ultimo.seq <= cursor) {
+      return;
+    }
+    cursor = ultimo.seq;
+  }
+}
+
 /** Chat de texto do encontro em andamento com SSE, retomada por seq e links com aviso de saída. */
 export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }: PropsDoChatDoEncontro): ReactElement {
   const [mensagens, definirMensagens] = useState<MensagemDoEncontro[]>([]);
@@ -38,6 +59,7 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
   const [linkAberto, definirLinkAberto] = useState<{ url: string; dominio: string } | null>(null);
 
   const maiorSeqRef = useRef(0);
+  const reconexaoControladorRef = useRef<AbortController | null>(null);
   const chavePendenteRef = useRef<{ texto: string; chave: string } | null>(null);
   const campoId = useId();
   const erroId = useId();
@@ -47,14 +69,12 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
     if (novas.length === 0) {
       return;
     }
-    definirMensagens((atual) => {
-      const combinadas = ordenarEDeduplicar(atual, novas);
-      const ultima = combinadas.at(-1);
-      if (ultima !== undefined && ultima.seq > maiorSeqRef.current) {
-        maiorSeqRef.current = ultima.seq;
+    for (const m of novas) {
+      if (m.seq > maiorSeqRef.current) {
+        maiorSeqRef.current = m.seq;
       }
-      return combinadas;
-    });
+    }
+    definirMensagens((atual) => ordenarEDeduplicar(atual, novas));
   }, []);
 
   useEffect(() => {
@@ -62,21 +82,22 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
       return;
     }
     const controlador = new AbortController();
-    void listarMensagens(0, controlador.signal)
-      .then((lista) => {
-        if (!controlador.signal.aborted) {
-          mesclar(lista);
-        }
-      })
-      .catch((falha: unknown) => {
-        if (!controlador.signal.aborted && falha instanceof ErroHttp) {
-          definirErro(falha.mensagem ?? "Não foi possível carregar as mensagens.");
-        }
-      });
+    void buscarPaginasDepois(0, controlador.signal, mesclar).catch((falha: unknown) => {
+      if (!controlador.signal.aborted && falha instanceof ErroHttp) {
+        definirErro(falha.mensagem ?? "Não foi possível carregar as mensagens.");
+      }
+    });
     return () => {
       controlador.abort();
     };
   }, [carregarInicial, mesclar]);
+
+  useEffect(
+    () => () => {
+      reconexaoControladorRef.current?.abort();
+    },
+    [],
+  );
 
   useEvento(
     "chat.encontro.mensagem",
@@ -90,11 +111,10 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
   );
 
   useAoReconectar(() => {
-    void listarMensagens(maiorSeqRef.current)
-      .then((lista) => {
-        mesclar(lista);
-      })
-      .catch(() => undefined);
+    reconexaoControladorRef.current?.abort();
+    const controlador = new AbortController();
+    reconexaoControladorRef.current = controlador;
+    void buscarPaginasDepois(maiorSeqRef.current, controlador.signal, mesclar).catch(() => undefined);
   }, canalEventos);
 
   const textoAparado = texto.trim();
@@ -117,7 +137,7 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
     }
 
     const chave =
-      chavePendenteRef.current?.texto === textoAparado ? chavePendenteRef.current.chave : crypto.randomUUID();
+      chavePendenteRef.current?.texto === textoAparado ? chavePendenteRef.current.chave : novaChaveDeIdempotencia();
     chavePendenteRef.current = { texto: textoAparado, chave };
 
     definirEnviando(true);

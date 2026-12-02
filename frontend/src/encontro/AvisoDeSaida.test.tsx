@@ -61,4 +61,35 @@ describe("AvisoDeSaida", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(origem).toHaveFocus();
   });
+
+  it("urlForaDeHttpNaoRenderizaLink", async () => {
+    const usuario = userEvent.setup();
+    function CenarioInseguro(): ReactElement {
+      const [link, definirLink] = useState<{ url: string; dominio: string } | null>(null);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              definirLink({ url: "javascript:alert(1)", dominio: "exemplo.com" });
+            }}
+          >
+            Abrir inseguro
+          </button>
+          <AvisoDeSaida
+            link={link}
+            aoFechar={() => {
+              definirLink(null);
+            }}
+          />
+        </>
+      );
+    }
+    render(<CenarioInseguro />);
+
+    await usuario.click(screen.getByRole("button", { name: "Abrir inseguro" }));
+    const dialogo = screen.getByRole("dialog", { name: "Você vai sair do Duora" });
+    expect(within(dialogo).getByRole("button", { name: "Voltar" })).toBeVisible();
+    expect(within(dialogo).queryByRole("link")).not.toBeInTheDocument();
+  });
 });

@@ -406,6 +406,28 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
             .single());
   }
 
+  @Override
+  public boolean existeEncerradoRecente(ContaId conta, Instant limiteEncerramento) {
+    Objects.requireNonNull(conta);
+    Objects.requireNonNull(limiteEncerramento);
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                """
+                select exists (
+                  select 1
+                  from participante_encontro p
+                  join encontro e on e.id = p.encontro_id
+                  where p.conta_id = :conta
+                    and e.encerrado_em is not null
+                    and e.encerrado_em >= :limite
+                )
+                """)
+            .param("conta", conta.valor())
+            .param("limite", utc(limiteEncerramento))
+            .query(Boolean.class)
+            .single());
+  }
+
   private void inserirParticipante(UUID encontroId, ContaId conta, Assento assento) {
     try {
       jdbc.sql(

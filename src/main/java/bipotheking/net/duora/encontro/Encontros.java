@@ -27,6 +27,7 @@ import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -396,9 +397,9 @@ class Encontros {
     Instant agora = tempo.agora();
     Optional<EncontroGravado> encontrado = encontrosRepo.ativoDe(conta);
     if (encontrado.isEmpty()) {
-      return encontrosRepo.encerradosDaConta(conta).isEmpty()
-          ? new SituacaoDoEncontro.ForaDeEncontro()
-          : new SituacaoDoEncontro.SemChat();
+      return encontrosRepo.existeEncerradoRecente(conta, agora.minus(Duration.ofHours(24)))
+          ? new SituacaoDoEncontro.SemChat()
+          : new SituacaoDoEncontro.ForaDeEncontro();
     }
     EncontroGravado gravado = encontrado.get();
     Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());

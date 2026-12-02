@@ -137,4 +137,39 @@ describe("ChatDoEncontro", () => {
     expect(cabecalho1).toBeTruthy();
     expect(cabecalho2).toBe(cabecalho1);
   });
+
+  it("carregamentoInicialPaginaAteFim", async () => {
+    const falso = canalFalso();
+    const primeiraPagina = Array.from({ length: 100 }, (_, indice) =>
+      mensagem(
+        `00000000-0000-0000-0000-${String(indice + 1).padStart(12, "0")}`,
+        indice + 1,
+        `m-${String(indice + 1)}`,
+      ),
+    );
+    const segundaPagina = [
+      mensagem("00000000-0000-0000-0000-000000000101", 101, "m-101"),
+      mensagem("00000000-0000-0000-0000-000000000102", 102, "m-102"),
+    ];
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(respostaJson({ mensagens: primeiraPagina }))
+      .mockResolvedValueOnce(respostaJson({ mensagens: segundaPagina }));
+
+    render(<ChatDoEncontro canalEventos={falso.canal} />);
+
+    await screen.findByText("m-102");
+    expect(screen.getAllByRole("listitem")).toHaveLength(102);
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      "/api/encontro/mensagens?depois=0",
+      expect.objectContaining({ method: "GET" }),
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      "/api/encontro/mensagens?depois=100",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
 });

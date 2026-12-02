@@ -280,6 +280,68 @@ class ChatDoEncontroApiTest extends BancoDeTeste {
   }
 
   @Test
+  void textoInvalidoRecebe422() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    entrarNoEncontro(ana, bia);
+
+    enviar(ana, "chave-inv-0001", "   ")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.codigo").value("TEXTO_INVALIDO"));
+    enviar(ana, "chave-inv-0002", "oi\u202Emundo")
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.codigo").value("TEXTO_INVALIDO"));
+    enviar(ana, "chave-inv-0003", "a".repeat(501))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.codigo").value("TEXTO_INVALIDO"));
+  }
+
+  @Test
+  void depoisNegativoRecebe400() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    entrarNoEncontro(ana, bia);
+
+    listar(ana, -1)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.codigo").value("REQUISICAO_INVALIDA"));
+  }
+
+  @Test
+  void semSessaoRecebe401() throws Exception {
+    mvc.perform(
+            post("/api/encontro/mensagens")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .header("Idempotency-Key", "chave-401-0001")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"texto\":\"oi\"}"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.codigo").value("NAO_AUTENTICADO"));
+    mvc.perform(get("/api/encontro/mensagens"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.codigo").value("NAO_AUTENTICADO"));
+  }
+
+  @Test
+  void encontroEncerradoHaMaisDe24hRecebe404() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    entrarNoEncontro(ana, bia);
+
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    relogio.avancar(Duration.ofHours(25));
+
+    enviar(ana, "chave-25h-0001", "oi")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FORA_DE_ENCONTRO"));
+    listar(bia, 0)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FORA_DE_ENCONTRO"));
+  }
+
+  @Test
   void planosDeConsultaUsamIndice() throws Exception {
     ContaDeTeste ana = conta("Ana");
     ContaDeTeste bia = conta("Bia");
@@ -314,8 +376,27 @@ class ChatDoEncontroApiTest extends BancoDeTeste {
               .param("limite", INICIO.atOffset(java.time.ZoneOffset.UTC))
               .query(String.class)
               .list();
+      List<String> planoEncerradoRecente =
+          jdbc.sql(
+                  """
+                  explain (format text)
+                  select exists (
+                    select 1
+                    from participante_encontro p
+                    join encontro e on e.id = p.encontro_id
+                    where p.conta_id = :conta
+                      and e.encerrado_em is not null
+                      and e.encerrado_em >= :limite
+                  )
+                  """)
+              .param("conta", ana.id().valor())
+              .param(
+                  "limite", INICIO.minus(Duration.ofHours(24)).atOffset(java.time.ZoneOffset.UTC))
+              .query(String.class)
+              .list();
       assertThat(String.join("\n", planoListagem)).contains("mensagem_encontro_encontro_seq");
       assertThat(String.join("\n", planoRetencao)).contains("encontro_encerrado_em");
+      assertThat(String.join("\n", planoEncerradoRecente)).contains("participante_encontro_conta");
     });
   }
 

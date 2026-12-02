@@ -112,4 +112,12 @@ public interface RepositorioDeEncontros {
    * limiteEncerramento} (inclusive); leitura sem gravação.
    */
   boolean existeEncontroAtivoOuRecente(ContaId uma, ContaId outra, Instant limiteEncerramento);
+
+  /**
+   * Indica se a conta participou de algum encontro encerrado a partir de {@code limiteEncerramento}
+   * (inclusive); leitura sem gravação.
+   */
+  default boolean existeEncerradoRecente(ContaId conta, Instant limiteEncerramento) {
+    return false;
+  }
 }
