@@ -266,3 +266,11 @@
 - [ ] **Step 4:** rodar gate local em série (1 pesado por vez): `./mvnw -q verify` + `./mvnw -q -Pe2e verify -Dit.test=JornadaDoEncontroIT,RecusaInvisivelIT,SaidaEModeracaoIT,ImagensDoEncontroIT` (Chromium).
   - Expected: exit 0, 0 falhas, 0 skips.
 - [ ] **Step 5 (Gate PR #5B):** revisão independente completa → push da branch `etapa-5b-comunicacao-decisao` → abrir PR #5B → **6/6 jobs verdes no CI** (incluindo 3 navegadores + visual 2+22 + imagem) → merge na `main`.
+
+
+---
+
+## Nota de Execução e Divisão PR #5A vs. PR #5B (Atualizado em 2026-12-02)
+
+- **PR #5A (Tasks 1–4, concluído nesta branch em `JdbcClient`):** V80 em JSONB + write-through ([ADR 0011](../../adr/0011-encontro-em-jsonb-com-write-through.md)), ciclo de vida de 30 min / aviso final / presença 60 s / encerramento por acordo / veto automático de saída e regra de visibilidade P3 (`RelacaoParaFoto` + `Visao.Parceiro.fotoBorradaUrl`).
+- **PR #5B (Tasks 5–8 em diante, próximo PR após merge do PR #5A):** implementação dos módulos novos isolados (`chat`, `moderacao`, `conexao`) já adotando **Spring Data JPA + Hibernate** com os guardrails da [ADR 0012](../../adr/0012-jpa-e-hibernate-em-modulos-novos.md) (`open-in-view=false`, `ddl-auto=validate`, Flyway como autoridade, entidades restritas a `..infra..` + guarda ArchUnit).
