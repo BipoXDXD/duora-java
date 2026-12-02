@@ -4,6 +4,7 @@ import bipotheking.net.duora.encontro.RepositorioDeEncontros;
 import bipotheking.net.duora.encontro.RepositorioDeSalas;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Terraco;
+import bipotheking.net.duora.web.BancoDeInstanciasDeTeste;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.List;
@@ -12,7 +13,6 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Um pool e um grafo de persistência reais por nó; nenhum servidor, scheduler ou cache comum. */
@@ -24,11 +24,12 @@ final class NoDePersistenciaDeTeste implements AutoCloseable {
   private final RetratoJson codec;
   private final RepositorioDeEncontros encontros;
 
-  NoDePersistenciaDeTeste(PostgreSQLContainer banco, String esquema) {
+  NoDePersistenciaDeTeste(BancoDeInstanciasDeTeste banco, String esquema) {
     HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(banco.getJdbcUrl());
-    config.setUsername(banco.getUsername());
-    config.setPassword(banco.getPassword());
+    config.setJdbcUrl(banco.url());
+    if (banco.usuario() != null) config.setUsername(banco.usuario());
+    if (banco.senha() != null) config.setPassword(banco.senha());
+    if (banco.driver() != null) config.setDriverClassName(banco.driver());
     config.setSchema(esquema);
     config.setMaximumPoolSize(3);
     config.setMinimumIdle(0);

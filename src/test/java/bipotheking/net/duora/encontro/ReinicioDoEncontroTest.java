@@ -6,19 +6,21 @@ import bipotheking.net.duora.DuoraApplication;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
+import bipotheking.net.duora.web.BancoDeInstanciasDeTeste;
 import bipotheking.net.duora.web.RelogioDeTeste;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -39,7 +41,6 @@ import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.core.type.classreading.MetadataReaderFactory;
 import org.springframework.core.type.filter.TypeFilter;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,19 +48,22 @@ class ReinicioDoEncontroTest {
   private static final Instant INICIO = Instant.parse("2026-12-01T12:00:00Z");
   private static final LocalDate NASCIMENTO = LocalDate.of(1995, 3, 1);
 
-  private static PostgreSQLContainer banco;
+  private static BancoDeInstanciasDeTeste banco;
+  private static final List<String> esquemas = new ArrayList<>();
 
   @BeforeAll
   static void iniciarBanco() {
-    banco =
-        new PostgreSQLContainer("postgres:18").withDatabaseName("duora_reinicio").withReuse(false);
-    banco.start();
+    banco = BancoDeInstanciasDeTeste.iniciar();
   }
 
   @AfterAll
   static void encerrarBanco() {
     if (banco != null) {
-      banco.stop();
+      try {
+        esquemas.forEach(banco::removerEsquema);
+      } finally {
+        banco.close();
+      }
     }
   }
 
@@ -208,14 +212,9 @@ class ReinicioDoEncontroTest {
     }
   }
 
-  private static String criarEsquema() throws Exception {
-    String esquema = "reinicio_" + UUID.randomUUID().toString().replace("-", "");
-    try (Connection admin =
-            DriverManager.getConnection(
-                banco.getJdbcUrl(), banco.getUsername(), banco.getPassword());
-        var comando = admin.createStatement()) {
-      comando.execute("create schema " + esquema);
-    }
+  private static String criarEsquema() {
+    String esquema = banco.criarEsquema("reinicio");
+    esquemas.add(esquema);
     return esquema;
   }
 
@@ -255,26 +254,29 @@ class ReinicioDoEncontroTest {
 
     Instancia(String esquema, RelogioDeTeste relogio) {
       Map<String, Object> props =
-          Map.ofEntries(
-              Map.entry("spring.main.banner-mode", "off"),
-              Map.entry("spring.docker.compose.enabled", false),
-              Map.entry("server.port", 0),
-              Map.entry("server.address", "127.0.0.1"),
-              Map.entry("spring.datasource.url", banco.getJdbcUrl()),
-              Map.entry("spring.datasource.username", banco.getUsername()),
-              Map.entry("spring.datasource.password", banco.getPassword()),
-              Map.entry("spring.datasource.hikari.maximum-pool-size", 4),
-              Map.entry("spring.datasource.hikari.minimum-idle", 0),
-              Map.entry("spring.datasource.hikari.schema", esquema),
-              Map.entry("spring.datasource.hikari.data-source-properties.currentSchema", esquema),
-              Map.entry("spring.flyway.default-schema", esquema),
-              Map.entry("spring.flyway.schemas", esquema),
-              Map.entry("spring.flyway.create-schemas", false),
-              Map.entry("duora.agendamentos.habilitados", false),
-              Map.entry("duora.cenarios.abertura.maximo", "PT0S"),
-              Map.entry("duora.verificacao.provedor", "falso"),
-              Map.entry("duora.verificacao.documento.provedor", "falso"),
-              Map.entry("duora.imagens.dir", "target/dados-teste/imagens-reinicio"));
+          new HashMap<>(
+              Map.ofEntries(
+                  Map.entry("spring.main.banner-mode", "off"),
+                  Map.entry("spring.docker.compose.enabled", false),
+                  Map.entry("server.port", 0),
+                  Map.entry("server.address", "127.0.0.1"),
+                  Map.entry("spring.datasource.url", banco.url()),
+                  Map.entry("spring.datasource.hikari.maximum-pool-size", 4),
+                  Map.entry("spring.datasource.hikari.minimum-idle", 0),
+                  Map.entry("spring.datasource.hikari.schema", esquema),
+                  Map.entry(
+                      "spring.datasource.hikari.data-source-properties.currentSchema", esquema),
+                  Map.entry("spring.flyway.default-schema", esquema),
+                  Map.entry("spring.flyway.schemas", esquema),
+                  Map.entry("spring.flyway.create-schemas", false),
+                  Map.entry("duora.agendamentos.habilitados", false),
+                  Map.entry("duora.cenarios.abertura.maximo", "PT0S"),
+                  Map.entry("duora.verificacao.provedor", "falso"),
+                  Map.entry("duora.verificacao.documento.provedor", "falso"),
+                  Map.entry("duora.imagens.dir", "target/dados-teste/imagens-reinicio")));
+      if (banco.usuario() != null) props.put("spring.datasource.username", banco.usuario());
+      if (banco.senha() != null) props.put("spring.datasource.password", banco.senha());
+      if (banco.driver() != null) props.put("spring.datasource.driver-class-name", banco.driver());
       contexto =
           new SpringApplicationBuilder(Aplicacao.class)
               .web(WebApplicationType.SERVLET)

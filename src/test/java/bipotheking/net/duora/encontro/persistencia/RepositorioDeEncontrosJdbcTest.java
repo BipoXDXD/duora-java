@@ -19,10 +19,10 @@ import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.perfil.FotoId;
 import bipotheking.net.duora.sala.CodigoSala;
+import bipotheking.net.duora.web.BancoDeInstanciasDeTeste;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,7 +48,6 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Contrato PostgreSQL preparado, ainda sem execução autorizada. O adapter é stub e sua exceção não
@@ -63,21 +62,15 @@ class RepositorioDeEncontrosJdbcTest {
   private static final String PRIMEIRO = "00000000-0000-4000-8000-000000000011";
   private static final String SEGUNDO = "00000000-0000-4000-8000-000000000012";
   private static final String LEGADO = "0123456789abcdef";
-  private static PostgreSQLContainer banco;
+  private static BancoDeInstanciasDeTeste banco;
+  private static String esquema;
   private static NoDePersistenciaDeTeste a;
   private static NoDePersistenciaDeTeste b;
 
   @BeforeAll
   static void iniciarBancoExclusivoQuandoAExecucaoForAutorizada() throws Exception {
-    banco = new PostgreSQLContainer("postgres:18").withDatabaseName("duora_t3").withReuse(false);
-    banco.start();
-    String esquema = "t3_" + UUID.randomUUID().toString().replace("-", "");
-    try (Connection admin =
-            DriverManager.getConnection(
-                banco.getJdbcUrl(), banco.getUsername(), banco.getPassword());
-        var comando = admin.createStatement()) {
-      comando.execute("create schema " + esquema);
-    }
+    banco = BancoDeInstanciasDeTeste.iniciar();
+    esquema = banco.criarEsquema("t3");
     a = new NoDePersistenciaDeTeste(banco, esquema);
     Flyway.configure()
         .dataSource(a.pool())
@@ -116,7 +109,10 @@ class RepositorioDeEncontrosJdbcTest {
           if (a != null) a.close();
         },
         () -> {
-          if (banco != null) banco.stop();
+          if (banco != null && esquema != null) banco.removerEsquema(esquema);
+        },
+        () -> {
+          if (banco != null) banco.close();
         });
   }
 
