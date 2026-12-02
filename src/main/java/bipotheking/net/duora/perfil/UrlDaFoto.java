@@ -24,7 +24,9 @@ public final class UrlDaFoto {
   /** Extrai o {@link FotoId} quando a URL segue o contrato da variante borrada. */
   public static Optional<FotoId> idDeBorrada(String url) {
     String sufixo = "/" + Variante.BORRADA.sufixo();
-    if (!url.startsWith(PREFIXO) || !url.endsWith(sufixo)) {
+    if (url.length() <= PREFIXO.length() + sufixo.length()
+        || !url.startsWith(PREFIXO)
+        || !url.endsWith(sufixo)) {
       return Optional.empty();
     }
     String bruto = url.substring(PREFIXO.length(), url.length() - sufixo.length());

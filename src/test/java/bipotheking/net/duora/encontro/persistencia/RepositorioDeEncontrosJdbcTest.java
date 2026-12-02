@@ -472,6 +472,36 @@ class RepositorioDeEncontrosJdbcTest {
         .isEqualTo(1);
   }
 
+  @Test
+  void existeEncontroAtivoOuRecenteRespeitaAtivoLimiteEMesmaConta() {
+    inserirDireto(PRIMEIRO, 0, retrato(0), false);
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(ANA, BIA, INICIO.plusSeconds(999)))
+        .isTrue();
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(ANA, ANA, INICIO)).isFalse();
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(ANA, CAIO, INICIO)).isFalse();
+
+    inserirDireto(
+        SEGUNDO,
+        0,
+        new RetratoGravado(
+            "ENCERRADO",
+            Estado.inicial(),
+            Map.of(
+                Assento.A,
+                new ParticipanteGravado(Assento.A, ANA, "Ana", Optional.empty()),
+                Assento.B,
+                new ParticipanteGravado(Assento.B, CAIO, "Caio", Optional.empty())),
+            Optional.empty(),
+            Set.of()),
+        true);
+    Instant encerradoEm = INICIO.plusSeconds(60);
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(ANA, CAIO, encerradoEm)).isTrue();
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(CAIO, ANA, encerradoEm.minusSeconds(1)))
+        .isTrue();
+    assertThat(a.encontros().existeEncontroAtivoOuRecente(ANA, CAIO, encerradoEm.plusSeconds(1)))
+        .isFalse();
+  }
+
   private static void inserirDireto(
       String id, long versaoSql, RetratoGravado retrato, boolean encerrado) {
     // Fixtures independentes da operação sob teste: uma falha em inserir não mascara salvar/ler.

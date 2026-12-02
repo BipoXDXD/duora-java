@@ -8,7 +8,7 @@
 
 A Etapa 5 liga o encontro do terraço a contas reais, exige limite máximo de uma vaga ativa por conta, prazo inicial de presença de 60 s, cronômetro total de 30 min com aviso final em 25 min, pedido de encerramento por acordo válido por 60 s, idempotência nas ações autenticadas e privacidade de foto por relação de encontro dentro de 24 h (regra P3).
 
-O motor de regras do jogo e do encontro (`Regras`, `RegrasDoEncontro`) opera de forma pura sobre retratos completos em memória, enquanto várias instâncias da aplicação compartilham o PostgreSQL 18 sem sessão fixa em RAM. Na Etapa 4, as salas anônimas já coexistiam em `sala` (`V56`). Para encontros com contas no PR #5A, a camada relacional precisa garantir unicidade concorrente por conta, leitura rápida de presença/P3 e durabilidade sem refatorar todas as telas anônimas ao mesmo tempo.
+O motor de regras do jogo e do encontro (`Regras`, `RegrasDoEncontro`) opera de forma pura sobre retratos completos em memória, enquanto várias instâncias da aplicação compartilham o PostgreSQL 18 sem sessão fixa em RAM. Na Etapa 4, as salas anônimas já coexistiam em `sala_compartilhada` (`V56`). Para encontros com contas no PR #5A, a camada relacional precisa garantir unicidade concorrente por conta, leitura rápida de presença/P3 e durabilidade sem refatorar todas as telas anônimas ao mesmo tempo.
 
 ## Decisão
 
@@ -23,7 +23,7 @@ Adotar persistência **write-through** no PostgreSQL 18 (`V80__encontro.sql`) us
 3. **Expiração isolada e regra P3 sem ciclo entre módulos:**
    - Vencimentos detectados em consultas autenticadas persistem o encerramento via `TransactionTemplate` em `PROPAGATION_REQUIRES_NEW` antes do lançamento de `FORA_DE_ENCONTRO`, garantindo commit e disparo de eventos `AFTER_COMMIT` mesmo quando a transação chamadora falha com erro de negócio.
    - `perfil` define a SPI `RelacaoParaFoto` e `encontro` a implementa consultando `participante_encontro` + `encontro` com índices de conta e PK, liberando `BORRADA` ao par com encontro ativo ou encerrado há no máximo 24 h.
-4. **Coexistência temporária com `sala` (`V56`):** encontros ligados a contas usam `V80`; salas anônimas do terraço público continuam em `sala` até migração futura.
+4. **Coexistência temporária com `sala_compartilhada` (`V56`):** encontros ligados a contas usam `V80`; salas anônimas do terraço público continuam em `sala_compartilhada` até migração futura.
 
 ## Consequências
 

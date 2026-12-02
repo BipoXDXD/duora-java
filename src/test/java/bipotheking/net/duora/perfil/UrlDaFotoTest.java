@@ -24,6 +24,7 @@ class UrlDaFotoTest {
   @ValueSource(
       strings = {
         "",
+        "/api/fotos/borrada",
         "/api/fotos/0193f1c2-7a4b-7c3d-8e5f-0a1b2c3d4e5f/nitida",
         "/api/fotos/nao-uuid/borrada",
         "https://externo.invalid/api/fotos/0193f1c2-7a4b-7c3d-8e5f-0a1b2c3d4e5f/borrada",

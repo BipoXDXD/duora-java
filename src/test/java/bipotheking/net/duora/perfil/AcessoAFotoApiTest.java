@@ -67,12 +67,17 @@ class AcessoAFotoApiTest extends BancoDeTeste {
   }
 
   @Test
-  void terceiroNaoVePendente() throws Exception {
-    ContaDeTeste titular = contas.criarAtiva();
-    ContaDeTeste terceiro = contas.criarAtiva();
+  void parEEstranhoNaoVeemPendente() throws Exception {
+    ContaDeTeste titular = contas.criar("Titular", LocalDate.of(1990, 5, 10));
+    ContaDeTeste par = contas.criar("Par", LocalDate.of(1990, 5, 10));
+    ContaDeTeste estranho = contas.criarAtiva();
     FotoId foto = fotosDeTeste.enviar(titular.id());
+    encontros.parear(titular, par);
 
-    pedir(terceiro, UrlDaFoto.de(foto, Variante.BORRADA))
+    pedir(par, UrlDaFoto.de(foto, Variante.BORRADA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+    pedir(estranho, UrlDaFoto.de(foto, Variante.BORRADA))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
   }

@@ -380,6 +380,9 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
     Objects.requireNonNull(uma);
     Objects.requireNonNull(outra);
     Objects.requireNonNull(limiteEncerramento);
+    if (uma.equals(outra)) {
+      return false;
+    }
     return Boolean.TRUE.equals(
         jdbc.sql(
                 """
@@ -389,6 +392,7 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
                   join participante_encontro p2
                     on p2.encontro_id = p1.encontro_id
                    and p2.conta_id = :outra
+                   and p2.conta_id <> p1.conta_id
                   join encontro e
                     on e.id = p1.encontro_id
                   where p1.conta_id = :uma
