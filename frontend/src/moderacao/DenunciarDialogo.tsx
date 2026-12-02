@@ -41,10 +41,10 @@ function ConteudoDenuncia({
   const detalheId = useId();
   const erroId = useId();
 
-  const indisponivel = motivo === null || enviando;
+  const indisponivel = motivo === null || enviando || Array.from(detalhe.trim()).length > LIMITE_DETALHE;
 
   async function enviar() {
-    if (motivo === null || enviando) {
+    if (indisponivel) {
       return;
     }
     definirEnviando(true);
@@ -106,10 +106,15 @@ function ConteudoDenuncia({
         <textarea
           id={detalheId}
           rows={3}
-          maxLength={LIMITE_DETALHE}
           value={detalhe}
           onChange={(evento) => {
-            definirDetalhe(evento.target.value);
+            const valor = evento.target.value;
+            definirDetalhe(valor);
+            if (Array.from(valor.trim()).length > LIMITE_DETALHE) {
+              definirErro(`O detalhe pode ter até ${String(LIMITE_DETALHE)} caracteres.`);
+            } else {
+              definirErro("");
+            }
           }}
           aria-describedby={erro ? erroId : undefined}
           className="w-full rounded-(--raio) border border-ceu-600 bg-noite-950 p-(--e-3) text-marfim focus:border-ambar focus:outline-2 focus:outline-ambar"

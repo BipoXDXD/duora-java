@@ -3,6 +3,7 @@ package bipotheking.net.duora.moderacao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bipotheking.net.duora.conta.ContasDeTeste;
@@ -117,6 +118,31 @@ class BloqueioApiTest extends BancoDeTeste {
         .andExpect(status().isNotFound());
     mvc.perform(get(UrlDaFoto.de(fotoDaAna, Variante.BORRADA)).cookie(cookie(bia)))
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void contextoDeOutroParRecebe404EContextoInvalidoRecebe400() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    ContaDeTeste carol = conta("Carol");
+    String encontroId = entrarNoEncontro(ana, bia);
+
+    bloquear(carol, encontroId)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("CONTEXTO_INEXISTENTE"));
+
+    String corpoTipoInvalido =
+        json.writeValueAsString(
+            java.util.Map.of(
+                "contexto", java.util.Map.of("tipo", "MENSAGEM_ENCONTRO", "id", encontroId)));
+    mvc.perform(
+            post("/api/bloqueios")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .cookie(cookie(ana))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corpoTipoInvalido))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.codigo").value("CORPO_INVALIDO"));
   }
 
   private ResultActions bloquear(ContaDeTeste conta, String encontroId) throws Exception {

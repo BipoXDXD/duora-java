@@ -1,17 +1,19 @@
 package bipotheking.net.duora.conta;
 
+import bipotheking.net.duora.conta.dominio.Conta;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import java.time.Clock;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Suspende uma conta imediatamente, revoga todas as sessões e publica {@link ContaSuspensa} na
- * mesma transação do chamador.
+ * mesma transação do chamador, respeitando a ordem global de travas.
  */
 @Service
 public class SuspensaoDeContas {
@@ -20,30 +22,42 @@ public class SuspensaoDeContas {
 
   private final RepositorioDeContas contas;
   private final Sessoes sessoes;
+  private final ObjectProvider<AoSuspenderConta> ganchos;
   private final ApplicationEventPublisher eventos;
+  private final TransactionTemplate transacao;
   private final Clock relogio;
 
   SuspensaoDeContas(
       RepositorioDeContas contas,
       Sessoes sessoes,
+      ObjectProvider<AoSuspenderConta> ganchos,
       ApplicationEventPublisher eventos,
+      TransactionTemplate transacao,
       Clock relogio) {
     this.contas = contas;
     this.sessoes = sessoes;
+    this.ganchos = ganchos;
     this.eventos = eventos;
+    this.transacao = transacao;
     this.relogio = relogio;
   }
 
-  @Transactional
   public void suspender(ContaId conta, String motivo) {
     Objects.requireNonNull(conta, "conta");
     Objects.requireNonNull(motivo, "motivo");
-    boolean suspendeu = contas.suspender(conta);
-    if (!suspendeu) {
-      return;
-    }
-    sessoes.revogarTodas(conta);
-    eventos.publishEvent(new ContaSuspensa(conta, motivo, relogio.instant()));
-    LOG.info("Conta {} suspensa imediatamente", conta);
+    transacao.executeWithoutResult(status -> {
+      EstadoConta estadoAtual = contas.porId(conta).map(Conta::estado).orElse(null);
+      if (estadoAtual != EstadoConta.ATIVA && estadoAtual != EstadoConta.AGUARDANDO_VERIFICACAO) {
+        return;
+      }
+      ganchos.orderedStream().forEach(gancho -> gancho.aoSuspender(conta));
+      if (!contas.suspender(conta)) {
+        status.setRollbackOnly();
+        return;
+      }
+      sessoes.revogarTodas(conta);
+      eventos.publishEvent(new ContaSuspensa(conta, motivo, relogio.instant()));
+      LOG.info("Conta {} suspensa imediatamente", conta);
+    });
   }
 }

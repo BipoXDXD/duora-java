@@ -76,12 +76,12 @@ public class Bloqueios {
     if (resolvedor == null) {
       throw CodigoModeracao.CONTEXTO_INEXISTENTE.erro();
     }
-    ContextoResolvido resolvido =
-        resolvedor
-            .resolver(sessao.conta(), contexto.referencia())
-            .orElseThrow(CodigoModeracao.CONTEXTO_INEXISTENTE::erro);
     transacao.executeWithoutResult(_ -> {
       sessoes.conferir(sessao);
+      ContextoResolvido resolvido =
+          resolvedor
+              .resolver(sessao.conta(), contexto.referencia())
+              .orElseThrow(CodigoModeracao.CONTEXTO_INEXISTENTE::erro);
       registrarBloqueio(sessao.conta(), resolvido.outro(), resolvido.encontroId());
     });
   }
