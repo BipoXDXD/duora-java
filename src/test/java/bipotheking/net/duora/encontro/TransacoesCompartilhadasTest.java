@@ -155,13 +155,13 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
           .hasMessage("falha deliberada antes de concluir idempotência");
     }
 
-    var anterior = b.repositorio().porId(convite.encontroId()).orElseThrow();
-    assertThat(anterior.conteudo().reservado()).isNull();
-    assertThat(anterior.ocupaVagaDesde()).isNull();
+    var anterior = b.encontrosRepo().porId(convite.encontroId()).orElseThrow();
+    assertThat(anterior.retrato().participantes()).containsOnlyKeys(Assento.A);
+    assertThat(anterior.terminaEm()).isEmpty();
     assertThat(b.servico(Fila.class).estado(bruno)).isPresent();
     assertThat(b.servico(HistoricoDeCenarios.class).jogados(ana)).isEmpty();
     assertThat(b.servico(HistoricoDeCenarios.class).jogados(bruno)).isEmpty();
-    assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", bruno))
+    assertThat(contar("select count(*) from participante_encontro where conta_id = :conta", bruno))
         .isZero();
     assertThat(
             b.jdbc()
@@ -333,7 +333,8 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
     assertThat(b.servico(AberturaDeEncontro.class).encontroAtivoDe(excluida)).isEmpty();
     assertThat(b.servico(HistoricoDeCenarios.class).jogados(excluida)).isEmpty();
     assertThat(b.servico(Fila.class).estado(excluida)).isEmpty();
-    assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", excluida))
+    assertThat(
+            contar("select count(*) from participante_encontro where conta_id = :conta", excluida))
         .isZero();
     assertThat(
             b.jdbc()
@@ -353,17 +354,15 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
                         excluirConvidado
                             ? CodigoSala.PERFIL_INCOMPLETO
                             : CodigoSala.CONVITE_INVALIDO));
-    var estado = a.repositorio().porId(convite.encontroId()).orElseThrow();
+    var estado = a.encontrosRepo().porId(convite.encontroId()).orElseThrow();
     if (exclusaoPrimeiro && excluirConvidado) {
-      // Bruno ainda não pertence à sala. O GET de Ana continua com 200; só o aceite dele é
+      // Bruno ainda não pertence ao encontro. O GET de Ana continua com 200; só o aceite dele é
       // recusado.
-      assertThat(estado.encerradaEm()).isNull();
-      assertThat(estado.motivo()).isNull();
-      assertThat(estado.conteudo()).isNotNull();
-      assertThat(estado.conteudo().reservado()).isNull();
-      assertThat(estado.conteudo().participantes()).containsOnlyKeys(Assento.A);
-      assertThat(estado.ocupaVagaDesde()).isNull();
-      assertThat(estado.convite()).isEqualTo(convite.convite());
+      assertThat(estado.encerradoEm()).isEmpty();
+      assertThat(estado.motivo()).isEmpty();
+      assertThat(estado.retrato().participantes()).containsOnlyKeys(Assento.A);
+      assertThat(estado.terminaEm()).isEmpty();
+      assertThat(estado.conviteResumo()).isPresent();
       assertThat(b.servico(AberturaDeEncontro.class).criadorDoConvite(convite.convite()))
           .contains(ana);
       assertThat(b.servico(AberturaDeEncontro.class).encontroAtivoDe(ana))
@@ -371,9 +370,10 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
       assertThat(b.servico(HistoricoDeCenarios.class).jogados(ana)).isEmpty();
       assertThat(b.salas().consultar(ana).orElseThrow().fase()).isEqualTo("AGUARDANDO_PAR");
       assertThat(b.salas().consultar(ana).orElseThrow().convite()).isEqualTo(convite.convite());
-      assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", ana))
-          .isEqualTo(1);
-      assertThat(b.jdbc().sql("select count(*) from sala_convite").query(Integer.class).single())
+      assertThat(
+              contar(
+                  "select count(*) from participante_encontro where conta_id = :conta and ativo",
+                  ana))
           .isEqualTo(1);
 
       ContaId carla = conta("Carla");
@@ -382,28 +382,35 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
       assertThat(aceito.a()).isEqualTo(ana);
       assertThat(aceito.b()).isEqualTo(carla);
       assertThat(
-              a.repositorio()
+              a.encontrosRepo()
                   .porId(convite.encontroId())
                   .orElseThrow()
-                  .conteudo()
-                  .reservado()
+                  .retrato()
+                  .participantes()
+                  .get(Assento.B)
                   .conta())
-          .isEqualTo(carla.valor());
-      assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", bruno))
+          .isEqualTo(carla);
+      assertThat(
+              contar("select count(*) from participante_encontro where conta_id = :conta", bruno))
           .isZero();
     } else {
-      // Criador excluído, ou convidado já reservado: lápide redigida, GET da conta vazio e o cookie
-      // antigo incapaz de abrir a API anônima.
-      assertThat(estado.conteudo()).isNull();
-      assertThat(estado.convite()).isNull();
-      assertThat(estado.motivo()).isEqualTo("CONTA_EXCLUIDA");
-      assertThat(b.jdbc().sql("select count(*) from sala_convite").query(Integer.class).single())
+      // Criador excluído, ou convidado já reservado: encontro encerrado, convite limpo e GET da
+      // conta vazio.
+      assertThat(estado.encerradoEm()).isPresent();
+      assertThat(estado.conviteResumo()).isEmpty();
+      assertThat(estado.motivo()).contains("CONTA_EXCLUIDA");
+      assertThat(
+              b.jdbc()
+                  .sql(
+                      "select count(*) from participante_encontro where encontro_id = :id and ativo")
+                  .param("id", java.util.UUID.fromString(convite.encontroId()))
+                  .query(Integer.class)
+                  .single())
           .isZero();
       assertThatThrownBy(() -> b.salas().consultar(Optional.of(assento.token())))
           .isInstanceOfSatisfying(
               ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE));
       assertThat(b.salas().consultar(ana)).isEmpty();
-      assertThat(b.repositorio().porId(convite.encontroId()).orElseThrow().conteudo()).isNull();
     }
   }
 
@@ -448,8 +455,11 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
     ContaId ana = conta("Ana");
     var resultados = simultaneamente(() -> criarOuRecusa(a, ana), () -> criarOuRecusa(b, ana));
     assertThat(resultados).filteredOn(CodigoSala.JA_EM_ENCONTRO::equals).hasSize(1);
-    assertThat(a.repositorio().todas()).hasSize(1);
-    assertThat(contar("select count(*) from sala_conta_ativa where conta_id = :conta", ana))
+    assertThat(a.encontrosRepo().abertos()).hasSize(1);
+    assertThat(
+            contar(
+                "select count(*) from participante_encontro where conta_id = :conta and ativo",
+                ana))
         .isEqualTo(1);
   }
 
@@ -493,11 +503,15 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
           .hasSize(2);
     } else {
       assertThat(resultados).filteredOn(Codigo.LIMITE_SALAS::equals).hasSize(1);
-      boolean encontros = "registros-encontros".equals(cota);
-      assertThat(b.repositorio().todas().stream().filter(r -> r.deContas() == encontros))
-          .hasSize(encontros ? 40 : 20);
+      if ("registros-encontros".equals(cota)) {
+        assertThat(b.encontrosRepo().abertos()).hasSize(40);
+      } else {
+        assertThat(b.repositorio().todas().stream().filter(r -> !r.deContas())).hasSize(20);
+      }
     }
-    if (foraDaCota != null) {
+    if ("registros-anonimos".equals(cota)) {
+      assertThat(a.encontrosRepo().porId(foraDaCota)).isPresent();
+    } else if (foraDaCota != null) {
       assertThat(a.repositorio().porId(foraDaCota)).isPresent();
     }
   }
@@ -515,7 +529,7 @@ class TransacoesCompartilhadasTest extends BancoDeTeste {
     }
 
     assertThat(b.servico(OcupacaoDeEncontros.class).ativos()).isEqualTo(11);
-    assertThat(b.repositorio().todas()).hasSize(11);
+    assertThat(b.encontrosRepo().abertos()).hasSize(11);
   }
 
   private Object criarNaCota(NoDeServicosJdbcDeTeste no, String cota, ContaId conta) {

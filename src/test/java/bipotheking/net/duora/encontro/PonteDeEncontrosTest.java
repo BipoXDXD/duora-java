@@ -9,6 +9,7 @@ import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.pareamento.ParPareado;
 import bipotheking.net.duora.perfil.Intencao;
 import bipotheking.net.duora.perfil.Perfis;
@@ -49,6 +50,8 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   @Autowired private CatalogoDeCenarios catalogo;
   @Autowired private TransactionTemplate transacao;
   @Autowired private RepositorioDeSalas repositorio;
+  @Autowired private RepositorioDeEncontros encontrosRepo;
+  @Autowired private GeradorDeIds geradorDeIds;
 
   private Encontros salas;
   private PonteDeEncontros ponte;
@@ -100,9 +103,11 @@ class PonteDeEncontrosTest extends BancoDeTeste {
     assertThatThrownBy(() -> salas.consultar(Optional.of(primeira.token())))
         .isInstanceOfSatisfying(
             ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE));
-    assertThat(repositorio.porToken(Segredos.resumo(primeira.token()))).isEmpty();
-    assertThat(repositorio.porToken(Segredos.resumo(segunda.token())))
-        .hasValueSatisfying(registro -> assertThat(registro.id()).isEqualTo(id));
+    assertThatThrownBy(() -> salas.consultar(Optional.of(segunda.token())))
+        .isInstanceOfSatisfying(
+            ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE));
+    assertThat(encontrosRepo.ativoDe(bruno))
+        .hasValueSatisfying(e -> assertThat(e.id()).isEqualTo(id));
     assertThat(salas.consultar(bruno).orElseThrow().voce().assento()).isEqualTo(Assento.B);
   }
 
@@ -145,7 +150,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
               assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE);
             });
     assertThat(salas.consultar(ana)).isEmpty();
-    assertThat(repositorio.porId(id).orElseThrow().motivo()).isEqualTo("CANCELADA");
+    assertThat(encontrosRepo.porId(id).orElseThrow().motivo()).contains("CANCELADA");
     assertThat(ponte.encontroAtivoDe(ana)).isEmpty();
   }
 
@@ -177,8 +182,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
         aoMesmoTempo(() -> ponte.abrirPrivado(ana, Terraco.ID), () -> abrir(ana, bruno));
 
     assertThat(resultados).filteredOn(this::jaEmEncontro).hasSize(1);
-    assertThat(repositorio.todas().stream().filter(r -> r.deContas() && r.encerradaEm() == null))
-        .hasSize(1);
+    assertThat(encontrosRepo.abertos()).hasSize(1);
   }
 
   @Test
@@ -224,8 +228,8 @@ class PonteDeEncontrosTest extends BancoDeTeste {
         .isInstanceOfSatisfying(
             ErroApi.class, erro -> assertThat(erro.codigo()).isEqualTo(Codigo.SALA_INEXISTENTE));
     assertThat(salas.consultar(ana)).isEmpty();
-    assertThat(repositorio.porId(convite.encontroId()).orElseThrow().motivo())
-        .isEqualTo("CANCELADA");
+    assertThat(encontrosRepo.porId(convite.encontroId()).orElseThrow().motivo())
+        .contains("CANCELADA");
     assertThatThrownBy(() -> salas.reivindicar(convite.encontroId(), bruno))
         .isInstanceOf(ErroDeNegocio.class);
   }
@@ -311,8 +315,7 @@ class PonteDeEncontrosTest extends BancoDeTeste {
 
     assertThat(resultados).filteredOn(ConvitePrivado.class::isInstance).hasSize(1);
     assertThat(resultados).filteredOn(this::jaEmEncontro).hasSize(1);
-    assertThat(repositorio.todas().stream().filter(r -> r.deContas() && r.encerradaEm() == null))
-        .hasSize(1);
+    assertThat(encontrosRepo.abertos()).hasSize(1);
   }
 
   @Test
@@ -390,7 +393,16 @@ class PonteDeEncontrosTest extends BancoDeTeste {
   }
 
   private void usarLimites(LimitesSala limites) {
-    salas = new Encontros(repositorio, relogio::instant, limites, catalogo, transacao);
+    salas =
+        new Encontros(
+            repositorio,
+            encontrosRepo,
+            relogio::instant,
+            limites,
+            LimitesDoEncontro.PADRAO,
+            catalogo,
+            transacao,
+            geradorDeIds);
     ponte = new PonteDeEncontros(salas, perfis, catalogo);
   }
 

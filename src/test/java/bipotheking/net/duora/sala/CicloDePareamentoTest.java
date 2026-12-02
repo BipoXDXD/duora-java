@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bipotheking.net.duora.conta.ContaId;
@@ -287,13 +286,18 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
     String encontro = encontrosDeTeste.parear(ana, bia);
-    Cookie assentoDeAna = assento(encontro, ana);
+    assento(encontro, ana);
     fila.desistir(bia.id());
 
     ciclo.executar();
 
-    mvc.perform(get("/api/sala").cookie(assentoDeAna))
-        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
     assertThat(fila.estado(ana.id()).orElseThrow().situacao())
         .isEqualTo(SituacaoNaFila.AGUARDANDO_COMPATIVEL);
     assertThat(linha(bia)).isEmpty();
@@ -373,14 +377,18 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
     String encontro = encontrosDeTeste.parear(ana, bia);
-    Cookie assentoDeAna = assento(encontro, ana);
+    assento(encontro, ana);
     relogio.avancar(Duration.ofSeconds(61));
 
     ciclo.executar();
 
-    mvc.perform(get("/api/sala").cookie(assentoDeAna))
-        .andExpect(jsonPath("$.codigo").value("SALA_ENCERRADA"))
-        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
     assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
     assertThat(ultimo(ana, "fila.estado").get("situacao").asString())
         .isEqualTo("AGUARDANDO_COMPATIVEL");
@@ -855,6 +863,11 @@ class CicloDePareamentoTest extends BancoDeTeste {
         .param("interesse", interesse)
         .param("agora", OffsetDateTime.parse("2026-11-22T12:00:00Z"))
         .update();
+  }
+
+  private static Cookie cookie(ContaDeTeste conta) {
+    String[] sessao = conta.cookie().split("=", 2);
+    return new Cookie(sessao[0], sessao[1]);
   }
 
   private Cookie assento(String encontro, ContaDeTeste conta) throws Exception {

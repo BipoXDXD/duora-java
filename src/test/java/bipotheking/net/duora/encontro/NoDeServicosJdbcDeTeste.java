@@ -103,6 +103,10 @@ final class NoDeServicosJdbcDeTeste implements AutoCloseable {
     return servico(RepositorioDeSalas.class);
   }
 
+  RepositorioDeEncontros encontrosRepo() {
+    return servico(RepositorioDeEncontros.class);
+  }
+
   EntregaEspia entrega() {
     return entrega;
   }

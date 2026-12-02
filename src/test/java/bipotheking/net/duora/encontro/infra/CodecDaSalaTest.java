@@ -9,12 +9,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bipotheking.net.duora.conta.ContasDeTeste;
-import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.encontro.RepositorioDeSalas;
+import bipotheking.net.duora.game.Assento;
+import bipotheking.net.duora.game.Estado;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Uma carga corrompida jamais vira um jogo parcial nem revela sua representação persistida. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -30,7 +39,8 @@ class CodecDaSalaTest extends BancoDeTeste {
 
   private static final String APELIDO = "NomeReservadoDoCodec";
   @Autowired private ContasDeTeste contas;
-  @Autowired private AberturaDeEncontro encontros;
+  @Autowired private RepositorioDeSalas repositorio;
+  @Autowired private TransactionTemplate transacao;
 
   private record SalaPreparada(Cookie assento, String convite) {
     @Override
@@ -145,26 +155,43 @@ class CodecDaSalaTest extends BancoDeTeste {
   private SalaPreparada criarPrivadaCompleta() throws Exception {
     var ana = contas.criar(APELIDO, LocalDate.of(1990, 1, 1));
     var bruno = contas.criar("Bruno", LocalDate.of(1990, 1, 1));
-    var convite = encontros.abrirPrivado(ana.id(), "terraco");
-    encontros.entrarPrivado(convite.convite(), bruno.id());
-    Cookie criador = assento(convite.encontroId(), ana.cookie());
-    assento(convite.encontroId(), bruno.cookie());
-    return new SalaPreparada(criador, convite.convite());
+    String tokenA = "token-legado-codec-a";
+    String tokenB = "token-legado-codec-b";
+    String convite = "convite-legado-codec";
+    String resumoA = sha256(tokenA);
+    String resumoB = sha256(tokenB);
+    String resumoConvite = sha256(convite);
+    Instant agora = repositorio.agora();
+    transacao.executeWithoutResult(_ ->
+        repositorio.gravar(
+            new RepositorioDeSalas.Registro(
+                "abcdef0123456789",
+                "PRIVADA",
+                "terraco",
+                agora,
+                agora,
+                agora,
+                resumoConvite,
+                null,
+                null,
+                null,
+                new RepositorioDeSalas.Conteudo(
+                    Estado.inicial(),
+                    Map.of(
+                        Assento.A,
+                        new RepositorioDeSalas.Pessoa(
+                            Assento.A, APELIDO, resumoA, ana.id().valor())),
+                    new RepositorioDeSalas.Pessoa(Assento.B, "Bruno", resumoB, bruno.id().valor()),
+                    Set.of(Assento.A),
+                    Map.of(Assento.A, agora)),
+                Map.of(Assento.A, resumoA))));
+    return new SalaPreparada(new Cookie("duora_assento", tokenA), convite);
   }
 
-  private Cookie assento(String id, String sessao) throws Exception {
-    String[] partes = sessao.split("=", 2);
-    String cookie =
-        mvc.perform(
-                post("/api/encontros/{id}/assento", id)
-                    .header(MesmaOrigem.CABECALHO, "1")
-                    .cookie(new Cookie(partes[0], partes[1])))
-            .andExpect(status().isOk())
-            .andReturn()
-            .getResponse()
-            .getHeader("Set-Cookie");
-    assertThat(cookie).isNotNull();
-    return new Cookie("duora_assento", cookie.split(";", 2)[0].split("=", 2)[1]);
+  private static String sha256(String valor) throws Exception {
+    byte[] resumo =
+        MessageDigest.getInstance("SHA-256").digest(valor.getBytes(StandardCharsets.UTF_8));
+    return HexFormat.of().formatHex(resumo);
   }
 
   @Test

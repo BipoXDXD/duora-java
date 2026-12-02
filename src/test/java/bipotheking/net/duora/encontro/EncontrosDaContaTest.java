@@ -42,24 +42,20 @@ class EncontrosDaContaTest {
   void consultaDaContaNaoTrocaOsResumosPersistidos() {
     // A porta de memória dá acesso ao snapshot, sem transformar um segredo em credencial de teste.
     var ambiente = FixtureDeSalas.ambiente(relogio, LimitesSala.PADRAO);
-    var armazenamento = ambiente.repositorio();
+    var armazenamento = ambiente.encontros();
     Encontros registro = ambiente.salas();
     String id =
         registro.criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
-    var antes = armazenamento.porId(id).orElseThrow().conteudo();
-    String resumoA = antes.participantes().get(Assento.A).resumoToken();
-    String resumoB = antes.reservado().resumoToken();
+    var antes = armazenamento.porId(id).orElseThrow();
 
     registro.consultar(ana).orElseThrow();
     registro.consultar(bia).orElseThrow();
     registro.consultar(bia).orElseThrow();
 
     var depois = armazenamento.porId(id).orElseThrow();
-    assertThat(depois.conteudo().participantes().get(Assento.A).resumoToken()).isEqualTo(resumoA);
-    assertThat(depois.conteudo().participantes().get(Assento.B).resumoToken()).isEqualTo(resumoB);
-    assertThat(depois.assentosEmitidos())
-        .containsEntry(Assento.A, resumoA)
-        .containsEntry(Assento.B, resumoB);
+    assertThat(depois.versao()).isEqualTo(antes.versao()).isZero();
+    assertThat(depois.retrato()).isEqualTo(antes.retrato());
+    assertThat(depois.encerradoEm()).isEmpty();
   }
 
   @Test
@@ -112,7 +108,7 @@ class EncontrosDaContaTest {
 
     assertThat(encontros.consultar(ana)).isEmpty();
     assertThat(encontros.consultar(bia)).isEmpty();
-    assertThat(encontros.total()).isEqualTo(1);
+    assertThat(encontros.total()).isZero();
   }
 
   @Test
@@ -136,9 +132,11 @@ class EncontrosDaContaTest {
 
     assertThat(ambiente.salas().consultar(ana)).isEmpty();
 
-    var encerrado = ambiente.repositorio().porId(id).orElseThrow();
-    assertThat(encerrado.conteudo()).isNull();
-    assertThat(encerrado.motivo()).isEqualTo("EXPIROU");
+    var encerrado = ambiente.encontros().porId(id).orElseThrow();
+    assertThat(encerrado.encerradoEm()).isPresent();
+    assertThat(encerrado.motivo()).contains("TEMPO_ESGOTADO");
+    assertThat(ambiente.encontros().ativoDe(ana)).isEmpty();
+    assertThat(ambiente.encontros().ativoDe(bia)).isEmpty();
   }
 
   private String abrir() {

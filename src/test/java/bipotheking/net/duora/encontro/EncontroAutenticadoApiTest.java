@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -24,6 +29,7 @@ import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.CodigoWeb;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,8 +38,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 
 /** A fila forma o par real; nenhuma operação desta API depende de reivindicar um cookie. */
@@ -48,10 +56,12 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
   @Autowired private Encontros salas;
   @Autowired private Sessoes sessoes;
   @Autowired private AcessoAoEncontro acesso;
+  @MockitoSpyBean private RepositorioDeEncontros encontrosRepo;
 
   @BeforeEach
   void preparar() {
     espia.esquecer();
+    reset(encontrosRepo);
   }
 
   @Test
@@ -179,8 +189,8 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     Cookie legado = assentoLegado(id, ana);
     var antes = salas.salaAtivaDe(ana.id());
     String snapshot =
-        jdbc.sql("select snapshot::text from sala_compartilhada where id = :id")
-            .param("id", id)
+        jdbc.sql("select estado::text from encontro where id = :id")
+            .param("id", java.util.UUID.fromString(id))
             .query(String.class)
             .single();
     sessoes.revogarTodas(ana.id());
@@ -206,8 +216,8 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     consultar(ana).andExpect(status().isUnauthorized());
     assertThat(salas.salaAtivaDe(ana.id())).isEqualTo(antes);
     assertThat(
-            jdbc.sql("select snapshot::text from sala_compartilhada where id = :id")
-                .param("id", id)
+            jdbc.sql("select estado::text from encontro where id = :id")
+                .param("id", java.util.UUID.fromString(id))
                 .query(String.class)
                 .single())
         .isEqualTo(snapshot);
@@ -300,6 +310,53 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     consultar(suspensa)
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.codigo").value("CONTA_INDISPONIVEL"));
+  }
+
+  @Test
+  void falhaDoBancoNaoMudaOEstado() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    pares.parear(ana, bia);
+    consultar(bia).andExpect(status().isOk());
+    consultar(ana).andExpect(status().isOk());
+    agir(ana, "abertura", "{}").andExpect(status().isOk());
+    agir(bia, "abertura", "{}").andExpect(status().isOk());
+    agir(ana, "pecas", "{\"peca\":\"telescopio\",\"lugar\":\"C1\",\"versaoEsperada\":0}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.versao").value(1));
+    agir(bia, "pecas", "{\"peca\":\"banco\",\"lugar\":\"C2\",\"versaoEsperada\":1}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.versao").value(2));
+    String antes =
+        consultar(ana)
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+
+    doThrow(new TransientDataAccessResourceException("banco indisponível"))
+        .when(encontrosRepo)
+        .salvar(anyString(), anyLong(), any());
+    try {
+      agir(ana, "pecas", "{\"peca\":\"manta\",\"lugar\":\"L1\",\"versaoEsperada\":2}")
+          .andExpect(status().isServiceUnavailable())
+          .andExpect(jsonPath("$.codigo").value("INDISPONIVEL"));
+    } finally {
+      reset(encontrosRepo);
+    }
+
+    String depois =
+        consultar(ana)
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+    assertThat(depois).isEqualTo(antes);
+    consultar(bia)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.versao").value(2))
+        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.pecas[?(@.peca == 'banco')].lugar").value("C2"));
   }
 
   private ContaDeTeste conta(String apelido) {

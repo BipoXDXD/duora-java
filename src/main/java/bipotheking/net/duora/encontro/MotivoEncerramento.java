@@ -4,6 +4,8 @@ package bipotheking.net.duora.encontro;
 enum MotivoEncerramento {
   SAIU("A outra pessoa saiu do terraço."),
   EXPIROU("O terraço ficou muito tempo sem atividade e foi encerrado."),
+  TEMPO_ESGOTADO("O tempo deste encontro terminou."),
+  CONVITE_EXPIROU("O convite expirou sem resposta."),
   CONTA_EXCLUIDA("A outra pessoa saiu do Duora."),
   CANCELADA("A outra pessoa não chegou a tempo.");
 

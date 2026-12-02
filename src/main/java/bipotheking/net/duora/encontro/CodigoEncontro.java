@@ -4,21 +4,35 @@ import bipotheking.net.duora.nucleo.CodigoDeErro;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.TipoDeErro;
 
-/** Recusa que não revela se existe encontro de outra conta. */
+/** Códigos do encontro autenticado; recusa que não revela se existe encontro de outra conta. */
 public enum CodigoEncontro implements CodigoDeErro {
-  FORA_DE_ENCONTRO;
+  FORA_DE_ENCONTRO(TipoDeErro.NAO_ENCONTRADO, "Fora de encontro", "Você não está em um encontro."),
+  INDISPONIVEL(
+      TipoDeErro.INDISPONIVEL,
+      "Encontro indisponível",
+      "O encontro está temporariamente indisponível. Tente de novo.");
+
+  private final TipoDeErro tipo;
+  private final String titulo;
+  private final String mensagem;
+
+  CodigoEncontro(TipoDeErro tipo, String titulo, String mensagem) {
+    this.tipo = tipo;
+    this.titulo = titulo;
+    this.mensagem = mensagem;
+  }
 
   @Override
   public TipoDeErro tipo() {
-    return TipoDeErro.NAO_ENCONTRADO;
+    return tipo;
   }
 
   @Override
   public String titulo() {
-    return "Fora de encontro";
+    return titulo;
   }
 
   ErroDeNegocio erro() {
-    return new ErroDeNegocio(this, "Você não está em um encontro.");
+    return new ErroDeNegocio(this, mensagem);
   }
 }

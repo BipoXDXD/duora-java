@@ -1,8 +1,10 @@
 package bipotheking.net.duora.encontro;
 
 import bipotheking.net.duora.game.CatalogoDeCenarios;
+import bipotheking.net.duora.nucleo.GeradorDeIds;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.security.SecureRandom;
 import java.time.Clock;
 import javax.sql.DataSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -45,9 +47,11 @@ final class NosDeSalasDeTeste implements AutoCloseable {
     contexto.registerBean(DataSource.class, () -> pool);
     contexto.registerBean(Clock.class, () -> relogio);
     contexto.registerBean(LimitesSala.class, () -> limites);
+    contexto.registerBean(LimitesDoEncontro.class, () -> LimitesDoEncontro.PADRAO);
     contexto.registerBean(CatalogoDeCenarios.class, () -> catalogo);
     contexto.registerBean(JsonMapper.class, () -> json);
     contexto.registerBean(JdbcClient.class, () -> JdbcClient.create(pool));
+    contexto.registerBean(GeradorDeIds.class, () -> new GeradorDeIds(relogio, new SecureRandom()));
     contexto.registerBean(
         TransactionTemplate.class, () -> new TransactionTemplate(new JdbcTransactionManager(pool)));
     contexto.registerBean(
@@ -55,7 +59,8 @@ final class NosDeSalasDeTeste implements AutoCloseable {
         () ->
             tempoSql ? () -> contexto.getBean(RepositorioDeSalas.class).agora() : relogio::instant);
     contexto.register(Encontros.class);
-    contexto.scan("bipotheking.net.duora.encontro.infra");
+    contexto.scan(
+        "bipotheking.net.duora.encontro.infra", "bipotheking.net.duora.encontro.persistencia");
     contexto.refresh();
   }
 

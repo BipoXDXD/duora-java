@@ -97,20 +97,6 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertCodigo(() -> consultar(noB.salas(), primeira), Codigo.SALA_INEXISTENTE);
     assertCodigo(() -> consultar(noB.salas(), segunda), Codigo.SALA_INEXISTENTE);
     assertThat(noB.salas().consultar(ana).orElseThrow().voce().assento()).isEqualTo(Assento.A);
-    assertThat(
-            noB.jdbc()
-                .sql("select count(*) from sala_assento where token_resumo = :resumo")
-                .param("resumo", Segredos.resumo(primeira.token()))
-                .query(Integer.class)
-                .single())
-        .isZero();
-    assertThat(
-            noB.jdbc()
-                .sql("select count(*) from sala_assento where token_resumo = :resumo")
-                .param("resumo", Segredos.resumo(segunda.token()))
-                .query(Integer.class)
-                .single())
-        .isEqualTo(1);
     assertThat(noB.salas().presente(id, ana)).isTrue();
     assertThat(noA.salas().presente(id, bruno)).isFalse();
   }
@@ -124,7 +110,7 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     noA = novoNo();
 
     Encontros.Entrada entrada = assertDoesNotThrow(() -> noA.salas().reivindicar(criada.id(), ana));
-    assertThat(entrada.visao().convite()).isEqualTo(criada.convite().valor());
+    assertThat(entrada.visao().convite()).isNull();
     noB.salas().entrarPrivado(criada.convite().valor(), bruno, Apelido.de("Bruno"));
     noB.close();
     noB = novoNo();
@@ -271,8 +257,8 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     assertThat(noA.salas().consultar(ana)).isEmpty();
     assertThat(
             noA.jdbc()
-                .sql("select motivo from sala_compartilhada where id = :id")
-                .param("id", criada.id())
+                .sql("select motivo from encontro where id = :id")
+                .param("id", java.util.UUID.fromString(criada.id()))
                 .query(String.class)
                 .single())
         .isEqualTo("CANCELADA");

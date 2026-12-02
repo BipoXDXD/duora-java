@@ -165,20 +165,20 @@ class DuasInstanciasTest {
                 Map.of("Idempotency-Key", chave))
             .status(201);
     assertThat(replay.corpo().path("encontroId").asString()).isEqualTo(id);
-    assertThat(sala(aplicacoes.a(), tokenBruno).corpo().path("encontroId").asString())
-        .isEqualTo(id);
+    assertThat(encontro(aplicacoes.a(), bruno).corpo().path("encontroId").asString()).isEqualTo(id);
+    aplicacoes.a().pedir("GET", "/api/sala", tokenBruno, null).status(404);
     String rotacionado = reivindicar(aplicacoes.a(), id, ana);
     assertThat(rotacionado.equals(tokenAnterior)).as("reivindicação gira o segredo").isFalse();
     aplicacoes.b().pedir("GET", "/api/sala", tokenAnterior, null).status(404);
-    aplicacoes.b().pedir("POST", "/api/sala/abertura", rotacionado, null).status(200);
-    aplicacoes.a().pedir("POST", "/api/sala/abertura", tokenBruno, null).status(200);
+    aplicacoes.b().pedir("POST", "/api/encontro/abertura", ana.cookie(), null).status(200);
+    aplicacoes.a().pedir("POST", "/api/encontro/abertura", bruno.cookie(), null).status(200);
     aplicacoes
         .a()
-        .pedir("POST", "/api/sala/pecas", rotacionado, colocar("telescopio", "C1", 0))
+        .pedir("POST", "/api/encontro/pecas", ana.cookie(), colocar("telescopio", "C1", 0))
         .status(200);
-    assertThat(sala(aplicacoes.b(), tokenBruno).corpo().path("versao").asLong()).isOne();
-    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
-    aplicacoes.b().pedir("POST", "/api/sala/sair", rotacionado, null).status(204);
+    assertThat(encontro(aplicacoes.b(), bruno).corpo().path("versao").asLong()).isOne();
+    assertThat(participantesAtivos(id)).isEqualTo(2);
+    aplicacoes.b().pedir("POST", "/api/encontro/sair", ana.cookie(), null).status(204);
   }
 
   @Test
@@ -225,31 +225,30 @@ class DuasInstanciasTest {
                 .path("encontroId")
                 .asString())
         .isEqualTo(id);
-    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
+    assertThat(participantesAtivos(id)).isEqualTo(2);
     String tokenAna = reivindicar(aplicacoes.b(), id, ana);
-    String tokenBruno = reivindicar(aplicacoes.a(), id, bruno);
-    String novoToken = reivindicar(aplicacoes.a(), id, ana);
+    reivindicar(aplicacoes.a(), id, bruno);
+    reivindicar(aplicacoes.a(), id, ana);
     aplicacoes.b().pedir("GET", "/api/sala", tokenAna, null).status(404);
     cicloB();
     assertThat(contarContas("fila_espera", ana.id(), bruno.id())).isZero();
     aplicacoes.reiniciarA();
     cicloB();
-    assertThat(sala(aplicacoes.a(), novoToken).corpo().path("encontroId").asString()).isEqualTo(id);
-    assertThat(sala(aplicacoes.b(), tokenBruno).corpo().path("encontroId").asString())
-        .isEqualTo(id);
+    assertThat(encontro(aplicacoes.a(), ana).corpo().path("encontroId").asString()).isEqualTo(id);
+    assertThat(encontro(aplicacoes.b(), bruno).corpo().path("encontroId").asString()).isEqualTo(id);
     assertThat(aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).encontroAtivoDe(ana.id()))
         .contains(id);
-    assertThat(linhasDaSala("sala_conta_ativa", id)).isEqualTo(2);
+    assertThat(participantesAtivos(id)).isEqualTo(2);
     assertThat(
             aplicacoes
                 .b()
                 .jdbc
-                .sql("select count(*) from sala_compartilhada where id = :id and tipo = 'PAREADA'")
-                .param("id", id)
+                .sql("select count(*) from encontro where id = :id and origem = 'PUBLICO'")
+                .param("id", UUID.fromString(id))
                 .query(Long.class)
                 .single())
         .isOne();
-    aplicacoes.b().pedir("POST", "/api/sala/sair", novoToken, null).status(204);
+    aplicacoes.b().pedir("POST", "/api/encontro/sair", ana.cookie(), null).status(204);
   }
 
   @Test
@@ -352,13 +351,13 @@ class DuasInstanciasTest {
             Map.of("convite", convite),
             Map.of("Idempotency-Key", chaveEntrar))
         .status(200);
-    String tokenAna = reivindicar(aplicacoes.b(), id, ana);
-    String tokenBruno = reivindicar(aplicacoes.a(), id, bruno);
-    aplicacoes.a().pedir("POST", "/api/sala/abertura", tokenAna, null).status(200);
-    aplicacoes.b().pedir("POST", "/api/sala/abertura", tokenBruno, null).status(200);
+    reivindicar(aplicacoes.b(), id, ana);
+    reivindicar(aplicacoes.a(), id, bruno);
+    aplicacoes.a().pedir("POST", "/api/encontro/abertura", ana.cookie(), null).status(200);
+    aplicacoes.b().pedir("POST", "/api/encontro/abertura", bruno.cookie(), null).status(200);
     aplicacoes
         .a()
-        .pedir("POST", "/api/sala/pecas", tokenAna, colocar("telescopio", "C1", 0))
+        .pedir("POST", "/api/encontro/pecas", ana.cookie(), colocar("telescopio", "C1", 0))
         .status(200);
     ClienteSse cliente = abrir(aplicacoes.b(), ana);
     ClienteSse sobrevivente = abrir(aplicacoes.b(), bruno);
@@ -366,7 +365,7 @@ class DuasInstanciasTest {
     sobrevivente.evento("fila.controleAntesDaExclusao");
     aplicacoes.a().publicar(ana.id(), "fila.autorizado", Map.of());
     cliente.evento("fila.autorizado");
-    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isEqualTo(2);
+    assertThat(participantesAtivos(id)).isEqualTo(2);
     assertThat(contarContas("stream_conta", ana.id())).isOne();
     assertThat(contarContas("stream_sse", ana.id())).isOne();
     long inicio = excluirComPublicacao(ana, publicacaoConcorrente);
@@ -396,31 +395,25 @@ class DuasInstanciasTest {
     assertThat(contarContas("evento_conta", ana.id())).isZero();
     assertThat(contarContas("stream_conta", ana.id())).isZero();
     assertThat(contarContas("stream_sse", ana.id())).isZero();
-    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
-    assertThat(linhasDaSala("sala_assento", id))
-        .as("somente hashes para responder 410 na lápide")
-        .isEqualTo(2);
-    assertThat(linhasDaSala("sala_convite", id)).isZero();
-    assertThat(
-            aplicacoes
-                .b()
-                .jdbc
-                .sql(
-                    "select snapshot is null and convite_valor is null and motivo ="
-                        + " 'CONTA_EXCLUIDA' from sala_compartilhada where id = :id")
-                .param("id", id)
-                .query(Boolean.class)
-                .single())
-        .isTrue();
-    Resposta encerrada = aplicacoes.b().pedir("GET", "/api/sala", tokenBruno, null).status(410);
-    assertThat(encerrada.corpo().path("motivo").asString()).isEqualTo("CONTA_EXCLUIDA");
-    aplicacoes.a().pedir("GET", "/api/sala", tokenAna, null).status(410);
+    assertThat(contarContas("participante_encontro", ana.id())).isZero();
+    assertThat(participantesAtivos(id)).isZero();
+    String estadoEncerrado =
+        aplicacoes
+            .b()
+            .jdbc
+            .sql(
+                "select estado::text from encontro where id = :id and convite_resumo is null"
+                    + " and encerrado_em is not null and motivo = 'CONTA_EXCLUIDA'")
+            .param("id", UUID.fromString(id))
+            .query(String.class)
+            .single();
+    assertThat(estadoEncerrado).doesNotContain("ApelidoPrivadoAna");
+    aplicacoes.b().pedir("GET", "/api/encontro", bruno.cookie(), null).status(204);
+    aplicacoes.a().pedir("GET", "/api/encontro", ana.cookie(), null).status(401);
     aplicacoes
         .b()
-        .pedir("POST", "/api/sala/pecas", tokenBruno, colocar("banco", "C2", 1))
-        .status(410);
-    assertThat(encerrada.texto())
-        .doesNotContain("ApelidoPrivadoAna", "ApelidoPrivadoBruno", "telescopio");
+        .pedir("POST", "/api/encontro/pecas", bruno.cookie(), colocar("banco", "C2", 1))
+        .status(404);
     // O cache idempotente pode devolver o id antigo ao sobrevivente; não pode recriar a sala.
     aplicacoes
         .a()
@@ -453,11 +446,11 @@ class DuasInstanciasTest {
             Map.of("convite", convite),
             Map.of("Idempotency-Key", UUID.randomUUID().toString()))
         .status(404);
-    assertThat(linhasDaSala("sala_assento", id))
-        .as("somente hashes para responder 410 na lápide")
-        .isEqualTo(2);
-    assertThat(linhasDaSala("sala_convite", id)).isZero();
-    assertThat(contarContas("sala_conta_ativa", ana.id(), bruno.id())).isZero();
+    assertThat(participantesAtivos(id)).isZero();
+    assertThat(contarContas("participante_encontro", ana.id(), bruno.id()))
+        .as(
+            "lápide da conta excluída não mantém participação, e o par foi liberado no encerramento")
+        .isLessThanOrEqualTo(1);
     assertThat(
             aplicacoes.a().contexto.getBean(AberturaDeEncontro.class).encontroAtivoDe(bruno.id()))
         .isEmpty();
@@ -837,6 +830,10 @@ class DuasInstanciasTest {
     return no.pedir("GET", "/api/sala", assento, null).status(200);
   }
 
+  private static Resposta encontro(No no, ContaDeTeste conta) throws Exception {
+    return no.pedir("GET", "/api/encontro", conta.cookie(), null).status(200);
+  }
+
   private static String reivindicar(No no, String id, ContaDeTeste conta) throws Exception {
     return no.pedir("POST", "/api/encontros/" + id + "/assento", conta.cookie(), null)
         .status(200)
@@ -865,12 +862,12 @@ class DuasInstanciasTest {
         .single();
   }
 
-  private long linhasDaSala(String tabela, String id) {
+  private long participantesAtivos(String id) {
     return aplicacoes
         .b()
         .jdbc
-        .sql("select count(*) from " + tabela + " where sala_id = :id")
-        .param("id", id)
+        .sql("select count(*) from participante_encontro where encontro_id = :id and ativo")
+        .param("id", UUID.fromString(id))
         .query(Long.class)
         .single();
   }

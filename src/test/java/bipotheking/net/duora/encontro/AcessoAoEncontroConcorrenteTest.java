@@ -109,8 +109,8 @@ class AcessoAoEncontroConcorrenteTest extends BancoDeTeste {
     String id = pares.parear(ana, conta("Bia"));
     SessaoAtiva sessao = sessao(ana);
     String snapshot =
-        jdbc.sql("select snapshot::text from sala_compartilhada where id = :id")
-            .param("id", id)
+        jdbc.sql("select estado::text from encontro where id = :id")
+            .param("id", java.util.UUID.fromString(id))
             .query(String.class)
             .single();
     CountDownLatch travado = new CountDownLatch(1);
@@ -150,13 +150,18 @@ class AcessoAoEncontroConcorrenteTest extends BancoDeTeste {
     }
 
     assertThat(
-            jdbc.sql("select snapshot::text from sala_compartilhada where id = :id")
-                .param("id", id)
+            jdbc.sql("select estado::text from encontro where id = :id")
+                .param("id", java.util.UUID.fromString(id))
                 .query(String.class)
                 .single())
         .isEqualTo(snapshot);
     assertThat(encontros.presente(id, ana.id())).isFalse();
-    assertThat(repositorio.porId(id).orElseThrow().assentosEmitidos()).isEmpty();
+    assertThat(
+            jdbc.sql("select versao from encontro where id = :id")
+                .param("id", java.util.UUID.fromString(id))
+                .query(Long.class)
+                .single())
+        .isZero();
   }
 
   @Test
@@ -204,11 +209,11 @@ class AcessoAoEncontroConcorrenteTest extends BancoDeTeste {
     }
 
     assertThat(
-            jdbc.sql("select snapshot->'reivindicados' from sala_compartilhada where id = :id")
-                .param("id", id)
+            jdbc.sql("select estado->>'faseDoEncontro' from encontro where id = :id")
+                .param("id", java.util.UUID.fromString(id))
                 .query(String.class)
                 .single())
-        .isEqualTo("[]");
+        .isEqualTo("AGUARDANDO_PRESENCA");
   }
 
   @Test

@@ -218,7 +218,7 @@ final class AplicacoesDeTeste implements AutoCloseable {
           .as(tipo.getSimpleName())
           .isNotSameAs(segundo.contexto.getBean(tipo));
     }
-    for (String nome : List.of("salas", "salasJdbc")) {
+    for (String nome : List.of("encontros", "salasJdbc", "repositorioDeEncontrosJdbc")) {
       assertThat(primeiro.contexto.getBean(nome))
           .as(nome)
           .isNotSameAs(segundo.contexto.getBean(nome));
@@ -244,7 +244,7 @@ final class AplicacoesDeTeste implements AutoCloseable {
                   .sql("select max(version::int) from flyway_schema_history where success")
                   .query(Long.class)
                   .single())
-          .isEqualTo(58);
+          .isEqualTo(80);
       assertThat(
               no.contexto.getEnvironment().getProperty("duora.eventos.coordenacao", Duration.class))
           .isEqualTo(Duration.ofSeconds(1));

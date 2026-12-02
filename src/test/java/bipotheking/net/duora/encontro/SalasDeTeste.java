@@ -16,6 +16,8 @@ public class SalasDeTeste {
   }
 
   public void esquecerTodas() {
+    jdbc.sql("delete from participante_encontro").update();
+    jdbc.sql("delete from encontro").update();
     jdbc.sql("delete from sala_compartilhada").update();
   }
 }

@@ -23,4 +23,9 @@ class SalasConfig {
         padrao.presenca(),
         pareamento.prazoParaEntrar());
   }
+
+  @Bean
+  LimitesDoEncontro limitesDoEncontro() {
+    return LimitesDoEncontro.PADRAO;
+  }
 }

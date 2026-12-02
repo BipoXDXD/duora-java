@@ -27,14 +27,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Formato novo da Task 3, independente de SnapshotSalaV1. Resolve apenas IDs do catálogo e não
- * serializa tipos Java arbitrários. Ainda não é registrado nem consumido por um writer JDBC.
+ * serializa tipos Java arbitrários.
  */
+@Component
 public final class RetratoJson {
   private static final int FORMATO = 1;
   private final JsonMapper json;
