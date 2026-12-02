@@ -475,6 +475,53 @@ class ImagensDoEncontroApiTest extends BancoDeTeste {
   }
 
   @Test
+  void expiracaoDuranteProcessamentoDevolve409SemDeadlockENadaGrava() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    String encontroId = entrarNoEncontro(ana, bia);
+    habilitarImagens(ana, bia);
+    long antesDisco = contarArquivosEncontro();
+    SessaoAtiva sessaoAna =
+        sessoes.validar(valorCookie(ana), new Origem("127.0.0.1", 0)).orElseThrow();
+    ProcessadorDeImagem expirandoDuranteProcessamento =
+        entrada -> {
+          var processada = processador.processar(entrada);
+          relogio.avancar(Duration.ofMinutes(31));
+          return processada;
+        };
+    ImagensDoEncontro comExpiracao =
+        new ImagensDoEncontro(
+            repoImagens,
+            repoMensagens,
+            consultaDeEncontros,
+            sessoes,
+            limiteDeTaxa,
+            limitesDeContaNova,
+            expirandoDuranteProcessamento,
+            _ -> ModeracaoDeImagem.Veredito.LIBERADA,
+            armazem,
+            canalDeEventos,
+            geradorDeIds,
+            relogioSistema,
+            new TransactionTemplate(transacoes));
+
+    long inicio = System.nanoTime();
+    assertThatThrownBy(() -> comExpiracao.enviar(sessaoAna, RETRATO))
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
+            erro -> assertThat(erro.codigo()).isEqualTo(CodigoChat.ENCONTRO_SEM_CHAT));
+    assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(5));
+    assertThat(contarImagensNoBanco(encontroId)).isZero();
+    assertThat(contarArquivosEncontro()).isEqualTo(antesDisco);
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id")
+                .param("id", UUID.fromString(encontroId))
+                .query(String.class)
+                .single())
+        .isEqualTo("TEMPO_ESGOTADO");
+  }
+
+  @Test
   void planosDeConsultaUsamIndices() throws Exception {
     ContaDeTeste ana = conta("Ana");
     ContaDeTeste bia = conta("Bia");

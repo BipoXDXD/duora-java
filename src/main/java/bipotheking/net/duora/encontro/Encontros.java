@@ -398,6 +398,10 @@ class Encontros {
   }
 
   SituacaoDoEncontro situacaoParaChatCompartilhada(ContaId conta) {
+    SituacaoDoEncontro previa = situacaoParaChat(conta, false);
+    if (!(previa instanceof SituacaoDoEncontro.EmAndamento)) {
+      return previa;
+    }
     return situacaoParaChat(conta, true);
   }
 
@@ -416,7 +420,18 @@ class Encontros {
     Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
     Encerrado fim = prazoVencido(gravado, presencas, agora);
     if (fim != null) {
-      expirarIsolado(gravado, presencas, fim, agora);
+      if (travaCompartilhada && TransactionSynchronizationManager.isActualTransactionActive()) {
+        // Evita abrir REQUIRES_NEW enquanto T1 ainda segura FOR SHARE na linha de encontro.
+        TransactionSynchronizationManager.registerSynchronization(
+            new TransactionSynchronization() {
+              @Override
+              public void afterCompletion(int status) {
+                expirarIsolado(gravado, presencas, fim, agora);
+              }
+            });
+      } else {
+        expirarIsolado(gravado, presencas, fim, agora);
+      }
       return new SituacaoDoEncontro.SemChat();
     }
     RetratoDoEncontro retrato =
@@ -877,7 +892,7 @@ class Encontros {
             LOG.debug("Encontro {} já atualizado durante expiração", gravado.id(), conflito);
           }
         };
-    if (transacaoIsolada != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+    if (transacaoIsolada != null) {
       transacaoIsolada.executeWithoutResult(status -> persistir.run());
     } else {
       persistir.run();
