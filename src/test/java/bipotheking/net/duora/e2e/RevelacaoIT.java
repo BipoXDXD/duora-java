@@ -1,18 +1,27 @@
 package bipotheking.net.duora.e2e;
 
+import static bipotheking.net.duora.e2e.Cenarios.ANA;
+import static bipotheking.net.duora.e2e.Cenarios.BRUNO;
 import static bipotheking.net.duora.e2e.Cenarios.comporTerraco;
-import static bipotheking.net.duora.e2e.Cenarios.entrarEmPar;
 import static bipotheking.net.duora.e2e.Cenarios.raiz;
 import static bipotheking.net.duora.e2e.SondaDeAudio.COM_SONDA;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import bipotheking.net.duora.perfil.PerfisDeTeste;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.ReducedMotion;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
@@ -23,7 +32,8 @@ import org.springframework.test.annotation.DirtiesContext;
  * de meteoros sem sleep real; o servidor é o de verdade.
  */
 // Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
-// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
+// @DirtiesContext encerra o contexto; o limite real de encontros permanece; o teardown devolve só
+// as vagas da própria jornada.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(NavegadorExtension.class)
@@ -31,6 +41,15 @@ class RevelacaoIT {
 
   @Value("${local.server.port}")
   private int porta;
+
+  @Autowired private ContasDeTeste contas;
+  @Autowired private PerfisDeTeste perfis;
+  private final List<EncontroDaContaPagina> encontrosDaConta = new ArrayList<>();
+
+  @AfterEach
+  void conferirTransporteDaConta() throws Throwable {
+    LimpezaDeJornada.executar(EncontroDaContaPagina.limpezas(encontrosDaConta, raiz(porta)));
+  }
 
   @Test
   void meteorosCruzamOLadoDoTelescopioUmaVezSemRecomecarComOPolling(Participantes participantes) {
@@ -81,7 +100,7 @@ class RevelacaoIT {
   void somLigadoParaQuandoAnaSaiDoTerraco(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    entrarEmPar(ana, bruno, raiz(porta));
+    EncontroDaContaPagina encontroDaAna = entrarEmPar(ana, bruno, raiz(porta));
 
     Locator som = ana.botao("Som");
     som.click();
@@ -89,7 +108,7 @@ class RevelacaoIT {
     ana.page().waitForFunction("() => window.__sonda.fontes.some((f) => f.loop && f.iniciada)");
 
     ana.sairDoTerraco();
-    assertThat(ana.tituloEncerrado()).isVisible();
+    assertThat(encontroDaAna.tituloEncerrado()).isVisible();
     ana.page()
         .waitForFunction(
             "() => window.__sonda.fontes.filter((f) => f.loop).every((f) => f.parada)");
@@ -111,5 +130,22 @@ class RevelacaoIT {
 
   private static int lancados(TerracoPagina pagina) {
     return SondaDeAudio.lancados(pagina.page());
+  }
+
+  /** Contas e perfis reais; o convite dá A à criadora e B a quem entra, como a jornada exige. */
+  private EncontroDaContaPagina entrarEmPar(TerracoPagina ana, TerracoPagina bruno, String raiz) {
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    EncontroDaContaPagina encontroDoBruno = autenticar(bruno, BRUNO);
+    EncontroDaContaPagina.entrarEmPar(encontroDaAna, encontroDoBruno, raiz);
+    return encontroDaAna;
+  }
+
+  private EncontroDaContaPagina autenticar(TerracoPagina pagina, String apelido) {
+    ContaDeTeste conta = contas.criarAtiva();
+    perfis.definir(conta.id(), apelido, FilaPublicaIT.SO_AMIZADE, Optional.empty());
+    Contas.comConta(pagina, conta, raiz(porta));
+    EncontroDaContaPagina encontro = new EncontroDaContaPagina(pagina);
+    encontrosDaConta.add(encontro);
+    return encontro;
   }
 }

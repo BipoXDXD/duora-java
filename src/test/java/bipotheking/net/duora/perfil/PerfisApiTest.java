@@ -58,11 +58,27 @@ class PerfisApiTest extends BancoDeTeste {
   @Autowired private ServicoDePerfil servicoDePerfil;
   @Autowired private ServicoDeNamoro servicoDeNamoro;
 
+  private RelacaoParaFoto relacao = (_, _, _) -> true;
+
   @BeforeEach
   void decidirComoOPadrao() {
-    AcessoAFotoPadrao padrao = new AcessoAFotoPadrao(consulta);
+    relacao = (_, _, _) -> true;
+    AcessoAFotoPadrao padrao =
+        new AcessoAFotoPadrao(
+            consulta, (a, b, j) -> relacao.compartilhamEncontroAtivoOuRecente(a, b, j));
     when(acesso.nivel(any(), any()))
         .thenAnswer(chamada -> padrao.nivel(chamada.getArgument(0), chamada.getArgument(1)));
+  }
+
+  @Test
+  void estranhoSemEncontroRecebe404NoPerfilPublico() throws Exception {
+    ContaDeTeste titular = contas.criarAtiva();
+    ContaDeTeste estranho = contas.criarAtiva();
+    relacao = (_, _, _) -> false;
+
+    pedir(estranho, titular.id().valor().toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("PERFIL_INEXISTENTE"));
   }
 
   @Test

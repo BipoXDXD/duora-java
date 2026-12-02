@@ -34,7 +34,7 @@ class TerracoAnonimoTest extends BancoDeTeste {
   private static final String ASSENTO = "duora_assento";
   private static final Duration ABERTURA_DO_TERRACO = Duration.ofSeconds(90);
 
-  /** Salas de outros testes deste contexto expiram e deixam de contar no limite de salas. */
+  /** Encontros de outros testes deste contexto expiram e deixam de contar no limite de salas. */
   @BeforeEach
   void esgotarSalasAnteriores() {
     relogio.avancar(Duration.ofHours(1));

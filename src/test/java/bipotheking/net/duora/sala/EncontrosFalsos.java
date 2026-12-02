@@ -3,6 +3,7 @@ package bipotheking.net.duora.sala;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.pareamento.ParPareado;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -100,6 +101,12 @@ public class EncontrosFalsos implements AberturaDeEncontro, OcupacaoDeEncontros 
 
   @Override
   public boolean presente(String encontroId, ContaId conta) {
+    throw new UnsupportedOperationException("fora da fila");
+  }
+
+  @Override
+  public Optional<AcompanhamentoDoEncontro> acompanhar(
+      String encontroId, Collection<ContaId> contas) {
     throw new UnsupportedOperationException("fora da fila");
   }
 }

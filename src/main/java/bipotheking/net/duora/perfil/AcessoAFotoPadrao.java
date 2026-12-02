@@ -3,20 +3,25 @@ package bipotheking.net.duora.perfil;
 import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaResumo;
+import java.time.Duration;
 import org.springframework.stereotype.Component;
 
 /**
- * A regra desta etapa: titular que não está ativa some para todos; ativa, ela vê a própria foto
- * nítida e as outras contas veem a borrada. As etapas seguintes refinam o caso das outras contas
- * (conexão, bloqueio, denúncia).
+ * Regra P3: titular que não está ativa some para todos; ativa, ela vê a própria foto nítida e quem
+ * compartilha encontro ativo ou encerrado há no máximo 24h vê somente a borrada. Estranhos ou
+ * encontros além de 24h recebem {@link NivelDeAcesso#NENHUM}.
  */
 @Component
 public class AcessoAFotoPadrao implements AcessoAFoto {
 
-  private final ConsultaDeContas contas;
+  static final Duration JANELA_DO_PAR = Duration.ofHours(24);
 
-  public AcessoAFotoPadrao(ConsultaDeContas contas) {
+  private final ConsultaDeContas contas;
+  private final RelacaoParaFoto relacao;
+
+  public AcessoAFotoPadrao(ConsultaDeContas contas, RelacaoParaFoto relacao) {
     this.contas = contas;
+    this.relacao = relacao;
   }
 
   @Override
@@ -25,6 +30,11 @@ public class AcessoAFotoPadrao implements AcessoAFoto {
     if (!ativa) {
       return NivelDeAcesso.NENHUM;
     }
-    return quemVe.equals(titular) ? NivelDeAcesso.NITIDA : NivelDeAcesso.BORRADA;
+    if (quemVe.equals(titular)) {
+      return NivelDeAcesso.NITIDA;
+    }
+    return relacao.compartilhamEncontroAtivoOuRecente(quemVe, titular, JANELA_DO_PAR)
+        ? NivelDeAcesso.BORRADA
+        : NivelDeAcesso.NENHUM;
   }
 }

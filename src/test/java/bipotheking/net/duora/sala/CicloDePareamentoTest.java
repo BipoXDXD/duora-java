@@ -10,7 +10,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import bipotheking.net.duora.conta.ContaId;
@@ -287,13 +286,18 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
     String encontro = encontrosDeTeste.parear(ana, bia);
-    Cookie assentoDeAna = assento(encontro, ana);
+    assento(encontro, ana);
     fila.desistir(bia.id());
 
     ciclo.executar();
 
-    mvc.perform(get("/api/sala").cookie(assentoDeAna))
-        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
     assertThat(fila.estado(ana.id()).orElseThrow().situacao())
         .isEqualTo(SituacaoNaFila.AGUARDANDO_COMPATIVEL);
     assertThat(linha(bia)).isEmpty();
@@ -373,14 +377,18 @@ class CicloDePareamentoTest extends BancoDeTeste {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
     String encontro = encontrosDeTeste.parear(ana, bia);
-    Cookie assentoDeAna = assento(encontro, ana);
+    assento(encontro, ana);
     relogio.avancar(Duration.ofSeconds(61));
 
     ciclo.executar();
 
-    mvc.perform(get("/api/sala").cookie(assentoDeAna))
-        .andExpect(jsonPath("$.codigo").value("SALA_ENCERRADA"))
-        .andExpect(jsonPath("$.motivo").value("CANCELADA"));
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
     assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
     assertThat(ultimo(ana, "fila.estado").get("situacao").asString())
         .isEqualTo("AGUARDANDO_COMPATIVEL");
@@ -472,6 +480,78 @@ class CicloDePareamentoTest extends BancoDeTeste {
 
     assertThat(linha(ana).orElseThrow().encontroId()).isEqualTo(encontro);
     assertThat(linha(bia).orElseThrow().encontroId()).isEqualTo(encontro);
+  }
+
+  @Test
+  void encontroCanceladoPorAusenciaAntesDoCicloDevolveOPresenteERemoveOAusente() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    String encontro = encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    // Expira primeiro via GET /api/encontro antes do ciclo de pareamento rodar.
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isNoContent());
+
+    assertThat(
+            jdbc.sql("select motivo from encontro where id = :id and encerrado_em is not null")
+                .param("id", UUID.fromString(encontro))
+                .query(String.class)
+                .single())
+        .isEqualTo("CANCELADA");
+    assertThat(
+            jdbc.sql("select count(*) from participante_encontro where encontro_id = :id and ativo")
+                .param("id", UUID.fromString(encontro))
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(abertura.acompanhar(encontro, List.of(ana.id(), bia.id())))
+        .contains(new AberturaDeEncontro.AcompanhamentoDoEncontro(false, true, Set.of(ana.id())));
+
+    ciclo.executar();
+
+    assertThat(fila.estado(ana.id())).contains(EstadoNaFila.aguardandoCompativel(entrouEm(ana)));
+    assertThat(linha(ana)).isPresent();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO.minusSeconds(60), INICIO, false));
+  }
+
+  @Test
+  void encontroEncerradoPorSaidaAposEntradaDosDoisRemoveAmbosDaFilaSemDevolver() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(fila.estado(ana.id())).isEmpty();
+    assertThat(fila.estado(bia.id())).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO, true), new Espera(INICIO, INICIO, true));
+  }
+
+  @Test
+  void encontroEncerradoPorSaidaAntesDeOOutroChegarNaoDevolveQuemSaiu() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    ciclo.executar();
+
+    assertThat(linha(ana)).isEmpty();
+    assertThat(linha(bia)).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO, false), new Espera(INICIO, INICIO, false));
   }
 
   @Test
@@ -794,6 +874,12 @@ class CicloDePareamentoTest extends BancoDeTeste {
     public boolean presente(String encontroId, ContaId conta) {
       return real.presente(encontroId, conta);
     }
+
+    @Override
+    public Optional<AcompanhamentoDoEncontro> acompanhar(
+        String encontroId, java.util.Collection<ContaId> contas) {
+      return real.acompanhar(encontroId, contas);
+    }
   }
 
   private void simultaneos(CicloDePareamento um, CicloDePareamento outro) throws Exception {
@@ -855,6 +941,11 @@ class CicloDePareamentoTest extends BancoDeTeste {
         .param("interesse", interesse)
         .param("agora", OffsetDateTime.parse("2026-11-22T12:00:00Z"))
         .update();
+  }
+
+  private static Cookie cookie(ContaDeTeste conta) {
+    String[] sessao = conta.cookie().split("=", 2);
+    return new Cookie(sessao[0], sessao[1]);
   }
 
   private Cookie assento(String encontro, ContaDeTeste conta) throws Exception {

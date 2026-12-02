@@ -132,6 +132,9 @@ class ExclusaoApagaTudoDaEtapa4Test extends BancoDeTeste {
     linhas.put(
         "cenario_jogado", contar("select count(*) from cenario_jogado where conta_id = :c", conta));
     linhas.put(
+        "participante_encontro",
+        contar("select count(*) from participante_encontro where conta_id = :c", conta));
+    linhas.put(
         "fila_espera", contar("select count(*) from fila_espera where conta_id = :c", conta));
     linhas.put(
         "push_inscricao", contar("select count(*) from push_inscricao where conta_id = :c", conta));

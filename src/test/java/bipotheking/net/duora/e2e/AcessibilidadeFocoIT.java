@@ -3,7 +3,6 @@ package bipotheking.net.duora.e2e;
 import static bipotheking.net.duora.e2e.Cenarios.ANA;
 import static bipotheking.net.duora.e2e.Cenarios.BRUNO;
 import static bipotheking.net.duora.e2e.Cenarios.comporTerraco;
-import static bipotheking.net.duora.e2e.Cenarios.entrarEmPar;
 import static bipotheking.net.duora.e2e.Cenarios.raiz;
 import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C1;
 import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C2;
@@ -16,17 +15,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import bipotheking.net.duora.perfil.PerfisDeTeste;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,7 +51,8 @@ import org.springframework.test.annotation.DirtiesContext;
  * 15 s).
  */
 // Contexto novo não apaga as salas no PostgreSQL: o isolamento entre classes depende do schema.
-// @DirtiesContext encerra o contexto; o limite de 20 salas ativas (LimitesSala) permanece.
+// @DirtiesContext encerra o contexto; o limite real de encontros permanece; o teardown devolve só
+// as vagas da própria jornada.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(AcessibilidadeFocoIT.RelogioConfig.class)
@@ -90,6 +96,15 @@ class AcessibilidadeFocoIT {
   @Value("${local.server.port}")
   private int porta;
 
+  @Autowired private ContasDeTeste contas;
+  @Autowired private PerfisDeTeste perfis;
+  private final List<EncontroDaContaPagina> encontrosDaConta = new ArrayList<>();
+
+  @AfterEach
+  void conferirTransporteDaConta() throws Throwable {
+    LimpezaDeJornada.executar(EncontroDaContaPagina.limpezas(encontrosDaConta, raiz(porta)));
+  }
+
   @Autowired private RelogioAdiantavel relogio;
 
   @TestConfiguration
@@ -107,7 +122,8 @@ class AcessibilidadeFocoIT {
   void criarTerracoLevaOFocoAoLinkDoConvite(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
 
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
 
     assertThat(ana.page().getByLabel("Link para a outra pessoa")).isFocused();
   }
@@ -116,9 +132,10 @@ class AcessibilidadeFocoIT {
   void entrarNoTerracoLevaOFocoAPrimeiraPecaDoInventario(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
 
-    bruno.abrir(ana.linkDoConvite()).entrarNoTerraco(BRUNO);
+    autenticar(bruno, BRUNO).entrarPorConvite(encontroDaAna.linkDoConvite());
 
     assertThat(bruno.itemDoInventario(BANCO)).isFocused();
   }
@@ -127,10 +144,11 @@ class AcessibilidadeFocoIT {
   void conviteQueViraMontagemLevaOFocoDeAnaAPrimeiraPeca(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
     ana.botao("Copiar convite").focus();
 
-    bruno.abrir(ana.linkDoConvite()).entrarNoTerraco(BRUNO);
+    autenticar(bruno, BRUNO).entrarPorConvite(encontroDaAna.linkDoConvite());
 
     assertThat(ana.itemDoInventario(TELESCOPIO)).isFocused();
   }
@@ -139,31 +157,39 @@ class AcessibilidadeFocoIT {
   void conviteQueViraMontagemNaoTiraOFocoDeQuemEstaEmOutroControle(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
     ana.botaoSair().focus();
 
-    bruno.abrir(ana.linkDoConvite()).entrarNoTerraco(BRUNO);
+    autenticar(bruno, BRUNO).entrarPorConvite(encontroDaAna.linkDoConvite());
 
     assertThat(ana.itemDoInventario(TELESCOPIO)).isVisible();
     assertThat(ana.botaoSair()).isFocused();
   }
 
   @Test
-  void parceiroQueEntraComAConfirmacaoAbertaNaoTiraOFocoEAtualizaOTexto(
-      Participantes participantes) {
+  void parceiroQueEntraComAConfirmacaoAbertaNaoTiraOFoco(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
     ana.botaoSair().click();
-    assertThat(ana.botaoContinuarNoTerraco()).isFocused();
+    Locator continuar = ana.botao("Continuar");
+    continuar.focus();
+    assertThat(continuar).isFocused();
 
-    bruno.abrir(ana.linkDoConvite()).entrarNoTerraco(BRUNO);
+    autenticar(bruno, BRUNO).entrarPorConvite(encontroDaAna.linkDoConvite());
 
     assertThat(ana.itemDoInventario(TELESCOPIO)).isVisible();
-    assertThat(ana.confirmacaoDeSaida())
-        .hasAccessibleName("Isso encerra o terraço para Bruno também.");
-    assertThat(ana.botao("Encerrar para as duas pessoas")).isVisible();
-    assertThat(ana.botaoContinuarNoTerraco()).isFocused();
+    assertThat(
+            ana.page()
+                .getByRole(
+                    AriaRole.GROUP,
+                    new Page.GetByRoleOptions()
+                        .setName("Sair agora? Você vai direto para a sua decisão.")))
+        .isVisible();
+    assertThat(ana.botao("Sair agora")).isVisible();
+    assertThat(continuar).isFocused();
   }
 
   @Test
@@ -261,16 +287,23 @@ class AcessibilidadeFocoIT {
     TerracoPagina bruno = participantes.novo(COM_SONDA);
     entrarEmPar(ana, bruno, raiz(porta));
     // A saída fica pendente: o servidor nunca recebe o POST.
-    ana.page().route("**/api/sala/sair", rota -> {});
+    ana.page().route("**/api/encontro/sair", rota -> {});
     ana.botaoSair().click();
-    ana.botao("Encerrar para as duas pessoas").click();
+    ana.botao("Sair agora").click();
+    Locator confirmacao =
+        ana.page()
+            .getByRole(
+                AriaRole.GROUP,
+                new Page.GetByRoleOptions()
+                    .setName("Sair agora? Você vai direto para a sua decisão."));
+    Locator continuar = ana.botao("Continuar");
     assertThat(ana.botao("Enviando…")).isVisible();
-    assertThat(ana.botaoContinuarNoTerraco()).hasAttribute("aria-disabled", "true");
+    assertThat(continuar).hasAttribute("aria-disabled", "true");
 
     // Com aria-disabled o Playwright não clica sem force; o mouse da pessoa ainda chega ao botão.
-    ana.botaoContinuarNoTerraco().click(new Locator.ClickOptions().setForce(true));
+    continuar.click(new Locator.ClickOptions().setForce(true));
 
-    assertThat(ana.page().locator("#confirmar-saida")).isVisible();
+    assertThat(confirmacao).isVisible();
   }
 
   // ------------------------------------------------------------ estrutura
@@ -360,19 +393,20 @@ class AcessibilidadeFocoIT {
     relogio.adiantar(Duration.ofSeconds(16));
     assertThat(ana.aviso()).hasText("Bruno ficou sem sinal.");
 
-    new TerracoPagina(contextoDeBruno.newPage()).abrir(raiz(porta));
+    new TerracoPagina(contextoDeBruno.newPage()).abrir(raiz(porta) + "encontro");
     assertThat(ana.aviso()).hasText("Bruno está de volta.");
   }
 
   @Test
   void quedaDeConexaoEAnunciadaUmaVezEAVoltaTambem(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
-    ana.abrir(raiz(porta)).criarTerraco(ANA);
-    ana.esperarLinkDoConvite();
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    encontroDaAna.criarConvite(raiz(porta));
+    encontroDaAna.linkDoConvite();
     AtomicInteger falhas = new AtomicInteger(2);
     ana.page()
         .route(
-            "**/api/sala",
+            "**/api/encontro",
             rota -> {
               if ("GET".equals(rota.request().method()) && falhas.getAndDecrement() > 0) {
                 rota.fulfill(
@@ -400,7 +434,7 @@ class AcessibilidadeFocoIT {
     pagina
         .page()
         .route(
-            "**/api/sala",
+            "**/api/encontro",
             rota -> {
               if ("GET".equals(rota.request().method())) {
                 consultasRetidas.add(rota);
@@ -422,11 +456,11 @@ class AcessibilidadeFocoIT {
     pagina
         .page()
         .onRequest(pedido -> {
-          if ("GET".equals(pedido.method()) && pedido.url().endsWith("/api/sala")) {
+          if ("GET".equals(pedido.method()) && pedido.url().endsWith("/api/encontro")) {
             consultasNovas.incrementAndGet();
           }
         });
-    pagina.page().unroute("**/api/sala");
+    pagina.page().unroute("**/api/encontro");
     consultasRetidas.forEach(Route::resume);
     pagina.page().waitForCondition(() -> consultasNovas.get() >= 2);
   }
@@ -452,5 +486,22 @@ class AcessibilidadeFocoIT {
   private static String desabilitadoNoFoco(TerracoPagina pagina) {
     return (String)
         pagina.page().evaluate("() => document.activeElement?.getAttribute('aria-disabled')");
+  }
+
+  /** Contas e perfis reais; o convite dá A à criadora e B a quem entra, como a jornada exige. */
+  private EncontroDaContaPagina entrarEmPar(TerracoPagina ana, TerracoPagina bruno, String raiz) {
+    EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
+    EncontroDaContaPagina encontroDoBruno = autenticar(bruno, BRUNO);
+    EncontroDaContaPagina.entrarEmPar(encontroDaAna, encontroDoBruno, raiz);
+    return encontroDaAna;
+  }
+
+  private EncontroDaContaPagina autenticar(TerracoPagina pagina, String apelido) {
+    ContaDeTeste conta = contas.criarAtiva();
+    perfis.definir(conta.id(), apelido, FilaPublicaIT.SO_AMIZADE, Optional.empty());
+    Contas.comConta(pagina, conta, raiz(porta));
+    EncontroDaContaPagina encontro = new EncontroDaContaPagina(pagina);
+    encontrosDaConta.add(encontro);
+    return encontro;
   }
 }

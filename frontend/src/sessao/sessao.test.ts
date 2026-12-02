@@ -77,10 +77,17 @@ const ENCERRADA_PELO_PARCEIRO = new ErroApi({ status: 410, codigo: "SALA_ENCERRA
 /** Monta a sessão com api, aviso e polling falsos; o polling devolve os ganchos para o teste agir por ele. */
 function montar({
   api = {},
+  acesso,
   convite = null,
   agendar,
   ehToque,
-}: { api?: Partial<Api>; convite?: string | null; agendar?: Agendar; ehToque?: () => boolean } = {}) {
+}: {
+  api?: Partial<Api>;
+  acesso?: "legado" | "conta";
+  convite?: string | null;
+  agendar?: Agendar;
+  ehToque?: () => boolean;
+} = {}) {
   const apiFalsa: Api = {
     criarSala: vi.fn(pendente),
     entrar: vi.fn(pendente),
@@ -91,6 +98,8 @@ function montar({
     pedirAjuste: vi.fn(pendente),
     tocarAbertura: vi.fn(pendente),
     recusarAjuste: vi.fn(pendente),
+    pedirEncerramento: vi.fn(pendente),
+    responderEncerramento: vi.fn(pendente),
     sair: vi.fn(pendente),
     ...api,
   };
@@ -104,6 +113,7 @@ function montar({
   let ganchos: GanchosDoPolling | null = null;
   const sessao = criarSessao({
     api: apiFalsa,
+    ...(acesso ? { acesso } : {}),
     aviso,
     convite,
     cenario: cenarioDoTerraco(),
@@ -1416,5 +1426,81 @@ it("exclusaoDaOutraContaEncerraComTextoHonesto", () => {
     tela: "encerrado",
     titulo: "O encontro terminou",
     texto: "A outra pessoa saiu do Duora.",
+  });
+});
+
+describe("encerramento por acordo na conta", () => {
+  it("pedirEncerramento marca envio, aplica visao com pedido proprio e avisa", async () => {
+    const pendente_ = adiada();
+    const { sessao, api, aviso } = naSala(visao(), {
+      acesso: "conta",
+      api: { pedirEncerramento: vi.fn(() => pendente_.promessa) },
+    });
+
+    const promessa = sessao.pedirEncerramento();
+    expect(sessao.obter()).toMatchObject({ enviando: "pedir-encerramento" });
+    await sessao.pedirEncerramento();
+    expect(api.pedirEncerramento).toHaveBeenCalledOnce();
+
+    pendente_.resolver(
+      resposta(
+        visao({
+          encontro: { id: "enc-1", terminaEm: null, avisoFinal: false, pedidoDeEncerrar: { deVoce: true } },
+        }),
+      ),
+    );
+    await promessa;
+
+    expect(sessao.obter()).toMatchObject({
+      enviando: null,
+      tela: "montagem",
+    });
+    expect(aviso.avisar).toHaveBeenLastCalledWith("Pedido para encerrar agora enviado.");
+  });
+
+  it("responderEncerramento com 204 leva a encontro-indisponivel encerrado", async () => {
+    const { sessao, api } = naSala(visao(), {
+      acesso: "conta",
+      api: { responderEncerramento: vi.fn(() => Promise.resolve(resposta(null))) },
+    });
+
+    await sessao.responderEncerramento(true);
+
+    expect(api.responderEncerramento).toHaveBeenCalledWith(true);
+    expect(sessao.obter()).toMatchObject({
+      tela: "encontro-indisponivel",
+      titulo: "O encontro terminou.",
+      enviando: null,
+    });
+  });
+
+  it("responderEncerramento com recusa 200 limpa pedido e mantém encontro", async () => {
+    const comPedido = visao({
+      encontro: { id: "enc-1", terminaEm: null, avisoFinal: false, pedidoDeEncerrar: { deVoce: false } },
+    });
+    const { sessao, api, aviso } = naSala(comPedido, {
+      acesso: "conta",
+      api: { responderEncerramento: vi.fn(() => Promise.resolve(resposta(visao()))) },
+    });
+
+    await sessao.responderEncerramento(false);
+
+    expect(api.responderEncerramento).toHaveBeenCalledWith(false);
+    expect(sessao.obter()).toMatchObject({ tela: "montagem", enviando: null });
+    expect(aviso.avisar).toHaveBeenLastCalledWith("Tudo bem, o encontro continua.");
+  });
+
+  it("responderEncerramento em 409 limpa enviando, revalida polling e avisa erro", async () => {
+    const erro = new ErroApi({ status: 409, codigo: "ACAO_DE_ENCONTRO_INVALIDA" });
+    const { sessao, polling, aviso } = naSala(visao(), {
+      acesso: "conta",
+      api: { responderEncerramento: vi.fn(() => Promise.reject(erro)) },
+    });
+
+    await sessao.responderEncerramento(true);
+
+    expect(sessao.obter()).toMatchObject({ tela: "montagem", enviando: null });
+    expect(polling.consultarAgora).toHaveBeenCalledOnce();
+    expect(aviso.avisar).toHaveBeenLastCalledWith("Essa ação não vale neste momento do encontro.", "erro");
   });
 });

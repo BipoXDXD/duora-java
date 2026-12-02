@@ -2,7 +2,7 @@
 // visão ou lança ErroApi com o código do contrato.
 
 import type { MotivoEncerramento, Visao } from "../dominio/visao";
-import { ErroHttp, requisitarHttp, type RespostaHttp } from "./http";
+import { ErroHttp, novaChaveDeIdempotencia, requisitarHttp, type RespostaHttp } from "./http";
 
 interface DadosDoErro {
   status: number;
@@ -29,7 +29,10 @@ export class ErroApi extends Error {
 
   /** Falha de rede ou do servidor: vale tentar de novo mais tarde. */
   get transitorio(): boolean {
-    return this.status === 0 || (this.status >= 500 && this.codigo !== "LIMITE_SALAS");
+    return (
+      this.codigo !== "RESPOSTA_INVALIDA" &&
+      (this.status === 0 || (this.status >= 500 && this.codigo !== "LIMITE_SALAS"))
+    );
   }
 }
 
@@ -39,9 +42,7 @@ export interface Resposta {
   etag: string | null;
 }
 
-export interface Api {
-  criarSala: (apelido: string) => Promise<Resposta>;
-  entrar: (convite: string, apelido: string) => Promise<Resposta>;
+export interface ApiDoCenario {
   obterSala: (etag: string | null) => Promise<Resposta>;
   moverPeca: (peca: string, lugar: string | null, versaoEsperada: number) => Promise<Resposta>;
   sinalizar: (peca: string, lugar: string) => Promise<Resposta>;
@@ -53,12 +54,28 @@ export interface Api {
   /** Toca a própria lanterna da abertura; o servidor acende as duas se o outro tocou na janela. */
   tocarAbertura: () => Promise<Resposta>;
   sair: () => Promise<Resposta>;
+  pedirEncerramento?: (chave?: string) => Promise<Resposta>;
+  responderEncerramento?: (aceito: boolean) => Promise<Resposta>;
+}
+
+export interface Api extends ApiDoCenario {
+  criarSala: (apelido: string) => Promise<Resposta>;
+  entrar: (convite: string, apelido: string) => Promise<Resposta>;
 }
 
 /** Campos de erro que só a API do terraço manda, além do código. */
 interface CorpoDeErroDaSala {
   motivo?: unknown;
   visao?: Visao | null;
+}
+
+/** Uma fase de jogo desconhecida não pode entrar na montagem nem no gerenciamento do foco. */
+function exigirFaseConhecida(dados: unknown, status: number): Visao {
+  const fase = typeof dados === "object" && dados !== null && "fase" in dados ? dados.fase : null;
+  if (fase !== "AGUARDANDO_PAR" && fase !== "MONTANDO" && fase !== "REVELADO") {
+    throw new ErroApi({ status, codigo: "RESPOSTA_INVALIDA" });
+  }
+  return dados as Visao;
 }
 
 function erroDaApi(erro: ErroHttp): ErroApi {
@@ -73,7 +90,7 @@ function erroDaApi(erro: ErroHttp): ErroApi {
       corpo.motivo === "CONTA_EXCLUIDA"
         ? corpo.motivo
         : null,
-    visao: corpo.visao ?? null,
+    visao: corpo.visao == null ? null : exigirFaseConhecida(corpo.visao, erro.status),
     detalhe: erro.message,
   });
 }
@@ -81,11 +98,11 @@ function erroDaApi(erro: ErroHttp): ErroApi {
 async function requisitar(
   metodo: "GET" | "POST",
   caminho: string,
-  { corpo, etag }: { corpo?: unknown; etag?: string | null } = {},
+  { corpo, cabecalhos, etag }: { corpo?: unknown; cabecalhos?: Record<string, string>; etag?: string | null } = {},
 ): Promise<Resposta> {
   let resposta: RespostaHttp;
   try {
-    resposta = await requisitarHttp(metodo, caminho, { corpo, etag });
+    resposta = await requisitarHttp(metodo, caminho, { corpo, cabecalhos, etag });
   } catch (erro) {
     throw erro instanceof ErroHttp ? erroDaApi(erro) : erro;
   }
@@ -100,10 +117,15 @@ async function requisitar(
     throw new ErroApi({ status: resposta.status, codigo: "RESPOSTA_INVALIDA" });
   }
   // O 200 da sala traz a Visao serializada pelo room/Visao.java.
-  return { naoMudou: false, visao: resposta.dados as Visao, etag: resposta.cabecalhos.get("ETag") };
+  return {
+    naoMudou: false,
+    visao: exigirFaseConhecida(resposta.dados, resposta.status),
+    etag: resposta.cabecalhos.get("ETag"),
+  };
 }
 
 export const api: Api = {
+  ...acoesDoCenario("/sala"),
   criarSala: (apelido) => requisitar("POST", "/salas", { corpo: { apelido } }),
   entrar: (convite, apelido) => requisitar("POST", "/salas/entrar", { corpo: { convite, apelido } }),
   obterSala: async (etag) => {
@@ -114,12 +136,27 @@ export const api: Api = {
     }
     return resposta;
   },
-  moverPeca: (peca, lugar, versaoEsperada) =>
-    requisitar("POST", "/sala/pecas", { corpo: { peca, lugar, versaoEsperada } }),
-  sinalizar: (peca, lugar) => requisitar("POST", "/sala/sinal", { corpo: { peca, lugar } }),
-  marcarPronto: (versao, pronto) => requisitar("POST", "/sala/pronto", { corpo: { versao, pronto } }),
-  pedirAjuste: () => requisitar("POST", "/sala/ajustar"),
-  recusarAjuste: () => requisitar("POST", "/sala/ajustar/recusar"),
-  tocarAbertura: () => requisitar("POST", "/sala/abertura"),
-  sair: () => requisitar("POST", "/sala/sair"),
+};
+
+/** Dois transportes reais para a mesma composição; só o legado sabe criar e entrar por apelido. */
+function acoesDoCenario(caminho: string): ApiDoCenario {
+  return {
+    obterSala: (etag) => requisitar("GET", caminho, { etag }),
+    moverPeca: (peca, lugar, versaoEsperada) =>
+      requisitar("POST", `${caminho}/pecas`, { corpo: { peca, lugar, versaoEsperada } }),
+    sinalizar: (peca, lugar) => requisitar("POST", `${caminho}/sinal`, { corpo: { peca, lugar } }),
+    marcarPronto: (versao, pronto) => requisitar("POST", `${caminho}/pronto`, { corpo: { versao, pronto } }),
+    pedirAjuste: () => requisitar("POST", `${caminho}/ajustar`),
+    recusarAjuste: () => requisitar("POST", `${caminho}/ajustar/recusar`),
+    tocarAbertura: () => requisitar("POST", `${caminho}/abertura`),
+    sair: () => requisitar("POST", `${caminho}/sair`),
+  };
+}
+
+/** A identidade é a sessão da conta, sem pedido nem cookie de assento. 204 é encontro ausente. */
+export const apiDoEncontro: ApiDoCenario = {
+  ...acoesDoCenario("/encontro"),
+  pedirEncerramento: (chave = novaChaveDeIdempotencia()) =>
+    requisitar("POST", "/encontro/encerrar", { cabecalhos: { "Idempotency-Key": chave } }),
+  responderEncerramento: (aceito) => requisitar("POST", "/encontro/encerrar/resposta", { corpo: { aceito } }),
 };

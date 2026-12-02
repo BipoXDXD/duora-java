@@ -2,13 +2,19 @@ package bipotheking.net.duora.sala;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.pareamento.ParPareado;
+import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Porta de {@code sala} para quem hospeda os encontros (a {@code room} até a Etapa 5). Os ids de
  * encontro e os convites são opacos para {@code sala}.
  */
 public interface AberturaDeEncontro {
+
+  /** Estado do encontro para o acompanhamento do pareamento na fila, com presenças preservadas. */
+  record AcompanhamentoDoEncontro(
+      boolean ativo, boolean canceladoPorAusencia, Set<ContaId> presentes) {}
 
   /** Guarda global das salas, na transação corrente e antes de travar fila/histórico. */
   void travarEstado();
@@ -39,4 +45,7 @@ public interface AberturaDeEncontro {
 
   /** Se a conta já ocupou o assento dela no encontro. */
   boolean presente(String encontroId, ContaId conta);
+
+  /** Estado do encontro e quais contas da fila já chegaram, mesmo após cancelamento por prazo. */
+  Optional<AcompanhamentoDoEncontro> acompanhar(String encontroId, Collection<ContaId> contas);
 }

@@ -6,21 +6,27 @@ import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.conta.EstadoConta;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * A regra desta etapa: a titular vê a nítida, as outras contas a borrada, e só se ela está ativa.
+ * Regra P3: a titular vê a nítida; parceiros com encontro ativo ou encerrado em até 24h veem a
+ * borrada; estranhos e titulares inativos recebem {@link NivelDeAcesso#NENHUM}.
  */
 class AcessoAFotoPadraoTest {
 
   private final Map<ContaId, ContaResumo> contas = new HashMap<>();
+  private final Set<Set<ContaId>> encontrosRecentes = new HashSet<>();
+  private @org.jspecify.annotations.Nullable Duration ultimaJanela;
   private final AcessoAFoto acesso =
       new AcessoAFotoPadrao(
           new ConsultaDeContas() {
@@ -33,6 +39,10 @@ class AcessoAFotoPadraoTest {
             public Map<ContaId, ContaResumo> porIds(Collection<ContaId> ids) {
               throw new UnsupportedOperationException("o acesso à foto lê uma conta por vez");
             }
+          },
+          (quemVe, titular, janela) -> {
+            ultimaJanela = janela;
+            return encontrosRecentes.contains(Set.of(quemVe, titular));
           });
 
   @Test
@@ -43,28 +53,40 @@ class AcessoAFotoPadraoTest {
   }
 
   @Test
-  void outraContaVeBorrada() {
+  void parDeEncontroAtivoOuRecenteVeBorradaEJanelaEhDeVinteEQuatroHoras() {
     ContaId titular = conta(EstadoConta.ATIVA);
-    ContaId outra = conta(EstadoConta.ATIVA);
+    ContaId par = conta(EstadoConta.ATIVA);
+    encontrosRecentes.add(Set.of(titular, par));
 
-    assertThat(acesso.nivel(outra, titular)).isEqualTo(NivelDeAcesso.BORRADA);
+    assertThat(acesso.nivel(par, titular)).isEqualTo(NivelDeAcesso.BORRADA);
+    assertThat(ultimaJanela).isEqualTo(Duration.ofHours(24));
   }
 
   @Test
-  void titularSuspensoNinguemVe() {
-    ContaId titular = conta(EstadoConta.SUSPENSA);
-    ContaId outra = conta(EstadoConta.ATIVA);
+  void estranhoSemEncontroRecebeNenhum() {
+    ContaId titular = conta(EstadoConta.ATIVA);
+    ContaId estranho = conta(EstadoConta.ATIVA);
 
-    assertThat(acesso.nivel(outra, titular)).isEqualTo(NivelDeAcesso.NENHUM);
+    assertThat(acesso.nivel(estranho, titular)).isEqualTo(NivelDeAcesso.NENHUM);
+  }
+
+  @Test
+  void titularSuspensoNinguemVeNemOPar() {
+    ContaId titular = conta(EstadoConta.SUSPENSA);
+    ContaId par = conta(EstadoConta.ATIVA);
+    encontrosRecentes.add(Set.of(titular, par));
+
+    assertThat(acesso.nivel(par, titular)).isEqualTo(NivelDeAcesso.NENHUM);
     assertThat(acesso.nivel(titular, titular)).isEqualTo(NivelDeAcesso.NENHUM);
   }
 
   @Test
-  void titularExcluidoNinguemVe() {
+  void titularExcluidoNinguemVeNemOPar() {
     ContaId titular = conta(EstadoConta.EXCLUIDA);
-    ContaId outra = conta(EstadoConta.ATIVA);
+    ContaId par = conta(EstadoConta.ATIVA);
+    encontrosRecentes.add(Set.of(titular, par));
 
-    assertThat(acesso.nivel(outra, titular)).isEqualTo(NivelDeAcesso.NENHUM);
+    assertThat(acesso.nivel(par, titular)).isEqualTo(NivelDeAcesso.NENHUM);
     assertThat(acesso.nivel(titular, titular)).isEqualTo(NivelDeAcesso.NENHUM);
   }
 

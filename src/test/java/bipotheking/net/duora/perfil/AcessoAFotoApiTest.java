@@ -10,16 +10,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
+import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.Variante;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.hamcrest.Matcher;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.ResultActions;
@@ -29,6 +34,7 @@ import org.springframework.test.web.servlet.ResultActions;
  * existe. O {@code instance} do problem+json ecoa o caminho pedido, então os corpos são comparados
  * sem ele.
  */
+@Import(EncontrosDeTeste.class)
 class AcessoAFotoApiTest extends BancoDeTeste {
 
   private static final String WEBP = "image/webp";
@@ -36,6 +42,13 @@ class AcessoAFotoApiTest extends BancoDeTeste {
   @Autowired private ContasDeTeste contas;
   @Autowired private FotosDeTeste fotosDeTeste;
   @Autowired private FotosDoPerfil fotos;
+  @Autowired private EncontrosDeTeste encontros;
+  @Autowired private EntregaEspia entrega;
+
+  @BeforeEach
+  void prepararFixture() {
+    entrega.esquecer();
+  }
 
   @Test
   void titularVeAPendenteNitida() throws Exception {
@@ -54,31 +67,46 @@ class AcessoAFotoApiTest extends BancoDeTeste {
   }
 
   @Test
-  void terceiroNaoVePendente() throws Exception {
-    ContaDeTeste titular = contas.criarAtiva();
-    ContaDeTeste terceiro = contas.criarAtiva();
+  void parEEstranhoNaoVeemPendente() throws Exception {
+    ContaDeTeste titular = contas.criar("Titular", LocalDate.of(1990, 5, 10));
+    ContaDeTeste par = contas.criar("Par", LocalDate.of(1990, 5, 10));
+    ContaDeTeste estranho = contas.criarAtiva();
     FotoId foto = fotosDeTeste.enviar(titular.id());
+    encontros.parear(titular, par);
 
-    pedir(terceiro, UrlDaFoto.de(foto, Variante.BORRADA))
+    pedir(par, UrlDaFoto.de(foto, Variante.BORRADA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+    pedir(estranho, UrlDaFoto.de(foto, Variante.BORRADA))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
   }
 
   @Test
-  void terceiroVeSoABorradaDaAprovada() throws Exception {
-    ContaDeTeste titular = contas.criarAtiva();
-    ContaDeTeste terceiro = contas.criarAtiva();
+  void parVeSoABorradaDaAprovadaEEstranhoRecebe404() throws Exception {
+    ContaDeTeste titular = contas.criar("Titular", LocalDate.of(1990, 5, 10));
+    ContaDeTeste par = contas.criar("Par", LocalDate.of(1990, 5, 10));
+    ContaDeTeste estranho = contas.criarAtiva();
     FotoId foto = fotosDeTeste.enviarAprovada(titular.id());
-    pedir(terceiro, UrlDaFoto.de(foto, Variante.BORRADA))
+    encontros.parear(titular, par);
+
+    pedir(par, UrlDaFoto.de(foto, Variante.BORRADA))
         .andExpect(status().isOk())
         .andExpect(content().contentType(WEBP));
 
-    pedir(terceiro, UrlDaFoto.de(foto, Variante.NITIDA))
+    pedir(par, UrlDaFoto.de(foto, Variante.NITIDA))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"))
         .andExpect(jsonPath("$.mensagem").value(semOId(foto)))
         .andExpect(jsonPath("$.detail").value(semOId(foto)))
         .andExpect(jsonPath("$.title").value(semOId(foto)));
+
+    pedir(estranho, UrlDaFoto.de(foto, Variante.BORRADA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+    pedir(estranho, UrlDaFoto.de(foto, Variante.NITIDA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
   }
 
   @Test
@@ -122,12 +150,13 @@ class AcessoAFotoApiTest extends BancoDeTeste {
 
   @Test
   void borradaComCachePrivado() throws Exception {
-    ContaDeTeste titular = contas.criarAtiva();
-    ContaDeTeste terceiro = contas.criarAtiva();
+    ContaDeTeste titular = contas.criar("Titular", LocalDate.of(1990, 5, 10));
+    ContaDeTeste par = contas.criar("Par", LocalDate.of(1990, 5, 10));
     FotoId foto = fotosDeTeste.enviarAprovada(titular.id());
+    encontros.parear(titular, par);
 
     MockHttpServletResponse resposta =
-        resposta(pedir(terceiro, UrlDaFoto.de(foto, Variante.BORRADA)).andExpect(status().isOk()));
+        resposta(pedir(par, UrlDaFoto.de(foto, Variante.BORRADA)).andExpect(status().isOk()));
 
     assertThat(resposta.getHeaders(HttpHeaders.CACHE_CONTROL))
         .containsExactly("private, max-age=300");

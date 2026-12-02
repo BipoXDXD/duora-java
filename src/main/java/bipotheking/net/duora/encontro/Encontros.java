@@ -1,0 +1,1135 @@
+package bipotheking.net.duora.encontro;
+
+import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.encontro.RepositorioDeEncontros.Origem;
+import bipotheking.net.duora.encontro.RepositorioDeEncontros.Presenca;
+import bipotheking.net.duora.encontro.RepositorioDeSalas.Registro;
+import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
+import bipotheking.net.duora.encontro.dominio.RetratoDoEncontro;
+import bipotheking.net.duora.eventos.CanalDeEventos;
+import bipotheking.net.duora.eventos.Envio;
+import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.game.Assento;
+import bipotheking.net.duora.game.CatalogoDeCenarios;
+import bipotheking.net.duora.game.Cenario;
+import bipotheking.net.duora.game.Estado;
+import bipotheking.net.duora.game.Lugar;
+import bipotheking.net.duora.game.Peca;
+import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.pareamento.ParDeContas;
+import bipotheking.net.duora.perfil.FotoId;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.CodigoSala;
+import bipotheking.net.duora.web.CodigoWeb;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** Fachada transacional. O PostgreSQL é a única autoridade; modelos vivem só nesta operação. */
+@Component
+class Encontros {
+  private static final Logger LOG = LoggerFactory.getLogger(Encontros.class);
+  private final RepositorioDeSalas repositorio;
+  private final RepositorioDeEncontros encontrosRepo;
+  private final TempoDasSalas tempo;
+  private final LimitesSala limites;
+  private final LimitesDoEncontro limitesDoEncontro;
+  private final CatalogoDeCenarios catalogo;
+  private final TransactionTemplate transacao;
+  private final @Nullable TransactionTemplate transacaoIsolada;
+  private final GeradorDeIds geradorDeIds;
+  private final @Nullable CanalDeEventos canal;
+  private final @Nullable ApplicationEventPublisher eventos;
+
+  @Autowired
+  Encontros(
+      RepositorioDeSalas repositorio,
+      RepositorioDeEncontros encontrosRepo,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      LimitesDoEncontro limitesDoEncontro,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao,
+      GeradorDeIds geradorDeIds,
+      ObjectProvider<CanalDeEventos> canal,
+      ApplicationEventPublisher eventos) {
+    this(
+        repositorio,
+        encontrosRepo,
+        tempo,
+        limites,
+        limitesDoEncontro,
+        catalogo,
+        transacao,
+        geradorDeIds,
+        canal.getIfAvailable(),
+        eventos);
+  }
+
+  Encontros(
+      RepositorioDeSalas repositorio,
+      RepositorioDeEncontros encontrosRepo,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      LimitesDoEncontro limitesDoEncontro,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao,
+      GeradorDeIds geradorDeIds) {
+    this(
+        repositorio,
+        encontrosRepo,
+        tempo,
+        limites,
+        limitesDoEncontro,
+        catalogo,
+        transacao,
+        geradorDeIds,
+        (CanalDeEventos) null,
+        null);
+  }
+
+  private Encontros(
+      RepositorioDeSalas repositorio,
+      RepositorioDeEncontros encontrosRepo,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      LimitesDoEncontro limitesDoEncontro,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao,
+      GeradorDeIds geradorDeIds,
+      @Nullable CanalDeEventos canal,
+      @Nullable ApplicationEventPublisher eventos) {
+    this.repositorio = repositorio;
+    this.encontrosRepo = encontrosRepo;
+    this.tempo = tempo;
+    this.limites = limites;
+    this.limitesDoEncontro = limitesDoEncontro;
+    this.catalogo = catalogo;
+    this.transacao = transacao;
+    PlatformTransactionManager gerenciador = transacao.getTransactionManager();
+    if (gerenciador != null) {
+      TransactionTemplate isolada = new TransactionTemplate(gerenciador);
+      isolada.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+      this.transacaoIsolada = isolada;
+    } else {
+      this.transacaoIsolada = null;
+    }
+    this.geradorDeIds = geradorDeIds;
+    this.canal = canal;
+    this.eventos = eventos;
+  }
+
+  private record AvisoDeTempo(int restanteSegundos) {}
+
+  private record EventoEncerrado(String encontroId, String motivo, boolean decisao) {}
+
+  record Privada(String id, Convite convite) {}
+
+  record EntradaPrivada(String id, ContaId criador, Cenario cenario) {}
+
+  record Entrada(String token, Visao visao) {
+    @Override
+    public String toString() {
+      return "Entrada[token=***]";
+    }
+  }
+
+  private record Resposta<T>(@Nullable T valor, @Nullable ErroApi erro) {}
+
+  /** Exige transação do orquestrador, antes de ele travar fila/histórico. */
+  void travarEstado() {
+    repositorio.travarEstado();
+  }
+
+  Entrada criar(Apelido apelido, Cenario cenario) {
+    return executar(agora -> {
+      prepararCota(false, agora);
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Convite convite = Convite.novo();
+      Participante a = Participante.anonimo(Assento.A, apelido, Segredos.resumo(token));
+      Encontro sala =
+          new Encontro(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
+      Visao visao = sala.consultar(Assento.A);
+      repositorio.gravar(sala.registro());
+      registrarCriacao(sala.id(), "ANONIMA");
+      return new Entrada(token, visao);
+    });
+  }
+
+  String criarPareada(ContaId a, Apelido apelidoA, ContaId b, Apelido apelidoB, Cenario cenario) {
+    return criarPareada(a, apelidoA, Optional.empty(), b, apelidoB, Optional.empty(), cenario);
+  }
+
+  String criarPareada(
+      ContaId a,
+      Apelido apelidoA,
+      Optional<FotoId> fotoA,
+      ContaId b,
+      Apelido apelidoB,
+      Optional<FotoId> fotoB,
+      Cenario cenario) {
+    Objects.requireNonNull(fotoA);
+    Objects.requireNonNull(fotoB);
+    return executar(agora -> {
+      prepararCota(true, agora);
+      exigirSemEncontro(a, agora);
+      exigirSemEncontro(b, agora);
+      String id = geradorDeIds.novo().toString();
+      Instant terminaEm = agora.plus(limitesDoEncontro.duracao());
+      RetratoGravado retrato =
+          new RetratoGravado(
+              "AGUARDANDO_PRESENCA",
+              Estado.inicial(),
+              Map.of(
+                  Assento.A,
+                  new ParticipanteGravado(Assento.A, a, apelidoA.valor(), fotoA),
+                  Assento.B,
+                  new ParticipanteGravado(Assento.B, b, apelidoB.valor(), fotoB)),
+              Optional.empty(),
+              Set.of(),
+              Optional.of(new AguardandoPresenca(agora, Set.of())),
+              false);
+      encontrosRepo.inserir(
+          id,
+          Origem.PUBLICO,
+          cenario.id(),
+          Optional.empty(),
+          retrato,
+          agora,
+          Optional.of(terminaEm));
+      registrarCriacao(id, "PAREADA");
+      return id;
+    });
+  }
+
+  Privada criarPrivada(ContaId conta, Apelido apelido, Cenario cenario) {
+    return criarPrivada(conta, apelido, Optional.empty(), cenario);
+  }
+
+  Privada criarPrivada(
+      ContaId conta, Apelido apelido, Optional<FotoId> fotoEleita, Cenario cenario) {
+    Objects.requireNonNull(fotoEleita);
+    return executar(agora -> {
+      varrer(agora);
+      exigirSemEncontro(conta, agora);
+      prepararCota(true, agora);
+      String id = geradorDeIds.novo().toString();
+      Convite convite = Convite.novo();
+      RetratoGravado retrato =
+          new RetratoGravado(
+              "AGUARDANDO_CONVIDADO",
+              Estado.inicial(),
+              Map.of(
+                  Assento.A,
+                  new ParticipanteGravado(Assento.A, conta, apelido.valor(), fotoEleita)),
+              Optional.empty(),
+              Set.of(),
+              Optional.of(new AguardandoConvidado(agora)),
+              false);
+      encontrosRepo.inserir(
+          id,
+          Origem.PRIVADO,
+          cenario.id(),
+          Optional.of(convite.resumo()),
+          Optional.of(convite.valor()),
+          retrato,
+          agora,
+          Optional.empty());
+      registrarCriacao(id, "PRIVADA");
+      return new Privada(id, convite);
+    });
+  }
+
+  Entrada entrar(@Nullable String convite, Apelido apelido) {
+    return executar(agora -> {
+      Registro registro =
+          Optional.ofNullable(convite)
+              .flatMap(valor -> repositorio.porConvite("ANONIMA", Segredos.resumo(valor)))
+              .orElseThrow(() -> new ErroApi(Codigo.CONVITE_INVALIDO, "Este convite não vale."));
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Participante b = Participante.anonimo(Assento.B, apelido, Segredos.resumo(token));
+      Visao visao = transformar(registro, agora, sala -> sala.entrar(b));
+      return new Entrada(token, visao);
+    });
+  }
+
+  EntradaPrivada entrarPrivado(String convite, ContaId convidado, Apelido apelido) {
+    return entrarPrivado(convite, convidado, apelido, Optional.empty());
+  }
+
+  EntradaPrivada entrarPrivado(
+      String convite, ContaId convidado, Apelido apelido, Optional<FotoId> fotoConvidado) {
+    Objects.requireNonNull(fotoConvidado);
+    return executar(agora -> {
+      varrer(agora);
+      EncontroGravado gravado =
+          encontrosRepo
+              .porConvite(Segredos.resumo(convite))
+              .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+      if (gravado.origem() != Origem.PRIVADO
+          || gravado.retrato().participantes().containsKey(Assento.B)
+          || !agora.isBefore(gravado.abertoEm().plus(limitesDoEncontro.conviteSemConvidado()))) {
+        throw CodigoSala.CONVITE_INVALIDO.erro();
+      }
+      exigirSemEncontro(convidado, agora);
+      ParticipanteGravado pA =
+          Optional.ofNullable(gravado.retrato().participantes().get(Assento.A))
+              .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, ParticipanteGravado> participantes = new EnumMap<>(Assento.class);
+      participantes.put(Assento.A, pA);
+      participantes.put(
+          Assento.B, new ParticipanteGravado(Assento.B, convidado, apelido.valor(), fotoConvidado));
+      boolean aPresente = chegou(gravado, presencas, Assento.A);
+      String fase = aPresente ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
+      Set<Assento> presentes = aPresente ? Set.of(Assento.A) : Set.of();
+      RetratoGravado atualizado =
+          new RetratoGravado(
+              fase,
+              gravado.retrato().jogo(),
+              participantes,
+              gravado.retrato().pedidoDeEncerrar(),
+              gravado.retrato().consentimentoDeImagens(),
+              Optional.of(new AguardandoPresenca(agora, presentes)),
+              false);
+      encontrosRepo.aceitarConvidado(
+          gravado.id(),
+          gravado.versao(),
+          atualizado,
+          convidado,
+          agora.plus(limitesDoEncontro.duracao()));
+      Cenario cenario = cenario(gravado.cenarioId());
+      return new EntradaPrivada(gravado.id(), pA.conta(), cenario);
+    });
+  }
+
+  Optional<ContaId> criadorDoConvite(String convite) {
+    Instant agora = tempo.agora();
+    return encontrosRepo
+        .porConvite(Segredos.resumo(convite))
+        .filter(g -> g.encerradoEm().isEmpty() && g.origem() == Origem.PRIVADO)
+        .filter(g -> !g.retrato().participantes().containsKey(Assento.B))
+        .filter(g -> agora.isBefore(g.abertoEm().plus(limitesDoEncontro.conviteSemConvidado())))
+        .map(g -> g.retrato().participantes().get(Assento.A))
+        .filter(Objects::nonNull)
+        .map(ParticipanteGravado::conta);
+  }
+
+  Entrada reivindicar(String salaId, ContaId conta) {
+    return executar(agora -> {
+      EncontroGravado gravado =
+          encontrosRepo
+              .porId(salaId)
+              .filter(g -> g.encerradoEm().isEmpty())
+              .orElseThrow(CodigoSala.ENCONTRO_INEXISTENTE::erro);
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+      String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
+      Encontro.Reivindicacao reivindicacao = encontro.reivindicar(conta, Segredos.resumo(token));
+      encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+      return new Entrada(token, reivindicacao.visao());
+    });
+  }
+
+  Visao consultar(Optional<String> token) {
+    return comAssento(token, (sala, assento) -> sala.consultar(assento));
+  }
+
+  Optional<Visao> consultar(ContaId conta) {
+    return executar(agora ->
+        localizarV80(conta, agora)
+            .flatMap(gravado -> {
+              encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+              Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+              return restaurarV80(gravado, presencas, agora, true).consultarSomenteLeitura(conta);
+            }));
+  }
+
+  /**
+   * Relê a visão vigente somente em modo leitura (ex.: resposta de conflito de versão após
+   * rollback).
+   */
+  Optional<Visao> visaoAtual(ContaId conta) {
+    Instant agora = tempo.agora();
+    return encontrosRepo
+        .ativoDe(conta)
+        .flatMap(g -> {
+          Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+          if (g.encerradoEm().isPresent() || prazoVencido(g, presencas, agora) != null) {
+            return Optional.empty();
+          }
+          return restaurarV80(g, presencas, agora, false).consultarSomenteLeitura(conta);
+        });
+  }
+
+  Visao colocar(
+      ContaId conta, @Nullable String pecaId, @Nullable String lugarId, @Nullable Long versao) {
+    return comConta(
+        conta,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Optional<Lugar> destino = Optional.ofNullable(lugarId).map(id -> lugar(cenario, id));
+          long atual = obrigatorio(versao);
+          return (encontro, assento) -> encontro.colocar(assento, peca, destino, atual);
+        });
+  }
+
+  Visao sinalizar(ContaId conta, @Nullable String pecaId, @Nullable String lugarId) {
+    return comConta(
+        conta,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Lugar destino = lugar(cenario, lugarId);
+          return (encontro, assento) -> encontro.sinalizar(assento, peca, destino);
+        });
+  }
+
+  Visao confirmar(ContaId conta, @Nullable Boolean pronto, @Nullable Long versao) {
+    return comConta(
+        conta,
+        cenario -> {
+          long atual = obrigatorio(versao);
+          boolean confirmado = obrigatorio(pronto);
+          return (encontro, assento) -> encontro.confirmar(assento, confirmado, atual);
+        });
+  }
+
+  Visao pedirAjuste(ContaId conta) {
+    return comConta(conta, cenario -> Encontro::pedirAjuste);
+  }
+
+  Visao recusarAjuste(ContaId conta) {
+    return comConta(conta, cenario -> Encontro::recusarAjuste);
+  }
+
+  Visao tocarAbertura(ContaId conta) {
+    return comConta(conta, cenario -> Encontro::tocarAbertura);
+  }
+
+  Visao pedirEncerramento(ContaId conta) {
+    return comConta(conta, cenario -> (encontro, assento) -> encontro.pedirEncerramento(assento));
+  }
+
+  Optional<Visao> responderEncerramento(ContaId conta, @Nullable Boolean aceito) {
+    boolean aceitou = obrigatorio(aceito);
+    return executar(agora -> {
+      EncontroGravado gravado =
+          localizarV80(conta, agora).orElseThrow(CodigoEncontro.FORA_DE_ENCONTRO::erro);
+      encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+      Assento assento = encontro.entrarComConta(conta);
+      return encontro.responderPedido(assento, aceitou);
+    });
+  }
+
+  void sair(ContaId conta) {
+    executar(agora -> {
+      localizarV80(conta, agora)
+          .ifPresent(gravado -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+            Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+            encontro.sair(conta);
+          });
+      return null;
+    });
+  }
+
+  void encerrarPor(ContaId quem, bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
+    executar(agora -> {
+      localizarV80(quem, agora)
+          .ifPresent(gravado -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+            Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+            encontro.encerrarPor(quem, motivo);
+          });
+      return null;
+    });
+  }
+
+  void verificarTempo(String encontroId) {
+    executar(agora -> {
+      encontrosRepo
+          .porId(encontroId)
+          .filter(g -> g.encerradoEm().isEmpty())
+          .ifPresent(g -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+            restaurarV80(g, presencas, agora, true).verificarTempo();
+          });
+      return null;
+    });
+  }
+
+  Visao colocar(
+      Optional<String> token,
+      @Nullable String pecaId,
+      @Nullable String lugarId,
+      @Nullable Long versao) {
+    return comAssento(
+        token,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Optional<Lugar> destino = Optional.ofNullable(lugarId).map(id -> lugar(cenario, id));
+          long atual = obrigatorio(versao);
+          return (sala, assento) -> sala.colocar(assento, peca, destino, atual);
+        });
+  }
+
+  Visao sinalizar(Optional<String> token, @Nullable String pecaId, @Nullable String lugarId) {
+    return comAssento(
+        token,
+        cenario -> {
+          Peca peca = peca(cenario, pecaId);
+          Lugar destino = lugar(cenario, lugarId);
+          return (sala, assento) -> sala.sinalizar(assento, peca, destino);
+        });
+  }
+
+  Visao confirmar(Optional<String> token, @Nullable Boolean pronto, @Nullable Long versao) {
+    return comAssento(
+        token,
+        cenario -> {
+          long atual = obrigatorio(versao);
+          boolean confirmado = obrigatorio(pronto);
+          return (sala, assento) -> sala.confirmar(assento, confirmado, atual);
+        });
+  }
+
+  Visao pedirAjuste(Optional<String> token) {
+    return comAssento(token, Encontro::pedirAjuste);
+  }
+
+  Visao recusarAjuste(Optional<String> token) {
+    return comAssento(token, Encontro::recusarAjuste);
+  }
+
+  Visao tocarAbertura(Optional<String> token) {
+    return comAssento(token, Encontro::tocarAbertura);
+  }
+
+  void sair(Optional<String> token) {
+    executar(agora -> {
+      Registro registro = localizar(token);
+      if (registro.encerradaEm() == null) {
+        transformar(
+            registro,
+            agora,
+            sala -> {
+              sala.sair();
+              return null;
+            });
+      } else if (!agora.isBefore(registro.encerradaEm().plus(limites.lapide()))) {
+        throw inexistente();
+      }
+      return null;
+    });
+  }
+
+  Optional<String> salaAtivaDe(ContaId conta) {
+    return salaAtivaDe(conta, tempo.agora());
+  }
+
+  private Optional<String> salaAtivaDe(ContaId conta, Instant agora) {
+    return encontrosRepo
+        .ativoDe(conta)
+        .filter(g ->
+            g.encerradoEm().isEmpty()
+                && prazoVencido(g, encontrosRepo.presencas(g.id()), agora) == null)
+        .map(EncontroGravado::id);
+  }
+
+  boolean presente(String id, ContaId conta) {
+    Instant agora = tempo.agora();
+    return encontrosRepo
+        .porId(id)
+        .flatMap(g -> {
+          Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+          if (g.encerradoEm().isPresent() || prazoVencido(g, presencas, agora) != null) {
+            return Optional.empty();
+          }
+          return Optional.of(restaurarV80(g, presencas, agora, false).presente(conta));
+        })
+        .orElse(false);
+  }
+
+  boolean encontroAtivo(String id) {
+    Instant agora = tempo.agora();
+    Optional<EncontroGravado> gravado = encontrosRepo.porId(id);
+    if (gravado.isPresent()) {
+      EncontroGravado g = gravado.get();
+      return g.encerradoEm().isEmpty()
+          && prazoVencido(g, encontrosRepo.presencas(g.id()), agora) == null;
+    }
+    return repositorio
+        .porId(id)
+        .filter(r -> r.encerradaEm() == null && restaurar(r, agora).ativa())
+        .isPresent();
+  }
+
+  Optional<AberturaDeEncontro.AcompanhamentoDoEncontro> acompanhar(
+      String id, Collection<ContaId> contas) {
+    Instant agora = tempo.agora();
+    return encontrosRepo
+        .porId(id)
+        .map(g -> {
+          Map<Assento, Presenca> presencas =
+              g.encerradoEm().isPresent()
+                  ? encontrosRepo.historicoPresencas(g.id())
+                  : encontrosRepo.presencas(g.id());
+          Set<ContaId> presentes = new HashSet<>();
+          for (ContaId conta : contas) {
+            if (presenteNoRegistro(g, presencas, conta)) {
+              presentes.add(conta);
+            }
+          }
+          if (g.encerradoEm().isPresent()) {
+            boolean canceladoPorAusencia = g.motivo().map("CANCELADA"::equals).orElse(false);
+            return new AberturaDeEncontro.AcompanhamentoDoEncontro(
+                false, canceladoPorAusencia, Set.copyOf(presentes));
+          }
+          Encerrado fim = prazoVencido(g, presencas, agora);
+          if (fim != null) {
+            boolean canceladoPorAusencia =
+                fim.motivo() == bipotheking.net.duora.encontro.dominio.MotivoEncerramento.CANCELADO;
+            return new AberturaDeEncontro.AcompanhamentoDoEncontro(
+                false, canceladoPorAusencia, Set.copyOf(presentes));
+          }
+          return new AberturaDeEncontro.AcompanhamentoDoEncontro(
+              true, false, Set.copyOf(presentes));
+        });
+  }
+
+  private static boolean presenteNoRegistro(
+      EncontroGravado g, Map<Assento, Presenca> presencas, ContaId conta) {
+    for (ParticipanteGravado p : g.retrato().participantes().values()) {
+      if (conta.equals(p.conta())) {
+        return chegou(g, presencas, p.assento());
+      }
+    }
+    return false;
+  }
+
+  List<Instant> inicioDasVagas() {
+    Instant agora = tempo.agora();
+    return encontrosRepo.abertos().stream()
+        .filter(g -> prazoVencido(g, encontrosRepo.presencas(g.id()), agora) == null)
+        .flatMap(g ->
+            switch (g.origem()) {
+              case PUBLICO -> Optional.of(g.abertoEm()).stream();
+              case PRIVADO -> g.terminaEm().map(t -> t.minus(limitesDoEncontro.duracao())).stream();
+            })
+        .toList();
+  }
+
+  void cancelarDaContaExcluida(ContaId conta) {
+    executar(agora -> {
+      for (EncontroGravado g : encontrosRepo.abertosDaConta(conta)) {
+        Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+        Encontro encontro = restaurarV80(g, presencas, agora, true);
+        encontro.encerrarPorExclusao(conta);
+      }
+      for (EncontroGravado encerrado : encontrosRepo.encerradosDaConta(conta)) {
+        Optional<RetratoGravado> redigido = redigirParticipante(encerrado.retrato(), conta);
+        if (redigido.isPresent()) {
+          encontrosRepo.redigirEstado(encerrado.id(), encerrado.versao(), redigido.get());
+        }
+      }
+      encontrosRepo.apagarParticipacaoDaConta(conta);
+      for (Registro registro : repositorio.todas()) {
+        if (registro.deContas() && registro.encerradaEm() == null) {
+          Encontro sala = restaurar(registro, agora);
+          if (sala.daConta(conta)) {
+            sala.encerrar(MotivoEncerramento.CONTA_EXCLUIDA);
+            repositorio.gravar(sala.registro());
+          }
+        }
+      }
+      return null;
+    });
+  }
+
+  void cancelar(String id) {
+    executar(agora -> {
+      Optional<EncontroGravado> gravado =
+          encontrosRepo.porId(id).filter(g -> g.encerradoEm().isEmpty());
+      if (gravado.isPresent()) {
+        EncontroGravado g = gravado.get();
+        Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+        restaurarV80(g, presencas, agora, true).cancelar();
+        return null;
+      }
+      repositorio
+          .porId(id)
+          .filter(r -> r.encerradaEm() == null)
+          .ifPresent(r ->
+              transformar(
+                  r,
+                  agora,
+                  sala -> {
+                    sala.cancelar();
+                    return null;
+                  }));
+      return null;
+    });
+  }
+
+  int total() {
+    return repositorio.todas().size() + encontrosRepo.abertos().size();
+  }
+
+  int carregarNoBoot() {
+    return executar(agora -> {
+      varrerV80(agora);
+      return encontrosRepo.abertos().size();
+    });
+  }
+
+  void varrer() {
+    executar(agora -> {
+      varrer(agora);
+      return null;
+    });
+  }
+
+  private void varrer(Instant agora) {
+    varrerV80(agora);
+    for (Registro registro : repositorio.todas()) {
+      Registro atual = registro;
+      if (registro.encerradaEm() == null) {
+        atual = restaurar(registro, agora).registro();
+      }
+      if (atual.encerradaEm() != null
+          && !agora.isBefore(atual.encerradaEm().plus(limites.lapide()))) {
+        repositorio.remover(atual.id());
+      } else if (!atual.equals(registro)) {
+        repositorio.gravar(atual);
+      }
+    }
+  }
+
+  private void varrerV80(Instant agora) {
+    for (EncontroGravado gravado : encontrosRepo.abertos()) {
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Encerrado fim = prazoVencido(gravado, presencas, agora);
+      if (fim != null) {
+        try {
+          restaurarV80(gravado, presencas, agora, true).expirar(fim);
+        } catch (ConflitoDePersistencia conflito) {
+          LOG.debug("Encontro {} já atualizado durante varredura", gravado.id(), conflito);
+        }
+      }
+    }
+  }
+
+  private void prepararCota(boolean deContas, Instant agora) {
+    varrer(agora);
+    if (deContas) {
+      if (encontrosRepo.abertos().size() >= limites.maximoTotal()) {
+        throw new ErroApi(
+            Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+      }
+      return;
+    }
+    List<Registro> tipo = repositorio.todas().stream().filter(r -> !r.deContas()).toList();
+    if (tipo.size() >= limites.maximoTotal()) {
+      tipo.stream()
+          .filter(r -> r.encerradaEm() != null)
+          .min(Comparator.comparing(Registro::encerradaEm))
+          .ifPresent(r -> repositorio.remover(r.id()));
+      tipo = repositorio.todas().stream().filter(r -> !r.deContas()).toList();
+    }
+    if (tipo.size() >= limites.maximoTotal()
+        || tipo.stream().filter(r -> r.encerradaEm() == null).count() >= limites.maximoSalas()) {
+      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+    }
+  }
+
+  private void exigirSemEncontro(ContaId conta, Instant agora) {
+    if (localizarV80(conta, agora).isPresent()) {
+      throw CodigoSala.JA_EM_ENCONTRO.erro();
+    }
+  }
+
+  private Visao comAssento(Optional<String> token, BiFunction<Encontro, Assento, Visao> acao) {
+    return comAssento(token, cenario -> acao);
+  }
+
+  private Visao comConta(
+      ContaId conta, Function<Cenario, BiFunction<Encontro, Assento, Visao>> preparar) {
+    return executar(agora -> {
+      EncontroGravado gravado =
+          localizarV80(conta, agora).orElseThrow(CodigoEncontro.FORA_DE_ENCONTRO::erro);
+      Cenario cenario = cenario(gravado.cenarioId());
+      BiFunction<Encontro, Assento, Visao> acao = preparar.apply(cenario);
+      encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+      Assento assento = encontro.entrarComConta(conta);
+      return acao.apply(encontro, assento);
+    });
+  }
+
+  private Optional<EncontroGravado> localizarV80(ContaId conta, Instant agora) {
+    Optional<EncontroGravado> encontrado = encontrosRepo.ativoDe(conta);
+    if (encontrado.isEmpty()) {
+      return Optional.empty();
+    }
+    EncontroGravado gravado = encontrado.get();
+    Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+    Encerrado fim = prazoVencido(gravado, presencas, agora);
+    if (fim != null) {
+      expirarIsolado(gravado, presencas, fim, agora);
+      return Optional.empty();
+    }
+    return encontrado;
+  }
+
+  /**
+   * Grava e publica o encerramento vencido em transação própria ({@code REQUIRES_NEW}), sem
+   * readquirir o lock global que a transação chamadora já segura, para que uma exceção de negócio
+   * subsequente não desfaça o encerramento persistido nem o {@code AFTER_COMMIT}.
+   */
+  private void expirarIsolado(
+      EncontroGravado gravado, Map<Assento, Presenca> presencas, Encerrado fim, Instant agora) {
+    Runnable persistir =
+        () -> {
+          try {
+            restaurarV80(gravado, presencas, agora, true).expirar(fim);
+          } catch (ConflitoDePersistencia conflito) {
+            LOG.debug("Encontro {} já atualizado durante expiração", gravado.id(), conflito);
+          }
+        };
+    if (transacaoIsolada != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+      transacaoIsolada.executeWithoutResult(status -> persistir.run());
+    } else {
+      persistir.run();
+    }
+  }
+
+  private @Nullable Encerrado prazoVencido(
+      EncontroGravado g, Map<Assento, Presenca> presencas, Instant agora) {
+    if (g.encerradoEm().isPresent()) {
+      return null;
+    }
+    RetratoDoEncontro antes = Encontro.retratoParaPrazo(g, presencas, limitesDoEncontro, agora);
+    RetratoDoEncontro depois =
+        Encontro.vencerSePreciso(
+            g.origem(), antes, agora, limitesDoEncontro, limites, g.terminaEm().orElse(null));
+    return depois.fase() instanceof Encerrado fim ? fim : null;
+  }
+
+  private Encontro restaurarV80(
+      EncontroGravado gravado,
+      Map<Assento, Presenca> presencas,
+      Instant agora,
+      boolean comPersistencia) {
+    Cenario cenario = cenario(gravado.cenarioId());
+    Encontro.Persistidor persistidor =
+        comPersistencia
+            ? new Encontro.Persistidor() {
+              @Override
+              public void salvar(RetratoGravado novo) {
+                encontrosRepo.salvar(gravado.id(), gravado.versao(), novo);
+              }
+
+              @Override
+              public void encerrar(RetratoGravado novo, Instant em, String motivoSql) {
+                encontrosRepo.encerrar(gravado.id(), gravado.versao(), novo, em, motivoSql);
+              }
+
+              @Override
+              public void avisar(RetratoGravado retrato, int restanteSegundos) {
+                publicarParaParticipantes(
+                    retrato,
+                    null,
+                    p -> new Evento("encontro.aviso", new AvisoDeTempo(restanteSegundos)));
+              }
+
+              @Override
+              public void publicarEstado(RetratoGravado retrato, Function<Assento, Visao> visaoDe) {
+                publicarParaParticipantes(
+                    retrato, null, p -> new Evento("encontro.estado", visaoDe.apply(p.assento())));
+              }
+
+              @Override
+              public void publicarEncerramento(
+                  RetratoGravado retrato,
+                  bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo,
+                  Optional<ContaId> quem,
+                  Instant em,
+                  @Nullable ContaId contaExcluida,
+                  boolean legadoExclusao) {
+                ParticipanteGravado pA = retrato.participantes().get(Assento.A);
+                ParticipanteGravado pB = retrato.participantes().get(Assento.B);
+                boolean temPar = pA != null && pB != null;
+                if (eventos != null && !legadoExclusao && temPar) {
+                  eventos.publishEvent(
+                      new EncontroEncerrado(
+                          gravado.id(),
+                          ParDeContas.de(pA.conta(), pB.conta()),
+                          motivoEvento(motivo),
+                          quem,
+                          em));
+                }
+                publicarParaParticipantes(
+                    retrato,
+                    contaExcluida,
+                    p -> {
+                      if (legadoExclusao) {
+                        return new Evento(
+                            "encontro.encerrado",
+                            new EventoEncerrado(gravado.id(), "TERMINOU", false));
+                      }
+                      boolean ehQuem = quem.map(q -> q.equals(p.conta())).orElse(false);
+                      String motivoTexto = ehQuem ? motivo.name() : motivo.paraQuemFicou();
+                      boolean decisao =
+                          temPar
+                              && switch (motivo) {
+                                case TEMPO_ESGOTADO, ACORDO, SAIU -> true;
+                                case DENUNCIA, BLOQUEIO -> !ehQuem;
+                                case CANCELADO, CONVITE_EXPIROU, SUSPENSAO -> false;
+                              };
+                      return new Evento(
+                          "encontro.encerrado",
+                          new EventoEncerrado(gravado.id(), motivoTexto, decisao));
+                    });
+              }
+            }
+            : null;
+    return Encontro.gravado(
+        gravado,
+        cenario,
+        relogio(agora),
+        limites,
+        limitesDoEncontro,
+        gravado.conviteValor().map(Convite::new),
+        presencas,
+        persistidor);
+  }
+
+  private void publicarParaParticipantes(
+      RetratoGravado retrato,
+      @Nullable ContaId contaExcluida,
+      Function<ParticipanteGravado, Evento> criador) {
+    if (canal == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+      return;
+    }
+    List<Envio> envios = new ArrayList<>(2);
+    for (ParticipanteGravado p : retrato.participantes().values()) {
+      if (!p.conta().equals(contaExcluida)) {
+        envios.add(new Envio(p.conta(), criador.apply(p)));
+      }
+    }
+    canal.publicar(envios);
+  }
+
+  private Cenario cenario(String cenarioId) {
+    return catalogo
+        .porId(cenarioId)
+        .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+  }
+
+  private static boolean chegou(
+      EncontroGravado gravado, Map<Assento, Presenca> presencas, Assento assento) {
+    if (Optional.ofNullable(presencas.get(assento)).flatMap(Presenca::chegouEm).isPresent()) {
+      return true;
+    }
+    String fase = gravado.retrato().faseDoEncontro();
+    if ("EM_ANDAMENTO".equals(fase)) {
+      return true;
+    }
+    return switch (assento) {
+      case A -> "AGUARDANDO_CONVIDADO:A".equals(fase) || "AGUARDANDO_PRESENCA:A".equals(fase);
+      case B -> "AGUARDANDO_PRESENCA:B".equals(fase) || "EM_ANDAMENTO:B".equals(fase);
+    };
+  }
+
+  private static Optional<RetratoGravado> redigirParticipante(
+      RetratoGravado retrato, ContaId conta) {
+    boolean mudou = false;
+    Map<Assento, ParticipanteGravado> participantes = new EnumMap<>(Assento.class);
+    for (var entry : retrato.participantes().entrySet()) {
+      ParticipanteGravado p = entry.getValue();
+      if (conta.equals(p.conta())
+          && (!"Conta excluída".equals(p.apelido()) || p.fotoEleita().isPresent())) {
+        participantes.put(
+            entry.getKey(),
+            new ParticipanteGravado(p.assento(), p.conta(), "Conta excluída", Optional.empty()));
+        mudou = true;
+      } else {
+        participantes.put(entry.getKey(), p);
+      }
+    }
+    if (!mudou) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new RetratoGravado(
+            retrato.faseDoEncontro(),
+            retrato.jogo(),
+            participantes,
+            retrato.pedidoDeEncerrar(),
+            retrato.consentimentoDeImagens(),
+            retrato.faseNativa(),
+            retrato.avisoFinalEnviado()));
+  }
+
+  private Visao comAssento(
+      Optional<String> token, Function<Cenario, BiFunction<Encontro, Assento, Visao>> preparar) {
+    return executar(agora -> {
+      Registro registro = localizar(token);
+      Cenario cenario =
+          catalogo
+              .porId(registro.cenario())
+              .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+      BiFunction<Encontro, Assento, Visao> acao = preparar.apply(cenario);
+      exigirAberta(registro, agora);
+      String resumo = Segredos.resumo(token.orElseThrow());
+      Assento assento =
+          registro.assentosEmitidos().entrySet().stream()
+              .filter(e -> e.getValue().equals(resumo))
+              .map(e -> e.getKey())
+              .findFirst()
+              .orElseThrow(Encontros::inexistente);
+      return transformar(registro, agora, sala -> acao.apply(sala, assento));
+    });
+  }
+
+  private Registro localizar(Optional<String> token) {
+    String resumo =
+        Segredos.resumo(
+            token.orElseThrow(
+                () -> new ErroApi(Codigo.SEM_ASSENTO, "Entre num terraço para continuar.")));
+    return repositorio
+        .porToken(resumo)
+        .filter(registro -> !registro.deContas())
+        .orElseThrow(Encontros::inexistente);
+  }
+
+  private void exigirAberta(Registro registro, Instant agora) {
+    if (registro.encerradaEm() != null) {
+      if (!agora.isBefore(registro.encerradaEm().plus(limites.lapide()))) {
+        throw inexistente();
+      }
+      throw ErroApi.encerrada(MotivoEncerramento.valueOf(registro.motivo()));
+    }
+  }
+
+  private <T> T transformar(Registro registro, Instant agora, Function<Encontro, T> acao) {
+    exigirAberta(registro, agora);
+    Encontro sala = restaurar(registro, agora);
+    try {
+      T valor = acao.apply(sala);
+      repositorio.gravar(sala.registro());
+      return valor;
+    } catch (ErroApi recusa) {
+      repositorio.gravar(sala.registro());
+      throw recusa;
+    }
+  }
+
+  private Encontro restaurar(Registro registro, Instant agora) {
+    Cenario cenario =
+        catalogo
+            .porId(registro.cenario())
+            .orElseThrow(() -> new IllegalStateException("Estado persistido de sala inválido"));
+    return new Encontro(registro, cenario, relogio(agora), limites);
+  }
+
+  private <T> T executar(Function<Instant, T> acao) {
+    Resposta<T> resposta =
+        Objects.requireNonNull(
+            transacao.execute(status -> {
+              repositorio.travarEstado();
+              Instant agora = tempo.agora();
+              try {
+                return new Resposta<>(acao.apply(agora), null);
+              } catch (ErroApi recusa) {
+                return new Resposta<T>(null, recusa);
+              }
+            }));
+    if (resposta.erro() != null) {
+      throw resposta.erro();
+    }
+    return resposta.valor();
+  }
+
+  private static Clock relogio(Instant agora) {
+    return Clock.fixed(agora, ZoneOffset.UTC);
+  }
+
+  private static void registrarCriacao(String id, String tipo) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            LOG.info("Encontro {} criada ({})", id, tipo);
+          }
+        });
+  }
+
+  private static ErroApi inexistente() {
+    return new ErroApi(Codigo.SALA_INEXISTENTE, "Este terraço não existe mais.");
+  }
+
+  private static Peca peca(Cenario cenario, @Nullable String id) {
+    return Optional.ofNullable(id)
+        .flatMap(cenario::peca)
+        .orElseThrow(() -> new ErroApi(Codigo.PECA_INVALIDA, "Peça desconhecida."));
+  }
+
+  private static Lugar lugar(Cenario cenario, @Nullable String id) {
+    return Optional.ofNullable(id)
+        .flatMap(cenario::lugar)
+        .orElseThrow(() -> new ErroApi(Codigo.LUGAR_INVALIDO, "Lugar desconhecido."));
+  }
+
+  private static EncontroEncerrado.Motivo motivoEvento(
+      bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
+    return switch (motivo) {
+      case TEMPO_ESGOTADO -> EncontroEncerrado.Motivo.TEMPO_ESGOTADO;
+      case ACORDO -> EncontroEncerrado.Motivo.ACORDO;
+      case SAIU -> EncontroEncerrado.Motivo.SAIU;
+      case DENUNCIA -> EncontroEncerrado.Motivo.DENUNCIA;
+      case BLOQUEIO -> EncontroEncerrado.Motivo.BLOQUEIO;
+      case SUSPENSAO -> EncontroEncerrado.Motivo.SUSPENSAO;
+      case CONVITE_EXPIROU -> EncontroEncerrado.Motivo.CONVITE_EXPIROU;
+      case CANCELADO -> EncontroEncerrado.Motivo.CANCELADO;
+    };
+  }
+
+  private static <T> T obrigatorio(@Nullable T valor) {
+    if (valor == null) {
+      throw new ErroDeNegocio(CodigoWeb.CORPO_INVALIDO, "Falta um campo obrigatório.");
+    }
+    return valor;
+  }
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ErroApi } from "./cliente";
+import { api, apiDoEncontro, ErroApi } from "./cliente";
 
 const VISAO = { fase: "MONTANDO", versao: 4 };
 
@@ -164,3 +164,61 @@ it.each([{ motivo: 42 }, { motivo: {} }, { motivo: ["CONTA_EXCLUIDA"] }, { motiv
     expect(await erroDe(api.obterSala(null))).toMatchObject({ status: 410, motivo: null });
   },
 );
+
+describe("apiDoEncontro", () => {
+  it("204 representa encontro ausente sem virar sem assento", async () => {
+    const fetch = responder(204);
+    expect(await apiDoEncontro.obterSala(null)).toEqual({ naoMudou: false, visao: null, etag: null });
+    expect(fetch.mock.calls[0]?.[0]).toBe("/api/encontro");
+  });
+
+  it("304 preserva o ETag do encontro", async () => {
+    const fetch = responder(304);
+    expect(await apiDoEncontro.obterSala('"encontro-3"')).toEqual({
+      naoMudou: true,
+      visao: null,
+      etag: '"encontro-3"',
+    });
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("If-None-Match")).toBe('"encontro-3"');
+  });
+
+  it("as ações usam os caminhos e corpos autenticados", async () => {
+    const fetch = responder(200, VISAO);
+    await apiDoEncontro.moverPeca("telescopio", "C2", 3);
+    await apiDoEncontro.sinalizar("manta", "L1");
+    await apiDoEncontro.marcarPronto(3, true);
+    await apiDoEncontro.pedirAjuste();
+    await apiDoEncontro.recusarAjuste();
+    await apiDoEncontro.tocarAbertura();
+    await apiDoEncontro.sair();
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      ["/api/encontro/pecas", "POST", '{"peca":"telescopio","lugar":"C2","versaoEsperada":3}'],
+      ["/api/encontro/sinal", "POST", '{"peca":"manta","lugar":"L1"}'],
+      ["/api/encontro/pronto", "POST", '{"versao":3,"pronto":true}'],
+      ["/api/encontro/ajustar", "POST", undefined],
+      ["/api/encontro/ajustar/recusar", "POST", undefined],
+      ["/api/encontro/abertura", "POST", undefined],
+      ["/api/encontro/sair", "POST", undefined],
+    ]);
+  });
+
+  it("pedirEResponderEncerramentoUsamRotasEIdempotencyKey", async () => {
+    const fetch = responder(200, VISAO);
+    await apiDoEncontro.pedirEncerramento?.("chave-front-0001");
+    await apiDoEncontro.responderEncerramento?.(false);
+
+    const [urlPedido, initPedido] = fetch.mock.calls[0] ?? [];
+    const [urlResp, initResp] = fetch.mock.calls[1] ?? [];
+    expect(urlPedido).toBe("/api/encontro/encerrar");
+    expect(initPedido?.method).toBe("POST");
+    expect(new Headers(initPedido?.headers).get("Idempotency-Key")).toBe("chave-front-0001");
+    expect(urlResp).toBe("/api/encontro/encerrar/resposta");
+    expect(initResp?.method).toBe("POST");
+    expect(initResp?.body).toBe('{"aceito":false}');
+
+    const fetchAceite = responder(204);
+    const aceite = await apiDoEncontro.responderEncerramento?.(true);
+    expect(aceite).toEqual({ naoMudou: false, visao: null, etag: null });
+    expect(fetchAceite.mock.calls[0]?.[1]?.body).toBe('{"aceito":true}');
+  });
+});

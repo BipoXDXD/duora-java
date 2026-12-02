@@ -21,6 +21,12 @@ public interface RepositorioDeSessoes {
   Optional<SessaoGravada> porResumo(byte[] resumo);
 
   /**
+   * Relê a sessão por identidade e segura a linha contra DELETE até o commit. Exige transação; não
+   * trava a linha da conta, cuja exclusão adquire antes as guardas dos módulos.
+   */
+  Optional<SessaoGravada> travar(UUID id, ContaId conta);
+
+  /**
    * Compare-and-set: grava {@code renovadaEm = agora} e o novo vencimento só se a última renovação
    * for anterior a {@code renovadaAntesDe}. Entre renovações simultâneas, só uma devolve {@code
    * true}.

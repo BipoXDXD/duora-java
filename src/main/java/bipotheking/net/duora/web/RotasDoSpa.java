@@ -22,6 +22,9 @@ public class RotasDoSpa implements WebMvcConfigurer {
    */
   public static final String CAMINHO_DA_VERIFICACAO = "/verificacao";
 
+  /** O cenário autenticado tem boot próprio, fora das rotas da casca de conta. */
+  public static final String CAMINHO_DO_ENCONTRO = "/encontro";
+
   public static final List<String> CAMINHOS =
       List.of(
           "/entrar",
@@ -54,6 +57,7 @@ public class RotasDoSpa implements WebMvcConfigurer {
   @Override
   public void addViewControllers(ViewControllerRegistry registro) {
     CAMINHOS.forEach(caminho -> registro.addViewController(caminho).setViewName(INDEX));
+    registro.addViewController(CAMINHO_DO_ENCONTRO).setViewName(INDEX);
     PREFIXOS.forEach(
         prefixo -> registro.addViewController(prefixo + "{contaId}").setViewName(INDEX));
   }
