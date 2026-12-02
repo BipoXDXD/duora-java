@@ -8,10 +8,15 @@ import java.util.UUID;
 /** Visão reduzida do estado do encontro da conta para autorizar leitura e envio no chat. */
 public sealed interface SituacaoDoEncontro {
 
-  record EmAndamento(UUID encontroId, List<ContaId> participantes) implements SituacaoDoEncontro {
+  record EmAndamento(UUID encontroId, List<ContaId> participantes, boolean imagensHabilitadas)
+      implements SituacaoDoEncontro {
     public EmAndamento {
       Objects.requireNonNull(encontroId);
       participantes = List.copyOf(participantes);
+    }
+
+    public EmAndamento(UUID encontroId, List<ContaId> participantes) {
+      this(encontroId, participantes, false);
     }
   }
 

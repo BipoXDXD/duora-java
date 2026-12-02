@@ -87,6 +87,19 @@ class MensagemEncontroEntity {
         criadaEm);
   }
 
+  static MensagemEncontroEntity imagem(
+      UUID id, UUID encontroId, ContaId autor, UUID imagemId, Instant criadaEm) {
+    return new MensagemEncontroEntity(
+        id,
+        encontroId,
+        autor.valor(),
+        TipoDeMensagem.IMAGEM.name(),
+        null,
+        Objects.requireNonNull(imagemId),
+        false,
+        criadaEm);
+  }
+
   MensagemDoEncontro paraDominio() {
     long seqGerado = Objects.requireNonNull(seq, "seq ainda não gerado pelo PostgreSQL");
     return new MensagemDoEncontro(

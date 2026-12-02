@@ -1,5 +1,6 @@
 package bipotheking.net.duora.chat;
 
+import bipotheking.net.duora.chat.dominio.ImagemDoEncontro;
 import bipotheking.net.duora.chat.dominio.MensagemDoEncontro;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.texto.Links;
@@ -28,6 +29,11 @@ public record MensagemVisao(
   }
 
   public static MensagemVisao de(MensagemDoEncontro mensagem, ContaId leitor) {
+    return de(mensagem, leitor, null);
+  }
+
+  public static MensagemVisao de(
+      MensagemDoEncontro mensagem, ContaId leitor, @Nullable ImagemDoEncontro imagem) {
     Objects.requireNonNull(mensagem);
     Objects.requireNonNull(leitor);
     List<SegmentoVisao> segmentos =
@@ -40,7 +46,7 @@ public record MensagemVisao(
         mensagem.autor().equals(leitor),
         mensagem.tipo().name(),
         segmentos,
-        null,
+        imagem == null ? null : ImagemVisao.de(imagem),
         mensagem.criadaEm());
   }
 }

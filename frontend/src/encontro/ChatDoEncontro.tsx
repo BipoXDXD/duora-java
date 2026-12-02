@@ -1,10 +1,19 @@
 import { type ReactElement, type SubmitEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import { analisarMensagemEvento, enviarMensagem, listarMensagens, type MensagemDoEncontro } from "../api/chat";
+import {
+  analisarMensagemEvento,
+  type ConsentimentoImagens,
+  enviarMensagem,
+  listarMensagens,
+  type MensagemDoEncontro,
+} from "../api/chat";
 import { ErroHttp, novaChaveDeIdempotencia } from "../api/http";
 import { BOTAO_PRIMARIO, DICA, ENTRADA_DE_TEXTO, ERRO_DE_CAMPO } from "../componentes/estilos";
+import type { VisaoImagens } from "../dominio/visao";
 import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
 import { AvisoDeSaida } from "./AvisoDeSaida";
+import { ImagemBorrada } from "./ImagemBorrada";
+import { ImagensDoEncontro } from "./ImagensDoEncontro";
 import { MensagemComLinks } from "./MensagemComLinks";
 
 const LIMITE_CODE_POINTS = 500;
@@ -13,6 +22,10 @@ const LIMITE_PAGINA = 100;
 export interface PropsDoChatDoEncontro {
   canalEventos?: Canal;
   carregarInicial?: boolean;
+  imagens?: VisaoImagens | null;
+  aoAtualizarConsentimento?: (novo: ConsentimentoImagens) => void;
+  aoDenunciarImagem?: (imagemId: string) => void;
+  aoReceberMensagem?: (mensagem: MensagemDoEncontro) => void;
 }
 
 function ordenarEDeduplicar(atual: MensagemDoEncontro[], novas: MensagemDoEncontro[]): MensagemDoEncontro[] {
@@ -50,8 +63,15 @@ async function buscarPaginasDepois(
   }
 }
 
-/** Chat de texto do encontro em andamento com SSE, retomada por seq e links com aviso de saída. */
-export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }: PropsDoChatDoEncontro): ReactElement {
+/** Chat de texto e imagens do encontro em andamento com SSE, retomada por seq e links com aviso de saída. */
+export function ChatDoEncontro({
+  canalEventos = canal,
+  carregarInicial = true,
+  imagens = null,
+  aoAtualizarConsentimento,
+  aoDenunciarImagem,
+  aoReceberMensagem,
+}: PropsDoChatDoEncontro): ReactElement {
   const [mensagens, definirMensagens] = useState<MensagemDoEncontro[]>([]);
   const [texto, definirTexto] = useState("");
   const [enviando, definirEnviando] = useState(false);
@@ -61,9 +81,14 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
   const maiorSeqRef = useRef(0);
   const reconexaoControladorRef = useRef<AbortController | null>(null);
   const chavePendenteRef = useRef<{ texto: string; chave: string } | null>(null);
+  const aoReceberRef = useRef(aoReceberMensagem);
   const campoId = useId();
   const erroId = useId();
   const contadorId = useId();
+
+  useEffect(() => {
+    aoReceberRef.current = aoReceberMensagem;
+  }, [aoReceberMensagem]);
 
   const mesclar = useCallback((novas: MensagemDoEncontro[]) => {
     if (novas.length === 0) {
@@ -105,6 +130,7 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
       const mensagem = analisarMensagemEvento(dados);
       if (mensagem !== null) {
         mesclar([mensagem]);
+        aoReceberRef.current?.(mensagem);
       }
     },
     canalEventos,
@@ -175,15 +201,29 @@ export function ChatDoEncontro({ canalEventos = canal, carregarInicial = true }:
                   : "border-ceu-600 bg-noite-950 justify-self-start",
               ].join(" ")}
             >
-              <MensagemComLinks
-                segmentos={mensagem.segmentos}
-                aoClicarLink={(link) => {
-                  definirLinkAberto(link);
-                }}
-              />
+              {mensagem.tipo === "IMAGEM" && mensagem.imagem !== null ? (
+                <ImagemBorrada imagem={mensagem.imagem} minha={mensagem.minha} aoDenunciar={aoDenunciarImagem} />
+              ) : (
+                <MensagemComLinks
+                  segmentos={mensagem.segmentos}
+                  aoClicarLink={(link) => {
+                    definirLinkAberto(link);
+                  }}
+                />
+              )}
             </li>
           ))}
         </ul>
+      )}
+
+      {imagens !== null && (
+        <ImagensDoEncontro
+          imagens={imagens}
+          aoAtualizarConsentimento={aoAtualizarConsentimento}
+          aoEnviarImagem={(criada) => {
+            mesclar([criada]);
+          }}
+        />
       )}
 
       <form

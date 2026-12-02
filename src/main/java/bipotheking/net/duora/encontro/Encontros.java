@@ -417,7 +417,10 @@ class Encontros {
         gravado.retrato().participantes().values().stream()
             .map(ParticipanteGravado::conta)
             .toList();
-    return new SituacaoDoEncontro.EmAndamento(UUID.fromString(gravado.id()), participantes);
+    boolean imagensHabilitadas =
+        gravado.retrato().consentimentoDeImagens().containsAll(Set.of(Assento.A, Assento.B));
+    return new SituacaoDoEncontro.EmAndamento(
+        UUID.fromString(gravado.id()), participantes, imagensHabilitadas);
   }
 
   Visao colocar(
@@ -479,6 +482,12 @@ class Encontros {
       Assento assento = encontro.entrarComConta(conta);
       return encontro.responderPedido(assento, aceitou);
     });
+  }
+
+  Visao consentirImagens(ContaId conta, @Nullable Boolean aceito) {
+    boolean aceitou = obrigatorio(aceito);
+    return comConta(
+        conta, cenario -> (encontro, assento) -> encontro.consentirImagens(assento, aceitou));
   }
 
   void sair(ContaId conta) {

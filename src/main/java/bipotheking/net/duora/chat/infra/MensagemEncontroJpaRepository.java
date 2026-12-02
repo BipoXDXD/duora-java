@@ -15,6 +15,10 @@ interface MensagemEncontroJpaRepository extends JpaRepository<MensagemEncontroEn
       UUID encontroId, long seq, Pageable pageable);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(value = "delete from mensagem_encontro where autor = :autor", nativeQuery = true)
+  int apagarPorAutor(@Param("autor") UUID autor);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       value =
           """

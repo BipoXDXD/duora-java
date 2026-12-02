@@ -9,7 +9,12 @@ public enum CodigoChat implements CodigoDeErro {
   ENCONTRO_SEM_CHAT(
       TipoDeErro.CONFLITO,
       "Encontro sem chat",
-      "O chat só funciona enquanto o encontro está em andamento.");
+      "O chat só funciona enquanto o encontro está em andamento."),
+  IMAGENS_DESLIGADAS(
+      TipoDeErro.CONFLITO,
+      "Imagens desligadas",
+      "As imagens só são liberadas quando os dois permitem."),
+  IMAGEM_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Imagem inexistente", "Esta imagem não existe.");
 
   private final TipoDeErro tipo;
   private final String titulo;

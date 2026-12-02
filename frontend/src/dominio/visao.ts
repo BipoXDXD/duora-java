@@ -73,6 +73,12 @@ export interface VisaoEncontro {
   pedidoDeEncerrar: { deVoce: boolean } | null;
 }
 
+export interface VisaoImagens {
+  voce: boolean;
+  parceiro: boolean;
+  habilitadas: boolean;
+}
+
 export interface Visao {
   fase: Fase;
   versao: number;
@@ -93,6 +99,8 @@ export interface Visao {
   encontroId?: string | null;
   /** Ausente no legado e nas versões anteriores do transporte autenticado. */
   encontro?: VisaoEncontro | null;
+  /** Consentimento mútuo de envio de imagens; ausente no terraço anônimo. */
+  imagens?: VisaoImagens | null;
 }
 
 /** A abertura ainda espera os dois: sem instrução, sem peças no painel, só as lanternas na cena. */

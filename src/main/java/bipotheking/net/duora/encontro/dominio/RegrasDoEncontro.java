@@ -154,6 +154,43 @@ public final class RegrasDoEncontro {
     };
   }
 
+  /**
+   * Registra ou retira o consentimento para envio de imagens no encontro em andamento antes do
+   * término. Qualquer um pode desligar imediatamente.
+   */
+  public static DecisaoDoEncontro consentirImagens(
+      RetratoDoEncontro retrato,
+      Assento quem,
+      boolean aceito,
+      Instant agora,
+      LimitesDoEncontro limites) {
+    Objects.requireNonNull(retrato);
+    Objects.requireNonNull(quem);
+    Objects.requireNonNull(agora);
+    Objects.requireNonNull(limites);
+    if (!retrato.participantes().containsKey(quem)) {
+      return recusar();
+    }
+    return switch (retrato.fase()) {
+      case EmAndamento andamento -> {
+        if (!agora.isBefore(terminoDe(andamento, limites))) {
+          yield recusar();
+        }
+        EnumSet<Assento> atualizado =
+            retrato.consentimentoDeImagens().isEmpty()
+                ? EnumSet.noneOf(Assento.class)
+                : EnumSet.copyOf(retrato.consentimentoDeImagens());
+        if (aceito) {
+          atualizado.add(quem);
+        } else {
+          atualizado.remove(quem);
+        }
+        yield aceitar(retrato.comConsentimentoDeImagens(atualizado));
+      }
+      case AguardandoConvidado _, AguardandoPresenca _, Encerrado _ -> recusar();
+    };
+  }
+
   /** Saída unilateral de qualquer participante válido antes do encerramento. */
   public static DecisaoDoEncontro sair(RetratoDoEncontro retrato, Assento quem, Instant agora) {
     Objects.requireNonNull(retrato);

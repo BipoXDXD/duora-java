@@ -82,6 +82,7 @@ final class Encontro {
   private @Nullable String ultimaFasePersistida;
   private @Nullable Estado ultimoEstadoPersistido;
   private @Nullable FaseDoEncontro ultimaFaseNativaPersistida;
+  private Set<Assento> ultimoConsentimentoPersistido = Set.of();
   private boolean ultimoAvisoPersistido;
   private @Nullable ContaId contaRedigida;
 
@@ -220,10 +221,12 @@ final class Encontro {
     Map<ContaId, Optional<FotoId>> fotos = new HashMap<>();
     gravado.participantes().values().forEach(p -> fotos.put(p.conta(), p.fotoEleita()));
     this.fotosEleitas = Map.copyOf(fotos);
-    this.consentimentoDeImagens = gravado.consentimentoDeImagens();
+    this.consentimentoDeImagens = EnumSet.noneOf(Assento.class);
+    this.consentimentoDeImagens.addAll(gravado.consentimentoDeImagens());
     this.ultimaFasePersistida = gravado.faseDoEncontro();
     this.ultimoEstadoPersistido = gravado.jogo();
     this.ultimaFaseNativaPersistida = gravado.faseNativa().orElse(null);
+    this.ultimoConsentimentoPersistido = Set.copyOf(gravado.consentimentoDeImagens());
     this.avisoFinalEnviado = gravado.avisoFinalEnviado();
     this.ultimoAvisoPersistido = gravado.avisoFinalEnviado();
     this.ocupaVagaDesde =
@@ -901,6 +904,30 @@ final class Encontro {
     };
   }
 
+  Visao consentirImagens(Assento quem, boolean aceito) {
+    trava.lock();
+    try {
+      return aplicarConsentimentoDeImagens(quem, aceito);
+    } finally {
+      trava.unlock();
+    }
+  }
+
+  private Visao aplicarConsentimentoDeImagens(Assento quem, boolean aceito) {
+    Instant agora = relogio.instant();
+    Retrato base = comAberturaAvancada(exigirAberta(agora), agora).comContato(quem, agora);
+    return switch (RegrasDoEncontro.consentirImagens(
+        retratoDoEncontro(base), quem, aceito, agora, limitesDoEncontro)) {
+      case DecisaoDoEncontro.Aceita(RetratoDoEncontro novo) -> {
+        consentimentoDeImagens.clear();
+        consentimentoDeImagens.addAll(novo.consentimentoDeImagens());
+        publicar(base, true, agora, true);
+        yield visao(base, quem, agora);
+      }
+      case DecisaoDoEncontro.Recusada _ -> throw CodigoEncontro.ACAO_DE_ENCONTRO_INVALIDA.erro();
+    };
+  }
+
   /** Encerra a sala para as duas pessoas. Sair de sala já encerrada não muda nada. */
   void sair() {
     encerrar(MotivoEncerramento.SAIU);
@@ -1104,6 +1131,7 @@ final class Encontro {
     this.ultimaFasePersistida = gravado.faseDoEncontro();
     this.ultimoEstadoPersistido = gravado.jogo();
     this.ultimaFaseNativaPersistida = gravado.faseNativa().orElse(null);
+    this.ultimoConsentimentoPersistido = gravado.consentimentoDeImagens();
     this.ultimoAvisoPersistido = gravado.avisoFinalEnviado();
     if (avisoNovo) {
       alvo.avisar(gravado, (int) limitesDoEncontro.aviso().toSeconds());
@@ -1121,6 +1149,7 @@ final class Encontro {
     return !novaFase.equals(ultimaFasePersistida)
         || !novo.estado().equals(ultimoEstadoPersistido)
         || !Objects.equals(faseNativa, ultimaFaseNativaPersistida)
+        || !Objects.equals(consentimentoDeImagens, ultimoConsentimentoPersistido)
         || avisoFinalEnviado != ultimoAvisoPersistido;
   }
 
@@ -1247,7 +1276,17 @@ final class Encontro {
         limites,
         encontroId(),
         visaoEncontro(quem, agora),
-        fotoBorradaDoParceiro(atual, quem.parceiro()));
+        fotoBorradaDoParceiro(atual, quem.parceiro()),
+        visaoImagens(quem));
+  }
+
+  private Visao.@Nullable VisaoImagens visaoImagens(Assento quem) {
+    if (!deContas()) {
+      return null;
+    }
+    boolean voce = consentimentoDeImagens.contains(quem);
+    boolean parceiro = consentimentoDeImagens.contains(quem.parceiro());
+    return new Visao.VisaoImagens(voce, parceiro, voce && parceiro);
   }
 
   private @Nullable String fotoBorradaDoParceiro(Retrato atual, Assento outro) {

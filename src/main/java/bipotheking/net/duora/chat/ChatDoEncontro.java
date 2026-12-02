@@ -1,6 +1,8 @@
 package bipotheking.net.duora.chat;
 
+import bipotheking.net.duora.chat.dominio.ImagemDoEncontro;
 import bipotheking.net.duora.chat.dominio.MensagemDoEncontro;
+import bipotheking.net.duora.chat.dominio.RepositorioDeImagensDoEncontro;
 import bipotheking.net.duora.chat.dominio.RepositorioDeMensagensDoEncontro;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.LimitesDeContaNova;
@@ -22,7 +24,10 @@ import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -34,9 +39,10 @@ public class ChatDoEncontro {
   private static final int TAMANHO_MAXIMO_MENSAGEM = 500;
   private static final int LIMITE_PAGINA = 100;
   private static final String REGRA_LIMITE = "chat-encontro";
-  private static final String EVENTO_MENSAGEM = "chat.encontro.mensagem";
+  static final String EVENTO_MENSAGEM = "chat.encontro.mensagem";
 
   private final RepositorioDeMensagensDoEncontro repositorio;
+  private final RepositorioDeImagensDoEncontro imagens;
   private final ConsultaDeEncontros encontros;
   private final Sessoes sessoes;
   private final LimiteDeTaxa limiteDeTaxa;
@@ -49,6 +55,7 @@ public class ChatDoEncontro {
 
   ChatDoEncontro(
       RepositorioDeMensagensDoEncontro repositorio,
+      RepositorioDeImagensDoEncontro imagens,
       ConsultaDeEncontros encontros,
       Sessoes sessoes,
       LimiteDeTaxa limiteDeTaxa,
@@ -59,6 +66,7 @@ public class ChatDoEncontro {
       Clock relogio,
       TransactionTemplate transacao) {
     this.repositorio = repositorio;
+    this.imagens = imagens;
     this.encontros = encontros;
     this.sessoes = sessoes;
     this.limiteDeTaxa = limiteDeTaxa;
@@ -93,8 +101,22 @@ public class ChatDoEncontro {
         transacao.execute(status -> {
           sessoes.conferir(sessao);
           SituacaoDoEncontro.EmAndamento andamento = exigirEmAndamento(sessao.conta());
-          return repositorio.listarDepois(andamento.encontroId(), depoisSeq, LIMITE_PAGINA).stream()
-              .map(mensagem -> MensagemVisao.de(mensagem, sessao.conta()))
+          List<MensagemDoEncontro> mensagens =
+              repositorio.listarDepois(andamento.encontroId(), depoisSeq, LIMITE_PAGINA);
+          List<UUID> imagemIds =
+              mensagens.stream()
+                  .map(MensagemDoEncontro::imagemId)
+                  .filter(Objects::nonNull)
+                  .toList();
+          Map<UUID, ImagemDoEncontro> imagensPorId = imagens.porIds(imagemIds);
+          Set<UUID> ocultas = imagens.ocultasPara(imagemIds, sessao.conta());
+          return mensagens.stream()
+              .filter(m -> m.imagemId() == null || !ocultas.contains(m.imagemId()))
+              .map(mensagem ->
+                  MensagemVisao.de(
+                      mensagem,
+                      sessao.conta(),
+                      mensagem.imagemId() == null ? null : imagensPorId.get(mensagem.imagemId())))
               .toList();
         }));
   }

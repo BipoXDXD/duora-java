@@ -429,6 +429,39 @@ class RegrasDoEncontroTest {
         .isInstanceOf(IllegalArgumentException.class);
   }
 
+  @Test
+  void consentirImagensExigeEmAndamentoEQualquerUmDesliga() {
+    RetratoDoEncontro aguardando =
+        new RetratoDoEncontro(
+            new AguardandoPresenca(INICIO, Set.of(Assento.A)),
+            Estado.inicial(),
+            Map.of(Assento.A, ANA, Assento.B, BIA),
+            Set.of());
+    assertThat(
+            RegrasDoEncontro.consentirImagens(
+                aguardando, Assento.A, true, INICIO.plusSeconds(5), PADRAO))
+        .isEqualTo(new Recusada(RecusaDoEncontro.ACAO_INVALIDA));
+
+    RetratoDoEncontro andamento = emAndamento(Optional.empty());
+    RetratoDoEncontro aAceita =
+        aceito(
+            RegrasDoEncontro.consentirImagens(
+                andamento, Assento.A, true, INICIO.plusSeconds(10), PADRAO));
+    assertThat(aAceita.consentimentoDeImagens()).containsExactly(Assento.A);
+
+    RetratoDoEncontro osDois =
+        aceito(
+            RegrasDoEncontro.consentirImagens(
+                aAceita, Assento.B, true, INICIO.plusSeconds(12), PADRAO));
+    assertThat(osDois.consentimentoDeImagens()).containsExactlyInAnyOrder(Assento.A, Assento.B);
+
+    RetratoDoEncontro bDesliga =
+        aceito(
+            RegrasDoEncontro.consentirImagens(
+                osDois, Assento.B, false, INICIO.plusSeconds(15), PADRAO));
+    assertThat(bDesliga.consentimentoDeImagens()).containsExactly(Assento.A);
+  }
+
   private static RetratoDoEncontro emAndamento(Optional<PedidoDeEncerrar> pedido) {
     return new RetratoDoEncontro(
         new EmAndamento(INICIO, pedido),

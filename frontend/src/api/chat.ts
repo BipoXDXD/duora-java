@@ -17,10 +17,15 @@ const EsquemaSegmento = v.strictObject({
   dominio: v.nullable(v.string()),
 });
 
+const UrlImagem = v.pipe(
+  v.string(),
+  v.check((valor) => valor.startsWith("/api/encontro/imagens/")),
+);
+
 const EsquemaImagem = v.strictObject({
   id: v.string(),
-  urlBorrada: v.string(),
-  urlNitida: v.string(),
+  urlBorrada: UrlImagem,
+  urlNitida: UrlImagem,
   largura: v.number(),
   altura: v.number(),
 });
@@ -39,9 +44,18 @@ const EsquemaMensagens = v.strictObject({
   mensagens: v.array(EsquemaMensagem),
 });
 
+const EsquemaConsentimento = v.object({
+  imagens: v.object({
+    voce: v.boolean(),
+    parceiro: v.boolean(),
+    habilitadas: v.boolean(),
+  }),
+});
+
 export type SegmentoMensagem = v.InferOutput<typeof EsquemaSegmento>;
 export type ImagemMensagem = v.InferOutput<typeof EsquemaImagem>;
 export type MensagemDoEncontro = v.InferOutput<typeof EsquemaMensagem>;
+export type ConsentimentoImagens = v.InferOutput<typeof EsquemaConsentimento>["imagens"];
 
 export async function listarMensagens(depois = 0, sinal?: AbortSignal): Promise<MensagemDoEncontro[]> {
   const resposta = await requisitarHttp("GET", `/encontro/mensagens?depois=${String(depois)}`, { sinal });
@@ -53,6 +67,20 @@ export async function enviarMensagem(texto: string, chave: string): Promise<Mens
     corpo: { texto },
     cabecalhos: { "Idempotency-Key": chave },
   });
+  return lerResposta(EsquemaMensagem, resposta.status, resposta.dados);
+}
+
+export async function consentirImagens(aceito: boolean): Promise<ConsentimentoImagens> {
+  const resposta = await requisitarHttp("POST", "/encontro/imagens/consentimento", {
+    corpo: { aceito },
+  });
+  return lerResposta(EsquemaConsentimento, resposta.status, resposta.dados).imagens;
+}
+
+export async function enviarImagemDoEncontro(arquivo: Blob): Promise<MensagemDoEncontro> {
+  const formulario = new FormData();
+  formulario.append("imagem", arquivo, "imagem");
+  const resposta = await requisitarHttp("POST", "/encontro/imagens", { formulario });
   return lerResposta(EsquemaMensagem, resposta.status, resposta.dados);
 }
 
