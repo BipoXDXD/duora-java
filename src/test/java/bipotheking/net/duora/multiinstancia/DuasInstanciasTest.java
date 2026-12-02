@@ -252,6 +252,52 @@ class DuasInstanciasTest {
   }
 
   @Test
+  void presencaViaGetEncontroEmAVisivelEmB() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bruno = conta("Bruno");
+    aplicacoes.a().pedir("POST", "/api/fila", ana.cookie(), Map.of()).status(200);
+    aplicacoes.b().pedir("POST", "/api/fila", bruno.cookie(), Map.of()).status(200);
+    ClienteSse streamAna = abrir(aplicacoes.a(), ana);
+    ClienteSse streamBruno = abrir(aplicacoes.b(), bruno);
+    streamAna.evento("fila.estado");
+    streamBruno.evento("fila.estado");
+    aplicacoes
+        .b()
+        .jdbc
+        .sql(
+            "update fila_espera set ausente_desde = clock_timestamp() - interval '61 seconds' where"
+                + " conta_id in (:contas)")
+        .param("contas", List.of(ana.id().valor(), bruno.id().valor()))
+        .update();
+    cicloB();
+    String id =
+        dados(aplicacoes.a(), streamAna.evento("fila.pareado")).path("encontroId").asString();
+    dados(aplicacoes.a(), streamBruno.evento("fila.pareado"));
+
+    encontro(aplicacoes.a(), ana);
+
+    assertThat(aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).presente(id, ana.id()))
+        .isTrue();
+    assertThat(aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).presente(id, bruno.id()))
+        .isFalse();
+    JsonNode visaoBruno = encontro(aplicacoes.b(), bruno).corpo();
+    assertThat(visaoBruno.path("parceiro").path("conectado").asBoolean()).isTrue();
+    cicloB();
+    assertThat(
+            aplicacoes
+                .b()
+                .jdbc
+                .sql("select versao from encontro where id = :id")
+                .param("id", UUID.fromString(id))
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(aplicacoes.b().contexto.getBean(AberturaDeEncontro.class).encontroAtivoDe(ana.id()))
+        .contains(id);
+    aplicacoes.b().pedir("POST", "/api/encontro/sair", ana.cookie(), null).status(204);
+  }
+
+  @Test
   void duraveisOrdenadosEEfemerosSemReplayAtravessamAsPortas() throws Exception {
     ContaDeTeste dona = conta("Ana");
     ClienteSse primeiro = abrir(aplicacoes.a(), dona);

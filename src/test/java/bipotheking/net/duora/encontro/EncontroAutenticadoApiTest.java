@@ -23,6 +23,7 @@ import bipotheking.net.duora.conta.OrigemDeTeste;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.web.BancoDeTeste;
@@ -30,6 +31,7 @@ import bipotheking.net.duora.web.CodigoWeb;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -357,6 +359,31 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
         .andExpect(jsonPath("$.versao").value(2))
         .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
         .andExpect(jsonPath("$.pecas[?(@.peca == 'banco')].lugar").value("C2"));
+  }
+
+  @Test
+  void conflitoDePersistenciaEmPrivadoComEntradaTardiaDevolveVisaoRecarregada() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    Encontros.Privada criada = salas.criarPrivada(ana.id(), Apelido.de("Ana"), Terraco.CENARIO);
+    consultar(ana).andExpect(status().isOk());
+    relogio.avancar(Duration.ofMinutes(25));
+    salas.entrarPrivado(criada.convite().valor(), bia.id(), Apelido.de("Bia"));
+    consultar(bia).andExpect(status().isOk());
+    relogio.avancar(Duration.ofMinutes(10));
+    agir(ana, "abertura", "{}").andExpect(status().isOk());
+    agir(bia, "abertura", "{}").andExpect(status().isOk());
+
+    doThrow(new ConflitoDePersistencia()).when(encontrosRepo).salvar(anyString(), anyLong(), any());
+    try {
+      agir(ana, "pecas", "{\"peca\":\"telescopio\",\"lugar\":\"C1\",\"versaoEsperada\":0}")
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.codigo").value("VERSAO_OBSOLETA"))
+          .andExpect(jsonPath("$.visao.encontroId").value(criada.id()))
+          .andExpect(jsonPath("$.visao.versao").value(0));
+    } finally {
+      reset(encontrosRepo);
+    }
   }
 
   private ContaDeTeste conta(String apelido) {

@@ -114,18 +114,9 @@ class SalasJdbcTest extends BancoDeTeste {
         .isEqualTo("0123456789abcdef");
 
     assertThatCode(() ->
-            jdbc.sql("delete from conta where id in (:a, :b)")
-                .param("a", conta.id().valor())
-                .param("b", outra.id().valor())
-                .update())
+            jdbc.sql("delete from conta where id = :b").param("b", outra.id().valor()).update())
         .doesNotThrowAnyException();
 
-    assertThat(
-            jdbc.sql("select count(*) from participante_encontro where conta_id = :conta")
-                .param("conta", conta.id().valor())
-                .query(Integer.class)
-                .single())
-        .isZero();
     assertThat(
             jdbc.sql("select count(*) from sala_conta_ativa where conta_id = :conta")
                 .param("conta", outra.id().valor())
@@ -133,12 +124,21 @@ class SalasJdbcTest extends BancoDeTeste {
                 .single())
         .isZero();
     assertThat(
-            jdbc.sql("select count(*) from conta where id in (:a, :b)")
-                .param("a", conta.id().valor())
+            jdbc.sql("select count(*) from conta where id = :b")
                 .param("b", outra.id().valor())
                 .query(Integer.class)
                 .single())
         .isZero();
+
+    assertThatThrownBy(() ->
+            jdbc.sql("delete from conta where id = :a").param("a", conta.id().valor()).update())
+        .isInstanceOf(DataIntegrityViolationException.class);
+    assertThat(
+            jdbc.sql("select count(*) from participante_encontro where conta_id = :conta")
+                .param("conta", conta.id().valor())
+                .query(Integer.class)
+                .single())
+        .isOne();
   }
 
   private Cookie criar() throws Exception {

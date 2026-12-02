@@ -110,7 +110,7 @@ class SalasCompartilhadasTest extends BancoDeTeste {
     noA = novoNo();
 
     Encontros.Entrada entrada = assertDoesNotThrow(() -> noA.salas().reivindicar(criada.id(), ana));
-    assertThat(entrada.visao().convite()).isNull();
+    assertThat(entrada.visao().convite()).isEqualTo(criada.convite().valor());
     noB.salas().entrarPrivado(criada.convite().valor(), bruno, Apelido.de("Bruno"));
     noB.close();
     noB = novoNo();

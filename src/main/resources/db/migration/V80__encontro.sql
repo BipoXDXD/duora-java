@@ -4,6 +4,7 @@ create table encontro (
     origem text not null check (origem in ('PUBLICO', 'PRIVADO')),
     cenario_id text not null,
     convite_resumo text unique,
+    convite_valor text,
     versao bigint not null,
     estado jsonb not null,
     aberto_em timestamptz not null,
@@ -16,9 +17,11 @@ create index encontro_termino_aberto on encontro (termina_em) where encerrado_em
 
 create table participante_encontro (
     encontro_id uuid not null references encontro(id),
-    conta_id uuid not null references conta(id) on delete cascade,
+    conta_id uuid not null references conta(id),
     assento char(1) not null check (assento in ('A', 'B')),
     ativo boolean not null,
+    chegou_em timestamptz,
+    ultimo_contato timestamptz,
     primary key (encontro_id, conta_id),
     unique (encontro_id, assento)
 );

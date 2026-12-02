@@ -10,6 +10,7 @@ public record EncontroGravado(
     RepositorioDeEncontros.Origem origem,
     String cenarioId,
     Optional<String> conviteResumo,
+    Optional<String> conviteValor,
     long versao,
     RetratoGravado retrato,
     Instant abertoEm,
@@ -21,11 +22,37 @@ public record EncontroGravado(
     Objects.requireNonNull(origem);
     Objects.requireNonNull(cenarioId);
     Objects.requireNonNull(conviteResumo);
+    Objects.requireNonNull(conviteValor);
     Objects.requireNonNull(retrato);
     Objects.requireNonNull(abertoEm);
     Objects.requireNonNull(terminaEm);
     Objects.requireNonNull(encerradoEm);
     Objects.requireNonNull(motivo);
+  }
+
+  public EncontroGravado(
+      String id,
+      RepositorioDeEncontros.Origem origem,
+      String cenarioId,
+      Optional<String> conviteResumo,
+      long versao,
+      RetratoGravado retrato,
+      Instant abertoEm,
+      Optional<Instant> terminaEm,
+      Optional<Instant> encerradoEm,
+      Optional<String> motivo) {
+    this(
+        id,
+        origem,
+        cenarioId,
+        conviteResumo,
+        Optional.empty(),
+        versao,
+        retrato,
+        abertoEm,
+        terminaEm,
+        encerradoEm,
+        motivo);
   }
 
   @Override

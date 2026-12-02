@@ -139,6 +139,24 @@ class EncontrosDaContaTest {
     assertThat(ambiente.encontros().ativoDe(bia)).isEmpty();
   }
 
+  @Test
+  void visaoAtualDeEncontroPrivadoComEntradaTardiaRetornaVisaoEntre30MinETerminaEm() {
+    var ambiente = FixtureDeSalas.ambiente(relogio, LimitesSala.PADRAO);
+    Encontros facade = ambiente.salas();
+    Encontros.Privada criada = facade.criarPrivada(ana, Apelido.de("Ana"), Terraco.CENARIO);
+    facade.consultar(ana).orElseThrow();
+    relogio.avancar(Duration.ofMinutes(25));
+    facade.entrarPrivado(criada.convite().valor(), bia, Apelido.de("Bia"));
+    facade.consultar(bia).orElseThrow();
+
+    relogio.avancar(Duration.ofMinutes(10));
+
+    Visao atual = facade.visaoAtual(ana).orElseThrow();
+    assertThat(atual.encontroId()).isEqualTo(criada.id());
+    assertThat(atual.parceiro()).isNotNull();
+    assertThat(atual.parceiro().nome()).isEqualTo("Bia");
+  }
+
   private String abrir() {
     return encontros.criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
   }

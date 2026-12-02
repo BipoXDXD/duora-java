@@ -4,6 +4,8 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.game.Assento;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /** Contrato persistido V80. Mutações participam da transação do chamador. */
@@ -11,6 +13,15 @@ public interface RepositorioDeEncontros {
   enum Origem {
     PUBLICO,
     PRIVADO
+  }
+
+  /** Chegada e último contato persistidos em participante_encontro sem tocar em encontro. */
+  record Presenca(Assento assento, Optional<Instant> chegouEm, Optional<Instant> ultimoContato) {
+    public Presenca {
+      Objects.requireNonNull(assento);
+      Objects.requireNonNull(chegouEm);
+      Objects.requireNonNull(ultimoContato);
+    }
   }
 
   /** Id novo é UUID; a versão SQL começa em 0, independentemente da versão do jogo no retrato. */
@@ -31,6 +42,17 @@ public interface RepositorioDeEncontros {
       Instant abertoEm,
       Optional<Instant> terminaEm);
 
+  /** Versão que grava também o convite reapresentável enquanto o convidado não entrou. */
+  void inserir(
+      String id,
+      Origem origem,
+      String cenarioId,
+      Optional<String> conviteResumo,
+      Optional<String> conviteValor,
+      RetratoGravado retrato,
+      Instant abertoEm,
+      Optional<Instant> terminaEm);
+
   /** UPDATE por id+versaoLida; incrementa só a versão SQL, ou lança ConflitoDePersistencia. */
   void salvar(String id, long versaoLida, RetratoGravado novo);
 
@@ -47,13 +69,22 @@ public interface RepositorioDeEncontros {
   /** Um participante ativo por conta no armazenamento novo; conflito é JA_EM_ENCONTRO. */
   void entrar(String id, ContaId conta, Assento assento);
 
+  /** Registra chegada e heartbeat só em participante_encontro, sem alterar a linha de encontro. */
+  void registrarPresenca(String id, ContaId conta, Instant agora);
+
+  /** Presenças ativas do encontro; leitura sem gravação. */
+  Map<Assento, Presenca> presencas(String id);
+
   /** Desativa todas as participações do encontro, conservando o vínculo histórico. */
   void sairTodos(String id);
 
   /**
-   * Remove todas as participações da conta excluída depois do encerramento dos encontros abertos.
+   * Remove todas as participações da conta excluída depois do encerramento e redação dos encontros.
    */
   void apagarParticipacaoDaConta(ContaId conta);
+
+  /** Redige dados pessoais no jsonb de um encontro já encerrado, com checagem de versão. */
+  void redigirEstado(String id, long versaoLida, RetratoGravado redigido);
 
   /** Leitura sem gravação; devolve só as linhas com encerrado_em nulo. */
   List<EncontroGravado> abertos();
@@ -69,4 +100,7 @@ public interface RepositorioDeEncontros {
 
   /** Encontros ainda abertos ligados à conta (ativos ou não); leitura sem gravação. */
   List<EncontroGravado> abertosDaConta(ContaId conta);
+
+  /** Encontros já encerrados vinculados à conta; leitura sem gravação. */
+  List<EncontroGravado> encerradosDaConta(ContaId conta);
 }

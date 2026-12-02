@@ -13,7 +13,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,9 +34,16 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   private static final String INDICE_CONTA_ATIVA = "um_encontro_ativo_por_conta";
   private static final String COLUNAS =
       """
-      select id, origem, cenario_id, convite_resumo, versao, estado::text as estado,
+      select id, origem, cenario_id, convite_resumo, convite_valor, versao, estado::text as estado,
              aberto_em, termina_em, encerrado_em, motivo
       from encontro
+      """;
+  private static final String COLUNAS_CONTA =
+      """
+      select e.id, e.origem, e.cenario_id, e.convite_resumo, e.convite_valor, e.versao,
+             e.estado::text as estado, e.aberto_em, e.termina_em, e.encerrado_em, e.motivo
+      from encontro e
+      join participante_encontro p on p.encontro_id = e.id
       """;
 
   private final JdbcClient jdbc;
@@ -52,7 +61,15 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
       String cenarioId,
       Optional<String> conviteResumo,
       RetratoGravado retrato) {
-    inserir(id, origem, cenarioId, conviteResumo, retrato, agoraSql(), Optional.empty());
+    inserir(
+        id,
+        origem,
+        cenarioId,
+        conviteResumo,
+        Optional.empty(),
+        retrato,
+        agoraSql(),
+        Optional.empty());
   }
 
   @Override
@@ -64,25 +81,40 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
       RetratoGravado retrato,
       Instant abertoEm,
       Optional<Instant> terminaEm) {
+    inserir(id, origem, cenarioId, conviteResumo, Optional.empty(), retrato, abertoEm, terminaEm);
+  }
+
+  @Override
+  public void inserir(
+      String id,
+      Origem origem,
+      String cenarioId,
+      Optional<String> conviteResumo,
+      Optional<String> conviteValor,
+      RetratoGravado retrato,
+      Instant abertoEm,
+      Optional<Instant> terminaEm) {
     exigirTransacao();
     UUID encontroId = uuid(id);
     Objects.requireNonNull(origem);
     Objects.requireNonNull(cenarioId);
     Objects.requireNonNull(conviteResumo);
+    Objects.requireNonNull(conviteValor);
     Objects.requireNonNull(abertoEm);
     Objects.requireNonNull(terminaEm);
     String estado = codec.escrever(retrato);
     jdbc.sql(
             """
-            insert into encontro (id, origem, cenario_id, convite_resumo, versao, estado, aberto_em,
-                                  termina_em, encerrado_em, motivo)
-            values (:id, :origem, :cenario, :resumo, 0, cast(:estado as jsonb), :aberto,
+            insert into encontro (id, origem, cenario_id, convite_resumo, convite_valor, versao,
+                                  estado, aberto_em, termina_em, encerrado_em, motivo)
+            values (:id, :origem, :cenario, :resumo, :valor, 0, cast(:estado as jsonb), :aberto,
                     :termina, null, null)
             """)
         .param("id", encontroId)
         .param("origem", origem.name())
         .param("cenario", cenarioId)
         .param("resumo", conviteResumo.orElse(null))
+        .param("valor", conviteValor.orElse(null))
         .param("estado", estado)
         .param("aberto", utc(abertoEm))
         .param("termina", utc(terminaEm.orElse(null)))
@@ -128,6 +160,7 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
                 update encontro
                 set estado = cast(:estado as jsonb),
                     convite_resumo = null,
+                    convite_valor = null,
                     termina_em = :termina,
                     versao = versao + 1
                 where id = :id and versao = :versao and encerrado_em is null
@@ -157,6 +190,7 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
                 update encontro
                 set estado = cast(:estado as jsonb),
                     convite_resumo = null,
+                    convite_valor = null,
                     encerrado_em = :encerrado,
                     motivo = :motivo,
                     versao = versao + 1
@@ -184,6 +218,52 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   }
 
   @Override
+  public void registrarPresenca(String id, ContaId conta, Instant agora) {
+    exigirTransacao();
+    UUID encontroId = uuid(id);
+    Objects.requireNonNull(conta);
+    Objects.requireNonNull(agora);
+    OffsetDateTime instante = utc(agora);
+    jdbc.sql(
+            """
+            update participante_encontro
+            set chegou_em = coalesce(chegou_em, :agora),
+                ultimo_contato = :agora
+            where encontro_id = :id and conta_id = :conta and ativo
+            """)
+        .param("agora", instante)
+        .param("id", encontroId)
+        .param("conta", conta.valor())
+        .update();
+  }
+
+  @Override
+  public Map<Assento, Presenca> presencas(String id) {
+    UUID encontroId = uuidOpcional(id);
+    if (encontroId == null) {
+      return Map.of();
+    }
+    Map<Assento, Presenca> mapa = new EnumMap<>(Assento.class);
+    jdbc.sql(
+            """
+            select assento, chegou_em, ultimo_contato
+            from participante_encontro
+            where encontro_id = :id and ativo
+            """)
+        .param("id", encontroId)
+        .query((rs, _) -> {
+          Assento assento = Assento.valueOf(rs.getString("assento").trim());
+          return new Presenca(
+              assento,
+              Optional.ofNullable(instante(rs, "chegou_em")),
+              Optional.ofNullable(instante(rs, "ultimo_contato")));
+        })
+        .list()
+        .forEach(p -> mapa.put(p.assento(), p));
+    return mapa;
+  }
+
+  @Override
   public void sairTodos(String id) {
     exigirTransacao();
     UUID encontroId = uuid(id);
@@ -199,6 +279,28 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
     jdbc.sql("delete from participante_encontro where conta_id = :conta")
         .param("conta", conta.valor())
         .update();
+  }
+
+  @Override
+  public void redigirEstado(String id, long versaoLida, RetratoGravado redigido) {
+    exigirTransacao();
+    UUID encontroId = uuid(id);
+    String estado = codec.escrever(redigido);
+    int linhas =
+        jdbc.sql(
+                """
+                update encontro
+                set estado = cast(:estado as jsonb),
+                    versao = versao + 1
+                where id = :id and versao = :versao and encerrado_em is not null
+                """)
+            .param("estado", estado)
+            .param("id", encontroId)
+            .param("versao", versaoLida)
+            .update();
+    if (linhas == 0) {
+      throw new ConflitoDePersistencia();
+    }
   }
 
   @Override
@@ -224,13 +326,7 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   public Optional<EncontroGravado> ativoDe(ContaId conta) {
     Objects.requireNonNull(conta);
     return jdbc.sql(
-            """
-            select e.id, e.origem, e.cenario_id, e.convite_resumo, e.versao,
-                   e.estado::text as estado, e.aberto_em, e.termina_em, e.encerrado_em, e.motivo
-            from encontro e
-            join participante_encontro p on p.encontro_id = e.id
-            where p.conta_id = :conta and p.ativo and e.encerrado_em is null
-            """)
+            COLUNAS_CONTA + " where p.conta_id = :conta and p.ativo and e.encerrado_em is null")
         .param("conta", conta.valor())
         .query(this::ler)
         .optional();
@@ -249,14 +345,19 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   public List<EncontroGravado> abertosDaConta(ContaId conta) {
     Objects.requireNonNull(conta);
     return jdbc.sql(
-            """
-            select e.id, e.origem, e.cenario_id, e.convite_resumo, e.versao,
-                   e.estado::text as estado, e.aberto_em, e.termina_em, e.encerrado_em, e.motivo
-            from encontro e
-            join participante_encontro p on p.encontro_id = e.id
-            where p.conta_id = :conta and e.encerrado_em is null
-            order by e.aberto_em, e.id
-            """)
+            COLUNAS_CONTA
+                + " where p.conta_id = :conta and e.encerrado_em is null order by e.aberto_em, e.id")
+        .param("conta", conta.valor())
+        .query(this::ler)
+        .list();
+  }
+
+  @Override
+  public List<EncontroGravado> encerradosDaConta(ContaId conta) {
+    Objects.requireNonNull(conta);
+    return jdbc.sql(
+            COLUNAS_CONTA
+                + " where p.conta_id = :conta and e.encerrado_em is not null order by e.aberto_em, e.id")
         .param("conta", conta.valor())
         .query(this::ler)
         .list();
@@ -289,6 +390,7 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
         Origem.valueOf(rs.getString("origem")),
         cenarioId,
         Optional.ofNullable(rs.getString("convite_resumo")),
+        Optional.ofNullable(rs.getString("convite_valor")),
         rs.getLong("versao"),
         retrato,
         Objects.requireNonNull(instante(rs, "aberto_em")),

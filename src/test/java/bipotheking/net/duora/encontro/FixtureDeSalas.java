@@ -1,7 +1,7 @@
 package bipotheking.net.duora.encontro;
 
 import bipotheking.net.duora.conta.ContaId;
-import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
+import bipotheking.net.duora.encontro.RepositorioDeEncontros.Presenca;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Terraco;
@@ -11,13 +11,12 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.transaction.TransactionDefinition;
@@ -59,7 +58,9 @@ final class FixtureDeSalas {
 
   static final class MemoriaDeEncontros implements RepositorioDeEncontros {
     private final Map<String, EncontroGravado> registros = new HashMap<>();
-    private final Map<String, Set<ContaId>> ativos = new HashMap<>();
+    private final Map<String, Map<ContaId, Assento>> ativos = new HashMap<>();
+    private final Map<String, Map<ContaId, Assento>> historico = new HashMap<>();
+    private final Map<String, Map<Assento, Presenca>> presencas = new HashMap<>();
     private final Clock relogio;
 
     MemoriaDeEncontros(Clock relogio) {
@@ -73,7 +74,15 @@ final class FixtureDeSalas {
         String cenarioId,
         Optional<String> conviteResumo,
         RetratoGravado retrato) {
-      inserir(id, origem, cenarioId, conviteResumo, retrato, relogio.instant(), Optional.empty());
+      inserir(
+          id,
+          origem,
+          cenarioId,
+          conviteResumo,
+          Optional.empty(),
+          retrato,
+          relogio.instant(),
+          Optional.empty());
     }
 
     @Override
@@ -82,6 +91,19 @@ final class FixtureDeSalas {
         Origem origem,
         String cenarioId,
         Optional<String> conviteResumo,
+        RetratoGravado retrato,
+        Instant abertoEm,
+        Optional<Instant> terminaEm) {
+      inserir(id, origem, cenarioId, conviteResumo, Optional.empty(), retrato, abertoEm, terminaEm);
+    }
+
+    @Override
+    public void inserir(
+        String id,
+        Origem origem,
+        String cenarioId,
+        Optional<String> conviteResumo,
+        Optional<String> conviteValor,
         RetratoGravado retrato,
         Instant abertoEm,
         Optional<Instant> terminaEm) {
@@ -97,15 +119,16 @@ final class FixtureDeSalas {
               origem,
               cenarioId,
               conviteResumo,
+              conviteValor,
               0,
               retrato,
               abertoEm,
               terminaEm,
               Optional.empty(),
               Optional.empty()));
-      Set<ContaId> participantes = new HashSet<>();
       retrato.participantes().values().forEach(p -> entrar(id, p.conta(), p.assento()));
-      ativos.putIfAbsent(id, participantes);
+      ativos.putIfAbsent(id, new HashMap<>());
+      presencas.putIfAbsent(id, new EnumMap<>(Assento.class));
     }
 
     @Override
@@ -121,6 +144,7 @@ final class FixtureDeSalas {
               atual.origem(),
               atual.cenarioId(),
               atual.conviteResumo(),
+              atual.conviteValor(),
               atual.versao() + 1,
               novo,
               atual.abertoEm(),
@@ -142,6 +166,7 @@ final class FixtureDeSalas {
               atual.id(),
               atual.origem(),
               atual.cenarioId(),
+              Optional.empty(),
               Optional.empty(),
               atual.versao() + 1,
               novo,
@@ -166,6 +191,7 @@ final class FixtureDeSalas {
               atual.origem(),
               atual.cenarioId(),
               Optional.empty(),
+              Optional.empty(),
               atual.versao() + 1,
               novo,
               atual.abertoEm(),
@@ -179,21 +205,64 @@ final class FixtureDeSalas {
     public void entrar(String id, ContaId conta, Assento assento) {
       Objects.requireNonNull(conta);
       Objects.requireNonNull(assento);
-      boolean jaAtiva = ativos.values().stream().anyMatch(contas -> contas.contains(conta));
+      boolean jaAtiva = ativos.values().stream().anyMatch(contas -> contas.containsKey(conta));
       if (jaAtiva) {
         throw CodigoSala.JA_EM_ENCONTRO.erro();
       }
-      ativos.computeIfAbsent(id, _ -> new HashSet<>()).add(conta);
+      ativos.computeIfAbsent(id, _ -> new HashMap<>()).put(conta, assento);
+      historico.computeIfAbsent(id, _ -> new HashMap<>()).put(conta, assento);
+    }
+
+    @Override
+    public void registrarPresenca(String id, ContaId conta, Instant agora) {
+      Assento assento = ativos.getOrDefault(id, Map.of()).get(conta);
+      if (assento == null) {
+        return;
+      }
+      Map<Assento, Presenca> mapa =
+          presencas.computeIfAbsent(id, _ -> new EnumMap<>(Assento.class));
+      Presenca anterior = mapa.get(assento);
+      Instant chegou =
+          anterior != null && anterior.chegouEm().isPresent() ? anterior.chegouEm().get() : agora;
+      mapa.put(assento, new Presenca(assento, Optional.of(chegou), Optional.of(agora)));
+    }
+
+    @Override
+    public Map<Assento, Presenca> presencas(String id) {
+      return Map.copyOf(presencas.getOrDefault(id, Map.of()));
     }
 
     @Override
     public void sairTodos(String id) {
-      ativos.computeIfAbsent(id, _ -> new HashSet<>()).clear();
+      ativos.computeIfAbsent(id, _ -> new HashMap<>()).clear();
     }
 
     @Override
     public void apagarParticipacaoDaConta(ContaId conta) {
       ativos.values().forEach(contas -> contas.remove(conta));
+      historico.values().forEach(contas -> contas.remove(conta));
+    }
+
+    @Override
+    public void redigirEstado(String id, long versaoLida, RetratoGravado redigido) {
+      EncontroGravado atual = registros.get(id);
+      if (atual == null || atual.encerradoEm().isEmpty() || atual.versao() != versaoLida) {
+        throw new ConflitoDePersistencia();
+      }
+      registros.put(
+          id,
+          new EncontroGravado(
+              atual.id(),
+              atual.origem(),
+              atual.cenarioId(),
+              atual.conviteResumo(),
+              atual.conviteValor(),
+              atual.versao() + 1,
+              redigido,
+              atual.abertoEm(),
+              atual.terminaEm(),
+              atual.encerradoEm(),
+              atual.motivo()));
     }
 
     @Override
@@ -218,7 +287,7 @@ final class FixtureDeSalas {
     @Override
     public Optional<EncontroGravado> ativoDe(ContaId conta) {
       return ativos.entrySet().stream()
-          .filter(e -> e.getValue().contains(conta))
+          .filter(e -> e.getValue().containsKey(conta))
           .map(e -> registros.get(e.getKey()))
           .filter(Objects::nonNull)
           .filter(e -> e.encerradoEm().isEmpty())
@@ -236,10 +305,17 @@ final class FixtureDeSalas {
     @Override
     public List<EncontroGravado> abertosDaConta(ContaId conta) {
       return abertos().stream()
-          .filter(e ->
-              e.retrato().participantes().values().stream()
-                  .map(ParticipanteGravado::conta)
-                  .anyMatch(conta::equals))
+          .filter(e -> historico.getOrDefault(e.id(), Map.of()).containsKey(conta))
+          .toList();
+    }
+
+    @Override
+    public List<EncontroGravado> encerradosDaConta(ContaId conta) {
+      return registros.values().stream()
+          .filter(e -> e.encerradoEm().isPresent())
+          .filter(e -> historico.getOrDefault(e.id(), Map.of()).containsKey(conta))
+          .sorted(
+              Comparator.comparing(EncontroGravado::abertoEm).thenComparing(EncontroGravado::id))
           .toList();
     }
   }
@@ -324,7 +400,9 @@ final class FixtureDeSalas {
     private static final class Transacao implements SmartTransactionObject {
       private Map<String, RepositorioDeSalas.Registro> antes;
       private Map<String, EncontroGravado> encontrosAntes;
-      private Map<String, Set<ContaId>> ativosAntes;
+      private Map<String, Map<ContaId, Assento>> ativosAntes;
+      private Map<String, Map<ContaId, Assento>> historicoAntes;
+      private Map<String, Map<Assento, Presenca>> presencasAntes;
       private boolean ativa;
       private boolean rollbackOnly;
 
@@ -352,7 +430,14 @@ final class FixtureDeSalas {
       atual.antes = new HashMap<>(memoria.registros);
       atual.encontrosAntes = new HashMap<>(encontros.registros);
       atual.ativosAntes = new HashMap<>();
-      encontros.ativos.forEach((id, contas) -> atual.ativosAntes.put(id, new HashSet<>(contas)));
+      encontros.ativos.forEach((id, contas) -> atual.ativosAntes.put(id, new HashMap<>(contas)));
+      atual.historicoAntes = new HashMap<>();
+      encontros.historico.forEach(
+          (id, contas) -> atual.historicoAntes.put(id, new HashMap<>(contas)));
+      atual.presencasAntes = new HashMap<>();
+      encontros.presencas.forEach((id, mapa) ->
+          atual.presencasAntes.put(
+              id, mapa.isEmpty() ? new EnumMap<>(Assento.class) : new EnumMap<>(mapa)));
       atual.ativa = true;
       corrente.set(atual);
     }
@@ -369,6 +454,10 @@ final class FixtureDeSalas {
       encontros.registros.putAll(atual.encontrosAntes);
       encontros.ativos.clear();
       encontros.ativos.putAll(atual.ativosAntes);
+      encontros.historico.clear();
+      encontros.historico.putAll(atual.historicoAntes);
+      encontros.presencas.clear();
+      encontros.presencas.putAll(atual.presencasAntes);
     }
 
     @Override

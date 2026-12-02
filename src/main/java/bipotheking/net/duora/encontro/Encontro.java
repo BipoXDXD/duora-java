@@ -167,8 +167,7 @@ final class Encontro {
       LimitesSala limites,
       LimitesDoEncontro limitesDoEncontro,
       Optional<Convite> conviteAberto,
-      Set<Assento> chegadasLocais,
-      Map<Assento, Instant> contatosLocais,
+      Map<Assento, RepositorioDeEncontros.Presenca> presencas,
       @Nullable Persistidor persistidor) {
     this.id = registro.id();
     this.resumoConvite = registro.conviteResumo().orElseGet(() -> Segredos.resumo(registro.id()));
@@ -197,7 +196,13 @@ final class Encontro {
           case ANONIMA -> null;
         };
     reivindicados.addAll(chegadasPersistidas(gravado.faseDoEncontro(), gravado.jogo()));
-    reivindicados.addAll(chegadasLocais);
+    Map<Assento, Instant> contatos = new EnumMap<>(Assento.class);
+    presencas.forEach((assento, presenca) -> {
+      if (presenca.chegouEm().isPresent()) {
+        reivindicados.add(assento);
+      }
+      presenca.ultimoContato().ifPresent(instante -> contatos.put(assento, instante));
+    });
 
     Map<Assento, Participante> participantes = new EnumMap<>(Assento.class);
     RetratoGravado.ParticipanteGravado pA = gravado.participantes().get(Assento.A);
@@ -217,12 +222,20 @@ final class Encontro {
                     MotivoEncerramento.valueOf(registro.motivo().orElse("TEMPO_ESGOTADO")), em));
     Retrato inicial =
         new Retrato(
-            gravado.jogo(), participantes, conviteAberto, registro.abertoEm(), contatosLocais, fim);
-    if (this.reservado != null
+            gravado.jogo(), participantes, conviteAberto, registro.abertoEm(), contatos, fim);
+    if (fim.isEmpty()
+        && this.reservado != null
         && inicial.participante(Assento.B).isEmpty()
         && reivindicados.contains(Assento.B)) {
-      Instant chegadaB = contatosLocais.getOrDefault(Assento.B, relogio.instant());
+      Instant chegadaB =
+          Optional.ofNullable(presencas.get(Assento.B))
+              .flatMap(RepositorioDeEncontros.Presenca::chegouEm)
+              .orElseGet(() -> contatos.getOrDefault(Assento.B, relogio.instant()));
       inicial = comBReservado(inicial, this.reservado.resumoToken(), chegadaB);
+      Instant contatoB = contatos.get(Assento.B);
+      if (contatoB != null) {
+        inicial = inicial.comContato(Assento.B, contatoB);
+      }
     }
     this.retrato = inicial;
   }
@@ -234,8 +247,7 @@ final class Encontro {
       LimitesSala limites,
       LimitesDoEncontro limitesDoEncontro,
       Optional<Convite> conviteAberto,
-      Set<Assento> chegadasLocais,
-      Map<Assento, Instant> contatosLocais,
+      Map<Assento, RepositorioDeEncontros.Presenca> presencas,
       @Nullable Persistidor persistidor) {
     return new Encontro(
         registro,
@@ -244,8 +256,7 @@ final class Encontro {
         limites,
         limitesDoEncontro,
         conviteAberto,
-        chegadasLocais,
-        contatosLocais,
+        presencas,
         persistidor);
   }
 
@@ -698,7 +709,7 @@ final class Encontro {
           publicar(atual, precisavaPersistir(atual));
         }
         case Decisao.Recusada(Recusa recusa) -> {
-          if (persistidor == null) {
+          if (!deContas()) {
             retrato = base;
           }
           throw recusar(recusa, base, quem, agora);
@@ -817,7 +828,7 @@ final class Encontro {
   /** Retrato com a expiração aplicada. Chamar com o lock. */
   private Retrato retratoVigente(Instant agora) {
     Retrato atual = retrato;
-    if (persistidor != null) {
+    if (deContas()) {
       if (atual.encerramento().isPresent()) {
         return atual;
       }
