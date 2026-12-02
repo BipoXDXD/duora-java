@@ -235,14 +235,16 @@ final class TerracoPagina {
 
   /**
    * "Sair" e depois a confirmação: "Encerrar para as duas pessoas" com par, "Encerrar o terraço"
-   * enquanto espera o convite.
+   * enquanto espera o convite, ou "Sair agora" no fluxo autenticado da conta.
    */
   void sairDoTerraco() {
     botaoSair().click();
     page.getByRole(
             AriaRole.BUTTON,
             new Page.GetByRoleOptions()
-                .setName(Pattern.compile("^Encerrar (para as duas pessoas|o terraço)$")))
+                .setName(
+                    Pattern.compile(
+                        "^(?:Encerrar (?:para as duas pessoas|o terraço)|Sair agora)$")))
         .click();
   }
 

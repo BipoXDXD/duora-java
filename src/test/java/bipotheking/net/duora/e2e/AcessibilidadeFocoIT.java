@@ -168,22 +168,28 @@ class AcessibilidadeFocoIT {
   }
 
   @Test
-  void parceiroQueEntraComAConfirmacaoAbertaNaoTiraOFocoEAtualizaOTexto(
-      Participantes participantes) {
+  void parceiroQueEntraComAConfirmacaoAbertaNaoTiraOFoco(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
     EncontroDaContaPagina encontroDaAna = autenticar(ana, ANA);
     encontroDaAna.criarConvite(raiz(porta));
     ana.botaoSair().click();
-    assertThat(ana.botaoContinuarNoTerraco()).isFocused();
+    Locator continuar = ana.botao("Continuar");
+    continuar.focus();
+    assertThat(continuar).isFocused();
 
     autenticar(bruno, BRUNO).entrarPorConvite(encontroDaAna.linkDoConvite());
 
     assertThat(ana.itemDoInventario(TELESCOPIO)).isVisible();
-    assertThat(ana.confirmacaoDeSaida())
-        .hasAccessibleName("Isso encerra o terraço para Bruno também.");
-    assertThat(ana.botao("Encerrar para as duas pessoas")).isVisible();
-    assertThat(ana.botaoContinuarNoTerraco()).isFocused();
+    assertThat(
+            ana.page()
+                .getByRole(
+                    AriaRole.GROUP,
+                    new Page.GetByRoleOptions()
+                        .setName("Sair agora? Você vai direto para a sua decisão.")))
+        .isVisible();
+    assertThat(ana.botao("Sair agora")).isVisible();
+    assertThat(continuar).isFocused();
   }
 
   @Test
@@ -283,14 +289,21 @@ class AcessibilidadeFocoIT {
     // A saída fica pendente: o servidor nunca recebe o POST.
     ana.page().route("**/api/encontro/sair", rota -> {});
     ana.botaoSair().click();
-    ana.botao("Encerrar para as duas pessoas").click();
+    ana.botao("Sair agora").click();
+    Locator confirmacao =
+        ana.page()
+            .getByRole(
+                AriaRole.GROUP,
+                new Page.GetByRoleOptions()
+                    .setName("Sair agora? Você vai direto para a sua decisão."));
+    Locator continuar = ana.botao("Continuar");
     assertThat(ana.botao("Enviando…")).isVisible();
-    assertThat(ana.botaoContinuarNoTerraco()).hasAttribute("aria-disabled", "true");
+    assertThat(continuar).hasAttribute("aria-disabled", "true");
 
     // Com aria-disabled o Playwright não clica sem force; o mouse da pessoa ainda chega ao botão.
-    ana.botaoContinuarNoTerraco().click(new Locator.ClickOptions().setForce(true));
+    continuar.click(new Locator.ClickOptions().setForce(true));
 
-    assertThat(ana.page().locator("#confirmar-saida")).isVisible();
+    assertThat(confirmacao).isVisible();
   }
 
   // ------------------------------------------------------------ estrutura

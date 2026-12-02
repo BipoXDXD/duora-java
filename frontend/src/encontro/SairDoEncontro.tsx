@@ -19,7 +19,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
   const devolverFocoRef = useRef(false);
   const confirmacaoId = useId();
   const textoId = useId();
-  const aberta = confirmando && !enviando;
+  const aberta = confirmando;
   const indisponivel = enviando ? true : undefined;
 
   useLayoutEffect(() => {
@@ -30,12 +30,15 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
   }, [aberta]);
 
   function fecharDevolvendoFoco() {
+    if (enviando) {
+      return;
+    }
     devolverFocoRef.current = true;
     definirConfirmando(false);
   }
 
   function aoTeclar(evento: KeyboardEvent) {
-    if (evento.key === "Escape" && aberta) {
+    if (evento.key === "Escape" && aberta && !enviando) {
       evento.stopPropagation();
       fecharDevolvendoFoco();
     }
@@ -83,7 +86,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
               aria-disabled={indisponivel}
               onClick={seDisponivel(enviando, aoConfirmar)}
             >
-              Sair agora
+              {enviando ? "Enviando…" : "Sair agora"}
             </button>
           </div>
         </div>
