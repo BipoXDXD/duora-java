@@ -13,6 +13,7 @@ import {
   consultaDasPreferencias,
   consultaDasVersoesLegais,
   consultaDaVerificacao,
+  consultaDaDecisao,
   consultaDaFila,
   consultaDaConta,
   consultaDosCenariosDoConvite,
@@ -272,6 +273,14 @@ export function criarRotas({
             loader: (): Promise<CenarioDoConvite[]> =>
               comContaAtiva(clienteDeConsulta, () => clienteDeConsulta.query(consultaDosCenariosDoConvite)),
             lazy: async () => ({ Component: (await import("../telas/encontrar/CriarConvite")).CriarConvite }),
+          },
+          {
+            path: "encontros/:encontroId/decisao",
+            loader: ({ params }: LoaderFunctionArgs) =>
+              comContaAtiva(clienteDeConsulta, () =>
+                clienteDeConsulta.query(consultaDaDecisao(params.encontroId ?? "")),
+              ),
+            lazy: async () => ({ Component: (await import("../telas/encontrar/DecisaoPagina")).DecisaoPagina }),
           },
           {
             // Aberta também sem sessão: quem não pode usar o convite agora o leva guardado para

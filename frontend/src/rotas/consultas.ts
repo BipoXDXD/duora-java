@@ -15,6 +15,7 @@ import {
   type PerfilPublico,
 } from "../api/perfil";
 import { obterVerificacao } from "../api/verificacao";
+import { obterDecisao } from "../api/decisao";
 
 /** A conta da sessão (null quando anônimo). Quem abre ou fecha uma sessão invalida esta chave. */
 export const consultaDaConta = queryOptions({ queryKey: ["conta"], queryFn: obterConta });
@@ -86,6 +87,13 @@ export const consultaDoMovimento = queryOptions({
   queryFn: obterMovimento,
   staleTime: 300_000,
 });
+
+export function consultaDaDecisao(encontroId: string) {
+  return queryOptions({
+    queryKey: ["encontros", encontroId, "decisao"],
+    queryFn: () => obterDecisao(encontroId),
+  });
+}
 
 export const consultaDosCenariosDoConvite = queryOptions({
   queryKey: ["encontros", "cenarios"],

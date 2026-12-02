@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 // Os clientes da API que validam respostas com valibot (Etapas 3, 4 e 5); nenhum importa a casca.
-const CLIENTES_COM_VALIBOT = "src/api/{lerResposta,perfil,fila,encontros,push,chat,moderacao}.ts";
+const CLIENTES_COM_VALIBOT = "src/api/{lerResposta,perfil,fila,encontros,push,chat,moderacao,decisao}.ts";
 const MENSAGEM_DO_VALIBOT = `Só src/cenario/ler.ts (cenário) e ${CLIENTES_COM_VALIBOT} (respostas da API) importam o valibot.`;
 const VALIBOT = { name: "valibot", message: MENSAGEM_DO_VALIBOT };
 const VALIBOT_SUBMODULOS = { group: ["valibot/*"], message: MENSAGEM_DO_VALIBOT };

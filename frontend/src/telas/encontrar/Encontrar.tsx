@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { Link, useLoaderData, useNavigate } from "react-router";
+import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
 import { ErroHttp } from "../../api/http";
 import type { MeuPerfil } from "../../api/perfil";
 import {
@@ -80,7 +80,10 @@ export function Encontrar(): ReactElement {
   const { perfil, fila, movimento, localizacao } = useLoaderData<DadosDoEncontrar>();
   const clienteDeConsulta = useQueryClient();
   const navegar = useNavigate();
+  const [parametros] = useSearchParams();
   const [falha, setFalha] = useState<Falha | null>(null);
+  const aviso = parametros.get("aviso");
+  const mensagemAviso = aviso === "denuncia" ? "Denúncia enviada." : aviso === "bloqueio" ? "Pessoa bloqueada." : null;
   const alerta = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   // Trava síncrona: o isPending só chega no render seguinte, e um duplo toque mandaria dois pedidos.
@@ -129,6 +132,15 @@ export function Encontrar(): ReactElement {
       <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
         {ENCONTRAR.titulo}
       </h1>
+      {mensagemAviso !== null && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-(--e-3) mb-0 rounded-(--raio) border border-verde-agua/50 bg-noite-900 px-(--e-4) py-(--e-3) text-verde-agua"
+        >
+          {mensagemAviso}
+        </p>
+      )}
 
       <section aria-labelledby={ID_DO_PUBLICO} className="mt-(--e-6) grid gap-(--e-3) justify-items-start">
         <h2 id={ID_DO_PUBLICO} className={TITULO_DE_SECAO}>
