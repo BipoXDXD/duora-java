@@ -7,6 +7,7 @@ import bipotheking.net.duora.encontro.RepositorioDeSalas.Registro;
 import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.EmAndamento;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
 import bipotheking.net.duora.encontro.dominio.RetratoDoEncontro;
 import bipotheking.net.duora.eventos.CanalDeEventos;
@@ -38,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -388,6 +390,33 @@ class Encontros {
           }
           return restaurarV80(g, presencas, agora, false).consultarSomenteLeitura(conta);
         });
+  }
+
+  SituacaoDoEncontro situacaoParaChat(ContaId conta) {
+    Instant agora = tempo.agora();
+    Optional<EncontroGravado> encontrado = encontrosRepo.ativoDe(conta);
+    if (encontrado.isEmpty()) {
+      return encontrosRepo.encerradosDaConta(conta).isEmpty()
+          ? new SituacaoDoEncontro.ForaDeEncontro()
+          : new SituacaoDoEncontro.SemChat();
+    }
+    EncontroGravado gravado = encontrado.get();
+    Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+    Encerrado fim = prazoVencido(gravado, presencas, agora);
+    if (fim != null) {
+      expirarIsolado(gravado, presencas, fim, agora);
+      return new SituacaoDoEncontro.SemChat();
+    }
+    RetratoDoEncontro retrato =
+        Encontro.retratoParaPrazo(gravado, presencas, limitesDoEncontro, agora);
+    if (!(retrato.fase() instanceof EmAndamento)) {
+      return new SituacaoDoEncontro.SemChat();
+    }
+    List<ContaId> participantes =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    return new SituacaoDoEncontro.EmAndamento(UUID.fromString(gravado.id()), participantes);
   }
 
   Visao colocar(

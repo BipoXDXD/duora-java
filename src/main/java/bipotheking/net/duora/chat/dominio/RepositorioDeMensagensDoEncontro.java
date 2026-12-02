@@ -1,0 +1,15 @@
+package bipotheking.net.duora.chat.dominio;
+
+import bipotheking.net.duora.conta.ContaId;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Persistência das mensagens do chat do encontro. */
+public interface RepositorioDeMensagensDoEncontro {
+
+  MensagemDoEncontro gravarTexto(
+      UUID id, UUID encontroId, ContaId autor, String texto, Instant criadaEm);
+
+  List<MensagemDoEncontro> listarDepois(UUID encontroId, long depoisSeq, int limite);
+}
