@@ -56,7 +56,9 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "stream_conta",
           "stream_sse",
           "push_inscricao",
-          "participante_encontro");
+          "participante_encontro",
+          "imagem_oculta",
+          "decisao_encontro");
 
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private ContasDeTeste contas;

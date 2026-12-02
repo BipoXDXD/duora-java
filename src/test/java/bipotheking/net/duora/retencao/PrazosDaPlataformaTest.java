@@ -29,15 +29,16 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
   private static final String SECAO = "## Por quanto tempo guardamos";
 
   /**
-   * Linha da tabela para as políticas que a cumprem, na ordem dos prazos que a linha cita. Ficam de
-   * fora as linhas sem prazo (conta e aceites até a exclusão, código do e-mail recusado) e as de
-   * etapas que ainda não têm política (chat). A selfie e o documento da verificação de idade nunca
-   * são gravados: não há o que expirar.
+   * Linha da tabela para as políticas que a cumprem, na ordem dos prazos que a linha cita (ou um
+   * prazo único compartilhado pelas políticas da mesma linha). Ficam de fora as linhas sem prazo
+   * (conta e aceites até a exclusão, código do e-mail recusado). A selfie e o documento da
+   * verificação de idade nunca são gravados: não há o que expirar.
    */
   private static final Map<String, List<String>> POLITICAS_POR_LINHA =
       Map.ofEntries(
           entry("Link de entrada", List.of("links-de-entrada")),
           entry("Sessão", List.of("sessoes-expiradas")),
+          entry("Mensagens e imagens do chat", List.of("chat-do-encontro", "imagens-do-encontro")),
           entry("E-mails e avisos na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
           entry("Chaves de repetição de pedidos", List.of("chaves-de-idempotencia")),
           entry("Registros de acesso (IP, porta e horário)", List.of("registros-de-acesso")),
@@ -84,9 +85,13 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
     Map<String, Duration> esperados = new HashMap<>();
     POLITICAS_POR_LINHA.forEach((dado, politicas) -> {
       List<Duration> prazos = prazosDaRetencao(Objects.requireNonNull(tabela.get(dado)));
-      assertThat(prazos).as("prazos da linha %s", dado).hasSameSizeAs(politicas);
-      for (int i = 0; i < politicas.size(); i++) {
-        esperados.put(politicas.get(i), prazos.get(i));
+      if (prazos.size() == 1) {
+        politicas.forEach(politica -> esperados.put(politica, prazos.getFirst()));
+      } else {
+        assertThat(prazos).as("prazos da linha %s", dado).hasSameSizeAs(politicas);
+        for (int i = 0; i < politicas.size(); i++) {
+          esperados.put(politicas.get(i), prazos.get(i));
+        }
       }
     });
 
