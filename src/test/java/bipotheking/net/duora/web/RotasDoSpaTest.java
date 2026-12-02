@@ -100,6 +100,22 @@ class RotasDoSpaTest {
   }
 
   @Test
+  void decisaoDoEncontroEncaminhaParaOIndex() throws Exception {
+    mockMvc
+        .perform(get("/encontros/" + CONTA_QUALQUER + "/decisao"))
+        .andExpect(status().isOk())
+        .andExpect(forwardedUrl("/index.html"))
+        .andExpect(header().string("Cache-Control", "no-cache"))
+        .andExpect(header().string("Content-Security-Policy", CabecalhosDeSeguranca.CSP));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/encontros", "/encontros/", "/encontros/abc", "/encontros/a/b/c"})
+  void encontrosForaDaDecisaoContinua404(String caminho) throws Exception {
+    mockMvc.perform(get(caminho)).andExpect(status().isNotFound());
+  }
+
+  @Test
   void rotasIguaisAsDoFront() throws IOException {
     String fonte = Files.readString(CAMINHOS_DO_FRONT);
     Set<String> doFront = literais(fonte);
