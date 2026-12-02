@@ -128,6 +128,87 @@ class AxeEncontroDaContaIT extends ContaE2eBase {
     transporteDoBruno.semTransporteLegado();
   }
 
+  @Test
+  void encontroComChatSemViolacoes(Participantes participantes) {
+    ContaDeTeste contaDaAna = comPerfil("Ana");
+    ContaDeTeste contaDoBruno = comPerfil("Bruno");
+    encontros.parear(contaDaAna, contaDoBruno);
+    TerracoPagina terracoAna = comConta(participantes, contaDaAna);
+    TerracoPagina terracoBruno = comConta(participantes, contaDoBruno);
+    EncontroPagina ana = EncontroPagina.de(terracoAna).abrir(raiz());
+    EncontroPagina bruno = EncontroPagina.de(terracoBruno).abrir(raiz());
+    assertThat(terracoAna.parceiro("Bruno")).isVisible();
+    assertThat(terracoBruno.parceiro("Ana")).isVisible();
+
+    ana.enviarMensagem("Olá! Link https://exemplo.com");
+    assertThat(bruno.linkNaConversa("exemplo.com")).isVisible();
+
+    assertSemViolacoes(bruno.page(), "encontro com chat");
+  }
+
+  @Test
+  void avisoDeSaidaSemViolacoes(Participantes participantes) {
+    ContaDeTeste contaDaAna = comPerfil("Ana");
+    ContaDeTeste contaDoBruno = comPerfil("Bruno");
+    encontros.parear(contaDaAna, contaDoBruno);
+    TerracoPagina terracoAna = comConta(participantes, contaDaAna);
+    TerracoPagina terracoBruno = comConta(participantes, contaDoBruno);
+    EncontroPagina ana = EncontroPagina.de(terracoAna).abrir(raiz());
+    EncontroPagina bruno = EncontroPagina.de(terracoBruno).abrir(raiz());
+    assertThat(terracoAna.parceiro("Bruno")).isVisible();
+    assertThat(terracoBruno.parceiro("Ana")).isVisible();
+
+    ana.enviarMensagem("Veja https://exemplo.com");
+    bruno.linkNaConversa("exemplo.com").click();
+    assertThat(bruno.dialogoAvisoDeSaida()).isVisible();
+
+    assertSemViolacoes(bruno.page(), "aviso de saída");
+  }
+
+  @Test
+  void avisoDeImagensSemViolacoes(Participantes participantes) {
+    ContaDeTeste contaDaAna = comPerfil("Ana");
+    ContaDeTeste contaDoBruno = comPerfil("Bruno");
+    encontros.parear(contaDaAna, contaDoBruno);
+    TerracoPagina terracoAna = comConta(participantes, contaDaAna);
+    TerracoPagina terracoBruno = comConta(participantes, contaDoBruno);
+    EncontroPagina ana = EncontroPagina.de(terracoAna).abrir(raiz());
+    EncontroPagina.de(terracoBruno).abrir(raiz());
+    assertThat(terracoAna.parceiro("Bruno")).isVisible();
+
+    terracoAna.botao("Permitir imagens").click();
+    assertThat(
+            terracoAna
+                .page()
+                .getByRole(
+                    AriaRole.DIALOG,
+                    new Page.GetByRoleOptions()
+                        .setName("Permitir envio de imagens")
+                        .setExact(true)))
+        .isVisible();
+
+    assertSemViolacoes(ana.page(), "aviso de imagens");
+  }
+
+  @Test
+  void decisaoSemViolacoes(Participantes participantes) {
+    ContaDeTeste contaDaAna = comPerfil("Ana");
+    ContaDeTeste contaDoBruno = comPerfil("Bruno");
+    encontros.parear(contaDaAna, contaDoBruno);
+    TerracoPagina terracoAna = comConta(participantes, contaDaAna);
+    TerracoPagina terracoBruno = comConta(participantes, contaDoBruno);
+    EncontroPagina ana = EncontroPagina.de(terracoAna).abrir(raiz());
+    EncontroPagina bruno = EncontroPagina.de(terracoBruno).abrir(raiz());
+    assertThat(terracoAna.parceiro("Bruno")).isVisible();
+    assertThat(terracoBruno.parceiro("Ana")).isVisible();
+
+    ana.pedirParaEncerrar();
+    bruno.aceitarEncerramento();
+    assertThat(ana.tituloDecisao()).isVisible();
+
+    assertSemViolacoes(ana.page(), "decisão");
+  }
+
   private EncontroDaContaPagina transporte(TerracoPagina pagina) {
     return paginas.computeIfAbsent(pagina, EncontroDaContaPagina::new);
   }
