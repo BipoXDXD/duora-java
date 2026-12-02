@@ -18,6 +18,7 @@ describe("SairDoEncontro", () => {
     expect(screen.getByText("Sair agora? Você vai direto para a sua decisão.")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(sair).toHaveFocus();
     expect(aoConfirmar).not.toHaveBeenCalled();
 
     await userEvent.click(sair);
@@ -25,18 +26,20 @@ describe("SairDoEncontro", () => {
     expect(aoConfirmar).toHaveBeenCalledOnce();
   });
 
-  it("escFechaConfirmacaoSemPropagar", async () => {
+  it("escFechaConfirmacaoSemPropagarEDevolveFoco", async () => {
     const aoConfirmar = vi.fn();
     const noDocumento = vi.fn();
     document.addEventListener("keydown", noDocumento);
     render(<SairDoEncontro aoConfirmar={aoConfirmar} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    const sair = screen.getByRole("button", { name: "Sair" });
+    await userEvent.click(sair);
     screen.getByRole("button", { name: "Continuar" }).focus();
     await userEvent.keyboard("{Escape}");
     document.removeEventListener("keydown", noDocumento);
 
     expect(screen.queryByRole("group")).not.toBeInTheDocument();
+    expect(sair).toHaveFocus();
     expect(noDocumento).not.toHaveBeenCalled();
     expect(aoConfirmar).not.toHaveBeenCalled();
   });

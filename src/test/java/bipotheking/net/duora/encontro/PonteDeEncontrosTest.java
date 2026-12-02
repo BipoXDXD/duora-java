@@ -251,6 +251,8 @@ class PonteDeEncontrosTest extends BancoDeTeste {
     ContaId carla = contas.criar("Carla", NASCIMENTO).id();
     ContaId davi = contas.criar("Davi", NASCIMENTO).id();
     abrir(ana, bruno);
+    salas.consultar(ana).orElseThrow();
+    salas.consultar(bruno).orElseThrow();
     relogio.avancar(Duration.ofMinutes(5));
     abrir(carla, davi);
 

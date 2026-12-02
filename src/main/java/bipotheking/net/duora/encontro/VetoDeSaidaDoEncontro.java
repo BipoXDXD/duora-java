@@ -1,6 +1,5 @@
 package bipotheking.net.duora.encontro;
 
-import bipotheking.net.duora.encontro.dominio.MotivoEncerramento;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.VetosDePar;
 import org.springframework.context.event.EventListener;
@@ -17,7 +16,7 @@ class VetoDeSaidaDoEncontro {
 
   @EventListener
   void aoEncerrar(EncontroEncerrado evento) {
-    if (evento.motivo() == MotivoEncerramento.SAIU) {
+    if (evento.motivo() == EncontroEncerrado.Motivo.SAIU) {
       vetos.vetar(evento.par(), MotivoVeto.SAIDA);
     }
   }

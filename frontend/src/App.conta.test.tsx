@@ -157,20 +157,83 @@ it("StrictMode não cria sala nem pede assento ao retomar o encontro", async () 
   expect(pedidos.map((pedido) => pedido.chave)).toEqual(["GET /api/encontro"]);
 });
 
-it.each([204, 401])("saída autenticada %s não volta à criação anônima", async (status) => {
+it.each([204, 401])("saída autenticada %s usa SairDoEncontro e não volta à criação anônima", async (status) => {
   const pedidos = prepararRespostas({
     "GET /api/encontro": { status: 200, corpo: VISAO },
     "POST /api/encontro/sair": status === 204 ? { status } : { status, corpo: { codigo: "SEM_SESSAO" } },
   });
   const usuario = userEvent.setup();
   render(<App convite={null} cenario={cenarioDoTerraco()} acesso="conta" />);
-  await usuario.click(await screen.findByRole("button", { name: "Sair" }));
-  await usuario.click(screen.getByRole("button", { name: "Encerrar para as duas pessoas" }));
+  const botaoSair = await screen.findByRole("button", { name: "Sair" });
+  await usuario.click(botaoSair);
+  expect(screen.getByText("Sair agora? Você vai direto para a sua decisão.")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Encerrar para as duas pessoas" })).not.toBeInTheDocument();
+
+  await usuario.click(screen.getByRole("button", { name: "Continuar" }));
+  expect(botaoSair).toHaveFocus();
+  await usuario.click(botaoSair);
+  screen.getByRole("button", { name: "Continuar" }).focus();
+  await usuario.keyboard("{Escape}");
+  expect(botaoSair).toHaveFocus();
+  await usuario.click(botaoSair);
+  await usuario.click(screen.getByRole("button", { name: "Sair agora" }));
   const titulo = status === 204 ? "O encontro terminou." : "Sua sessão terminou.";
   expect(await screen.findByRole("heading", { name: titulo })).toHaveFocus();
   expect(screen.queryByRole("button", { name: "Criar outro terraço" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(pedidos.map((pedido) => pedido.chave)).toEqual(["GET /api/encontro", "POST /api/encontro/sair"]);
+});
+
+it("pedir encerramento e responder pedido funcionam no fluxo autenticado da conta", async () => {
+  vi.useFakeTimers();
+  try {
+    const comPedidoProprio: Visao = {
+      ...VISAO,
+      encontro: { id: "enc-1", terminaEm: null, avisoFinal: false, pedidoDeEncerrar: { deVoce: true } },
+    };
+    const comPedidoDoOutro: Visao = {
+      ...VISAO,
+      encontro: { id: "enc-1", terminaEm: null, avisoFinal: false, pedidoDeEncerrar: { deVoce: false } },
+    };
+    const pedidos = prepararRespostas({
+      "GET /api/encontro": [
+        { status: 200, corpo: VISAO },
+        { status: 200, corpo: comPedidoDoOutro },
+        { status: 200, corpo: comPedidoDoOutro },
+      ],
+      "POST /api/encontro/encerrar": { status: 200, corpo: comPedidoProprio },
+      "POST /api/encontro/encerrar/resposta": [{ status: 200, corpo: VISAO }, { status: 204 }],
+    });
+    render(<App convite={null} cenario={cenarioDoTerraco()} acesso="conta" />);
+
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    fireEvent.click(screen.getByRole("button", { name: "Pedir para encerrar" }));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText("Você pediu para encerrar agora. Esperando Bia responder.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido para encerrar agora enviado.");
+
+    // Recusa de um pedido recebido do parceiro mantém o encontro vivo.
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText("Bia quer encerrar o encontro agora.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("status")).toHaveTextContent("Tudo bem, o encontro continua.");
+    expect(screen.getByRole("button", { name: "Pedir para encerrar" })).toBeVisible();
+
+    // Aceite de novo pedido recebido encerra e leva para a tela final.
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText("Bia quer encerrar o encontro agora.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Encerrar" }));
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByRole("heading", { name: "O encontro terminou." })).toHaveFocus();
+    expect(pedidos.filter((p) => p.chave === "POST /api/encontro/encerrar/resposta").map((p) => p.corpo)).toEqual([
+      { aceito: false },
+      { aceito: true },
+    ]);
+    expect(pedidos.some((p) => p.chave === "POST /api/encontro/encerrar")).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("foto do payload chega pelo transporte de conta e erro não recomeça a imagem nem consulta perfil", async () => {

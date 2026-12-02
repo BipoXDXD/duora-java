@@ -26,7 +26,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -257,28 +256,32 @@ public class CicloDePareamento {
 
   private List<EntradaNaFila> acompanharTravadas(
       String encontro, List<EntradaNaFila> linhas, Instant agora) {
-    boolean ativo = abertura.ativo(encontro);
-    if (!ativo) {
+    List<ContaId> contas = linhas.stream().map(EntradaNaFila::conta).toList();
+    Optional<AberturaDeEncontro.AcompanhamentoDoEncontro> encontrado =
+        abertura.acompanhar(encontro, contas);
+    if (encontrado.isEmpty()
+        || (!encontrado.get().ativo() && !encontrado.get().canceladoPorAusencia())) {
       abertura.cancelar(encontro);
       linhas.forEach(linha -> repositorio.devolver(linha.conta()));
       return linhas.stream().map(CicloDePareamento::devolvida).toList();
     }
-    Map<ContaId, Boolean> chegou = new HashMap<>();
-    linhas.forEach(linha -> chegou.put(linha.conta(), abertura.presente(encontro, linha.conta())));
+    AberturaDeEncontro.AcompanhamentoDoEncontro acompanhamento = encontrado.get();
     Instant pareadoEm = Objects.requireNonNull(linhas.getFirst().pareadoEm());
     boolean parCompleto = linhas.size() == 2;
-    if (parCompleto && !chegou.containsValue(false)) {
+    boolean todosChegaram = parCompleto && acompanhamento.presentes().containsAll(contas);
+    if (acompanhamento.ativo() && todosChegaram) {
       linhas.forEach(linha -> sair(linha.conta(), pareadoEm, true));
       return List.of();
     }
-    if (parCompleto
+    if (acompanhamento.ativo()
+        && parCompleto
         && Duration.between(pareadoEm, agora).compareTo(config.prazoParaEntrar()) <= 0) {
       return List.of();
     }
     abertura.cancelar(encontro);
     List<EntradaNaFila> devolvidas = new ArrayList<>();
     for (EntradaNaFila linha : linhas) {
-      if (chegou.get(linha.conta())) {
+      if (acompanhamento.presentes().contains(linha.conta())) {
         repositorio.devolver(linha.conta());
         devolvidas.add(devolvida(linha));
       } else {

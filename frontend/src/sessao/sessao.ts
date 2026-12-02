@@ -109,6 +109,7 @@ export type AcoesDaSessao = Pick<
   | "tocarAbertura"
   | "pedirEncerramento"
   | "responderEncerramento"
+  | "encerrar"
   | "tentarDeNovo"
   | "criarOutro"
   | "enviarApelido"
@@ -684,6 +685,7 @@ export function criarSessao({
     chamada: (visao: Visao) => Promise<Resposta>,
     aoAceitar: (visao: Visao) => string | null,
     peca: string | null = null,
+    aoReceberSemVisao?: () => void,
   ): Promise<void> {
     const visao = estado.visao;
     if (estado.enviando || !visao) {
@@ -697,6 +699,10 @@ export function criarSessao({
       const resposta = await chamada(visao);
       if (minhaEpoca !== epoca) {
         // A sessão terminou durante o envio (e já soltou o "enviando"): a resposta é de outra sala.
+        return;
+      }
+      if (resposta.visao === null && aoReceberSemVisao && acesso === "conta") {
+        aoReceberSemVisao();
         return;
       }
       polling.aceitar(resposta.etag);
@@ -1049,42 +1055,20 @@ export function criarSessao({
         () => "Pedido para encerrar agora enviado.",
       );
     },
-    async responderEncerramento(aceito) {
+    responderEncerramento(aceito) {
       const acao = api.responderEncerramento;
-      if (!acao || estado.enviando || !estado.visao) {
-        return;
+      if (!acao) {
+        return Promise.resolve();
       }
-      const minhaEpoca = epoca;
-      estado.enviando = "responder-encerramento";
-      aviso.avisar("");
-      publicar();
-      try {
-        const resposta = await acao(aceito);
-        if (minhaEpoca !== epoca) {
-          return;
-        }
-        if (resposta.visao === null) {
-          if (acesso === "conta") {
-            mostrarEncontroIndisponivel("encerrado");
-          }
-          return;
-        }
-        polling.aceitar(resposta.etag);
-        estado.enviando = null;
-        aplicarVisao(resposta.visao, true);
-        if (!emTroca()) {
-          aviso.avisar("Tudo bem, o encontro continua.");
-        }
-      } catch (erro) {
-        if (minhaEpoca !== epoca) {
-          if (!(erro instanceof ErroApi)) {
-            throw erro;
-          }
-          return;
-        }
-        estado.enviando = null;
-        tratarErroDeAcao(erro, "responder-encerramento", null);
-      }
+      return enviar(
+        "responder-encerramento",
+        () => acao(aceito),
+        () => "Tudo bem, o encontro continua.",
+        null,
+        () => {
+          mostrarEncontroIndisponivel("encerrado");
+        },
+      );
     },
     enviarApelido: entrarOuCriar,
     async receberConvite(token) {

@@ -182,10 +182,10 @@ export function App({
         telaCheia={telaCheia.telaCheia}
       >
         <Topo
-          mostrarSair={visao !== null}
+          mostrarSair={acesso === "legado" && visao !== null}
           mostrarLinkDaConta={acesso === "legado" && estado.tela !== "carregando"}
           nomeParceiro={visao?.parceiro?.nome ?? null}
-          confirmando={estado.confirmandoSaida}
+          confirmando={acesso === "legado" && estado.confirmandoSaida}
           enviandoSaida={estado.enviando === "sair"}
           aoAlternarSaida={estado.confirmandoSaida ? sessao.fecharSaida : sessao.abrirSaida}
           aoContinuar={sessao.fecharSaida}

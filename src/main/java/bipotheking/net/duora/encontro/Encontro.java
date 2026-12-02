@@ -22,7 +22,6 @@ import bipotheking.net.duora.game.Regras;
 import bipotheking.net.duora.perfil.FotoId;
 import bipotheking.net.duora.sala.CodigoSala;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -74,7 +73,6 @@ final class Encontro {
   private final Instant abertaEm;
   private final Tipo tipo;
   private final @Nullable Instant terminaEm;
-  private final Duration duracaoConvite;
   private final @Nullable Persistidor persistidor;
   private final Map<ContaId, Optional<FotoId>> fotosEleitas;
   private final Set<Assento> consentimentoDeImagens;
@@ -142,7 +140,6 @@ final class Encontro {
     this.abertaEm = relogio.instant();
     this.tipo = tipo;
     this.terminaEm = null;
-    this.duracaoConvite = LimitesDoEncontro.PADRAO.conviteSemConvidado();
     this.persistidor = null;
     this.fotosEleitas = Map.of();
     this.consentimentoDeImagens = Set.of();
@@ -169,7 +166,6 @@ final class Encontro {
     this.abertaEm = registro.abertaEm();
     this.tipo = Tipo.valueOf(registro.tipo());
     this.terminaEm = null;
-    this.duracaoConvite = LimitesDoEncontro.PADRAO.conviteSemConvidado();
     this.persistidor = null;
     this.fotosEleitas = Map.of();
     this.consentimentoDeImagens = Set.of();
@@ -218,7 +214,6 @@ final class Encontro {
     this.tipo =
         registro.origem() == RepositorioDeEncontros.Origem.PUBLICO ? Tipo.PAREADA : Tipo.PRIVADA;
     this.terminaEm = registro.terminaEm().orElse(null);
-    this.duracaoConvite = limitesDoEncontro.conviteSemConvidado();
     this.persistidor = persistidor;
     RetratoGravado gravado = registro.retrato();
     Map<ContaId, Optional<FotoId>> fotos = new HashMap<>();
@@ -263,7 +258,7 @@ final class Encontro {
             .encerradoEm()
             .map(em ->
                 new Encerramento(
-                    MotivoEncerramento.valueOf(registro.motivo().orElse("TEMPO_ESGOTADO")), em));
+                    motivoLegacyDeSql(registro.motivo().orElse("TEMPO_ESGOTADO")), em));
     Retrato inicial =
         new Retrato(
             gravado.jogo(), participantes, conviteAberto, registro.abertoEm(), contatos, fim);
@@ -395,6 +390,50 @@ final class Encontro {
     return motivo == bipotheking.net.duora.encontro.dominio.MotivoEncerramento.CANCELADO
         ? "CANCELADA"
         : motivo.name();
+  }
+
+  static RetratoDoEncontro retratoParaPrazo(
+      EncontroGravado registro,
+      Map<Assento, RepositorioDeEncontros.Presenca> presencas,
+      LimitesDoEncontro limitesDoEncontro,
+      Instant agora) {
+    RetratoGravado gravado = registro.retrato();
+    return new RetratoDoEncontro(
+        derivarFase(registro, presencas, limitesDoEncontro, agora),
+        gravado.jogo(),
+        gravado.participantes(),
+        gravado.consentimentoDeImagens());
+  }
+
+  static RetratoDoEncontro vencerSePreciso(
+      RepositorioDeEncontros.Origem origem,
+      RetratoDoEncontro antes,
+      Instant agora,
+      LimitesDoEncontro limitesDoEncontro,
+      LimitesSala limites,
+      @Nullable Instant terminaEmLegado) {
+    boolean ignorarAusenciaPrivada =
+        origem == RepositorioDeEncontros.Origem.PRIVADO
+            && antes.fase() instanceof AguardandoPresenca ap
+            && ap.presentes().contains(Assento.B)
+            && !ap.presentes().contains(Assento.A);
+    if (!ignorarAusenciaPrivada) {
+      RetratoDoEncontro depois =
+          RegrasDoEncontro.vencer(antes, agora, limitesDoEncontro, limites.prazoParaEntrar());
+      if (!depois.equals(antes)) {
+        return depois;
+      }
+    }
+    if (antes.fase() instanceof AguardandoPresenca
+        && terminaEmLegado != null
+        && !agora.isBefore(terminaEmLegado)) {
+      return antes.comFase(
+          new Encerrado(
+              bipotheking.net.duora.encontro.dominio.MotivoEncerramento.TEMPO_ESGOTADO,
+              terminaEmLegado,
+              Optional.empty()));
+    }
+    return antes;
   }
 
   static Encontro gravado(
@@ -923,16 +962,17 @@ final class Encontro {
       }
       boolean avisoNovo =
           !avisoFinalEnviado && RegrasDoEncontro.emAvisoFinal(faseNativa, agora, limitesDoEncontro);
-      boolean ignorarAusenciaPrivada =
-          tipo == Tipo.PRIVADA
-              && faseNativa instanceof AguardandoPresenca ap
-              && ap.presentes().contains(Assento.B)
-              && !ap.presentes().contains(Assento.A);
       RetratoDoEncontro antes = retratoDoEncontro(atual);
       RetratoDoEncontro depois =
-          ignorarAusenciaPrivada
-              ? antes
-              : RegrasDoEncontro.vencer(antes, agora, limitesDoEncontro, limites.prazoParaEntrar());
+          vencerSePreciso(
+              tipo == Tipo.PRIVADA
+                  ? RepositorioDeEncontros.Origem.PRIVADO
+                  : RepositorioDeEncontros.Origem.PUBLICO,
+              antes,
+              agora,
+              limitesDoEncontro,
+              limites,
+              terminaEm);
       if (!depois.equals(antes)) {
         if (depois.fase() instanceof Encerrado fim) {
           encerrarInterno(atual, fim, sqlMotivo(fim.motivo()), Optional.empty(), false, false);
@@ -956,6 +996,21 @@ final class Encontro {
 
   void encerrar(MotivoEncerramento motivo) {
     encerrar(motivo, false);
+  }
+
+  /**
+   * Persiste um encerramento já decidido pelas regras de prazo, sem recalcular contra o relógio.
+   */
+  void expirar(Encerrado fim) {
+    trava.lock();
+    try {
+      if (retrato.encerramento().isPresent() || faseNativa instanceof Encerrado) {
+        return;
+      }
+      encerrarInterno(retrato, fim, sqlMotivo(fim.motivo()), Optional.empty(), false, false);
+    } finally {
+      trava.unlock();
+    }
   }
 
   private void encerrar(MotivoEncerramento motivo, boolean silencioso) {
@@ -1064,10 +1119,6 @@ final class Encontro {
         || avisoFinalEnviado != ultimoAvisoPersistido;
   }
 
-  private Retrato encerrarInterno(Retrato atual, MotivoEncerramento motivoLegacy, Instant em) {
-    return encerrarInterno(atual, motivoLegacy, em, false, false);
-  }
-
   private Retrato encerrarInterno(
       Retrato atual,
       MotivoEncerramento motivoLegacy,
@@ -1121,6 +1172,14 @@ final class Encontro {
     this.retrato = fechado;
     LOG.info("Encontro {} encerrada: {}", id, motivoSql);
     return fechado;
+  }
+
+  static MotivoEncerramento motivoLegacyDeSql(String motivoSql) {
+    return switch (motivoSql) {
+      case "CONTA_EXCLUIDA" -> MotivoEncerramento.CONTA_EXCLUIDA;
+      case "EXPIROU" -> MotivoEncerramento.EXPIROU;
+      default -> motivoLegacyDe(motivoDominioDeSql(motivoSql));
+    };
   }
 
   private static MotivoEncerramento motivoLegacyDe(
@@ -1271,31 +1330,22 @@ final class Encontro {
       if (atual.encerramento().isPresent() || faseNativa instanceof Encerrado) {
         return atual;
       }
-      if (faseNativa instanceof AguardandoConvidado ag) {
-        Instant expiraConvite = ag.abertoEm().plus(duracaoConvite);
-        if (!agora.isBefore(expiraConvite)) {
-          return encerrarInterno(atual, MotivoEncerramento.CONVITE_EXPIROU, expiraConvite);
-        }
-        return atual;
+      RetratoDoEncontro antes = retratoDoEncontro(atual);
+      RetratoDoEncontro depois =
+          vencerSePreciso(
+              tipo == Tipo.PRIVADA
+                  ? RepositorioDeEncontros.Origem.PRIVADO
+                  : RepositorioDeEncontros.Origem.PUBLICO,
+              antes,
+              agora,
+              limitesDoEncontro,
+              limites,
+              terminaEm);
+      if (depois.fase() instanceof Encerrado fim) {
+        return encerrarInterno(atual, fim, sqlMotivo(fim.motivo()), Optional.empty(), false, false);
       }
-      Instant reserva = ocupaVagaDesde;
-      if (tipo == Tipo.PRIVADA
-          && reservado != null
-          && reserva != null
-          && !reivindicados.contains(Assento.B)
-          && agora.isAfter(reserva.plus(limites.prazoParaEntrar()))) {
-        return encerrarInterno(
-            atual, MotivoEncerramento.CANCELADA, reserva.plus(limites.prazoParaEntrar()));
-      }
-      if (faseNativa instanceof EmAndamento em) {
-        Instant fimTempo = em.iniciadoEm().plus(limitesDoEncontro.duracao());
-        if (!agora.isBefore(fimTempo)) {
-          return encerrarInterno(atual, MotivoEncerramento.TEMPO_ESGOTADO, fimTempo);
-        }
-        return atual;
-      }
-      if (terminaEm != null && !agora.isBefore(terminaEm)) {
-        return encerrarInterno(atual, MotivoEncerramento.TEMPO_ESGOTADO, terminaEm);
+      if (!depois.equals(antes)) {
+        this.faseNativa = depois.fase();
       }
       return atual;
     }

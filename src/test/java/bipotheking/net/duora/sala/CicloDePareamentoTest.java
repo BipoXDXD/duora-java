@@ -802,6 +802,12 @@ class CicloDePareamentoTest extends BancoDeTeste {
     public boolean presente(String encontroId, ContaId conta) {
       return real.presente(encontroId, conta);
     }
+
+    @Override
+    public Optional<AcompanhamentoDoEncontro> acompanhar(
+        String encontroId, java.util.Collection<ContaId> contas) {
+      return real.acompanhar(encontroId, contas);
+    }
   }
 
   private void simultaneos(CicloDePareamento um, CicloDePareamento outro) throws Exception {

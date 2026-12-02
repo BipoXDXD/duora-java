@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Visao, VisaoAbertura } from "../dominio/visao";
@@ -31,6 +32,7 @@ function acoesFalsas(): AcoesDaSessao {
     tocarAbertura: vi.fn(),
     pedirEncerramento: vi.fn(),
     responderEncerramento: vi.fn(),
+    encerrar: vi.fn(),
     criarOutro: vi.fn(),
     tentarDeNovo: vi.fn(),
     enviarApelido: vi.fn(),
@@ -174,6 +176,80 @@ describe("Painel", () => {
     const som = container.querySelector("#som");
     expect(som).not.toBeVisible();
     expect(som).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("na conta aciona pedirEncerramento, mostra PedidoDeEncerrar e confirma SairDoEncontro", async () => {
+    const base = montagem(null);
+    const acoes = acoesFalsas();
+    const { rerender } = renderComCenario(
+      <Painel
+        acesso="conta"
+        estado={base}
+        refAviso={createRef()}
+        acoes={acoes}
+        aoCopiarConvite={vi.fn()}
+        aoAlternarSom={vi.fn()}
+      />,
+    );
+
+    const pedir = screen.getByRole("button", { name: "Pedir para encerrar" });
+    await userEvent.click(pedir);
+    expect(acoes.pedirEncerramento).toHaveBeenCalledOnce();
+
+    rerender(
+      <Painel
+        acesso="conta"
+        estado={{ ...base, enviando: "pedir-encerramento" }}
+        refAviso={createRef()}
+        acoes={acoes}
+        aoCopiarConvite={vi.fn()}
+        aoAlternarSom={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Enviando…" })).toHaveAttribute("aria-disabled", "true");
+
+    if (base.tela !== "montagem") throw new Error("montagem esperada");
+    rerender(
+      <Painel
+        acesso="conta"
+        estado={{
+          ...base,
+          visao: {
+            ...base.visao,
+            encontro: { id: "enc-1", terminaEm: null, avisoFinal: false, pedidoDeEncerrar: { deVoce: false } },
+          },
+        }}
+        refAviso={createRef()}
+        acoes={acoes}
+        aoCopiarConvite={vi.fn()}
+        aoAlternarSom={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Pedir para encerrar" })).not.toBeInTheDocument();
+    expect(screen.getByText("Bruno quer encerrar o encontro agora.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Encerrar" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(acoes.responderEncerramento).toHaveBeenNthCalledWith(1, true);
+    expect(acoes.responderEncerramento).toHaveBeenNthCalledWith(2, false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Sair" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sair agora" }));
+    expect(acoes.encerrar).toHaveBeenCalledOnce();
+  });
+
+  it("no legado não exibe Pedir para encerrar nem SairDoEncontro", () => {
+    renderComCenario(
+      <Painel
+        estado={montagem(null)}
+        refAviso={createRef()}
+        acoes={acoesFalsas()}
+        aoCopiarConvite={vi.fn()}
+        aoAlternarSom={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Pedir para encerrar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sair" })).not.toBeInTheDocument();
   });
 });
 

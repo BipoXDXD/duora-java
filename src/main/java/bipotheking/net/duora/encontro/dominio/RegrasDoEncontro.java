@@ -26,9 +26,9 @@ public final class RegrasDoEncontro {
     Objects.requireNonNull(limites);
     return switch (fase) {
       case EmAndamento andamento -> Optional.of(terminoDe(andamento, limites));
-      case AguardandoConvidado ignorada -> Optional.empty();
-      case AguardandoPresenca ignorada -> Optional.empty();
-      case Encerrado ignorada -> Optional.empty();
+      case AguardandoConvidado _ -> Optional.empty();
+      case AguardandoPresenca _ -> Optional.empty();
+      case Encerrado _ -> Optional.empty();
     };
   }
 
@@ -44,9 +44,9 @@ public final class RegrasDoEncontro {
             && !agora.isBefore(termino.minus(limites.aviso()))
             && agora.isBefore(termino);
       }
-      case AguardandoConvidado ignorada -> false;
-      case AguardandoPresenca ignorada -> false;
-      case Encerrado ignorada -> false;
+      case AguardandoConvidado _ -> false;
+      case AguardandoPresenca _ -> false;
+      case Encerrado _ -> false;
     };
   }
 
@@ -202,7 +202,7 @@ public final class RegrasDoEncontro {
       }
       case AguardandoPresenca(Instant pareadoEm, Set<Assento> presentes) -> {
         Instant limite = pareadoEm.plus(prazoAusencia);
-        yield !presentes.containsAll(DOIS_ASSENTOS) && !agora.isBefore(limite)
+        yield !presentes.containsAll(DOIS_ASSENTOS) && agora.isAfter(limite)
             ? retrato.comFase(new Encerrado(MotivoEncerramento.CANCELADO, limite, Optional.empty()))
             : retrato;
       }

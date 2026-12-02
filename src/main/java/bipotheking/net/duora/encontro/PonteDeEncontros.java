@@ -11,6 +11,7 @@ import bipotheking.net.duora.sala.EncontroAberto;
 import bipotheking.net.duora.sala.OcupacaoDeEncontros;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
@@ -107,6 +108,12 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
   @Override
   public boolean presente(String encontroId, ContaId conta) {
     return salas.presente(encontroId, conta);
+  }
+
+  @Override
+  public Optional<AcompanhamentoDoEncontro> acompanhar(
+      String encontroId, Collection<ContaId> contas) {
+    return salas.acompanhar(encontroId, contas);
   }
 
   /** Pareadas ativas e privadas com convidado; o convite aberto não ocupa vaga. */

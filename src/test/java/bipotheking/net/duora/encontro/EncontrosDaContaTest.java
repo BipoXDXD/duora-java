@@ -10,6 +10,8 @@ import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.web.RelogioDeTeste;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -128,6 +130,8 @@ class EncontrosDaContaTest {
         ambiente
             .salas()
             .criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
+    ambiente.salas().consultar(ana).orElseThrow();
+    ambiente.salas().consultar(bia).orElseThrow();
     relogio.avancar(Duration.ofMinutes(31));
 
     assertThat(ambiente.salas().consultar(ana)).isEmpty();
@@ -137,6 +141,84 @@ class EncontrosDaContaTest {
     assertThat(encerrado.motivo()).contains("TEMPO_ESGOTADO");
     assertThat(ambiente.encontros().ativoDe(ana)).isEmpty();
     assertThat(ambiente.encontros().ativoDe(bia)).isEmpty();
+  }
+
+  @Test
+  void consultaPublicaAposSessentaSegundosSemParceiroCancelaENoBootTambem() {
+    var ambiente = FixtureDeSalas.ambiente(relogio, LimitesSala.PADRAO);
+    Encontros salas = ambiente.salas();
+    String idConsulta =
+        salas.criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
+    salas.consultar(ana).orElseThrow();
+    relogio.avancar(Duration.ofSeconds(60));
+    assertThat(salas.consultar(ana)).isPresent();
+
+    relogio.avancar(Duration.ofNanos(1));
+    assertThat(salas.consultar(ana)).isEmpty();
+    var encerrado = ambiente.encontros().porId(idConsulta).orElseThrow();
+    assertThat(encerrado.encerradoEm()).isPresent();
+    assertThat(encerrado.motivo()).contains("CANCELADA");
+    assertThat(ambiente.encontros().ativoDe(ana)).isEmpty();
+    assertThat(ambiente.encontros().ativoDe(bia)).isEmpty();
+
+    String idBoot =
+        salas.criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
+    relogio.avancar(Duration.ofSeconds(61));
+    assertThat(salas.carregarNoBoot()).isZero();
+    assertThat(ambiente.encontros().porId(idBoot).orElseThrow().motivo()).contains("CANCELADA");
+  }
+
+  @Test
+  void reconstrucaoDeEncontroEncerradoAceitaTodosOsMotivosSql() {
+    var ambiente = FixtureDeSalas.ambiente(relogio, LimitesSala.PADRAO);
+    Encontros salas = ambiente.salas();
+    String id = salas.criarPareada(ana, Apelido.de("Ana"), bia, Apelido.de("Bia"), Terraco.CENARIO);
+    salas.consultar(ana).orElseThrow();
+    salas.consultar(bia).orElseThrow();
+    salas.pedirEncerramento(ana);
+    assertThat(salas.responderEncerramento(bia, true)).isEmpty();
+
+    EncontroGravado encerrado = ambiente.encontros().porId(id).orElseThrow();
+    assertThat(encerrado.motivo()).contains("ACORDO");
+
+    for (String motivo :
+        java.util.List.of(
+            "ACORDO",
+            "DENUNCIA",
+            "BLOQUEIO",
+            "SUSPENSAO",
+            "TEMPO_ESGOTADO",
+            "SAIU",
+            "CONVITE_EXPIROU",
+            "CANCELADA",
+            "CANCELADO",
+            "CONTA_EXCLUIDA",
+            "EXPIROU")) {
+      EncontroGravado registro =
+          new EncontroGravado(
+              encerrado.id(),
+              encerrado.origem(),
+              encerrado.cenarioId(),
+              encerrado.conviteResumo(),
+              encerrado.conviteValor(),
+              encerrado.versao(),
+              encerrado.retrato(),
+              encerrado.abertoEm(),
+              encerrado.terminaEm(),
+              encerrado.encerradoEm(),
+              Optional.of(motivo));
+      Encontro reconstruido =
+          Encontro.gravado(
+              registro,
+              Terraco.CENARIO,
+              relogio,
+              LimitesSala.PADRAO,
+              LimitesDoEncontro.PADRAO,
+              Optional.empty(),
+              Map.of(),
+              null);
+      assertThat(reconstruido.consultarSomenteLeitura(ana)).isEmpty();
+    }
   }
 
   @Test

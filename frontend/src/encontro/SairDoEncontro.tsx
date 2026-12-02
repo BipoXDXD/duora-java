@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   BOTAO_PERIGO,
   BOTAO_SECUNDARIO_SEM_MARGEM,
@@ -15,21 +15,36 @@ export interface PropsSairDoEncontro {
 /** Confirmação em linha antes da saída unilateral que leva diretamente à decisão. */
 export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEncontro) {
   const [confirmando, definirConfirmando] = useState(false);
+  const refSair = useRef<HTMLButtonElement>(null);
+  const devolverFocoRef = useRef(false);
   const confirmacaoId = useId();
   const textoId = useId();
   const aberta = confirmando && !enviando;
   const indisponivel = enviando ? true : undefined;
 
+  useLayoutEffect(() => {
+    if (!aberta && devolverFocoRef.current) {
+      devolverFocoRef.current = false;
+      refSair.current?.focus();
+    }
+  }, [aberta]);
+
+  function fecharDevolvendoFoco() {
+    devolverFocoRef.current = true;
+    definirConfirmando(false);
+  }
+
   function aoTeclar(evento: KeyboardEvent) {
     if (evento.key === "Escape" && aberta) {
       evento.stopPropagation();
-      definirConfirmando(false);
+      fecharDevolvendoFoco();
     }
   }
 
   return (
     <div className="grid gap-(--e-2)">
       <button
+        ref={refSair}
         type="button"
         className={`${BOTAO_TEXTO} aria-disabled:opacity-70 aria-disabled:cursor-progress ${INDISPONIVEL_EM_ALTO_CONTRASTE}`}
         aria-expanded={aberta}
@@ -58,9 +73,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
               type="button"
               className={BOTAO_SECUNDARIO_SEM_MARGEM}
               aria-disabled={indisponivel}
-              onClick={seDisponivel(enviando, () => {
-                definirConfirmando(false);
-              })}
+              onClick={fecharDevolvendoFoco}
             >
               Continuar
             </button>

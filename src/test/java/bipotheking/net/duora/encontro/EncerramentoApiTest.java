@@ -269,7 +269,7 @@ class EncerramentoApiTest extends BancoDeTeste {
     String id = pares.parear(ana, bia);
     consultar(ana).andExpect(status().isOk());
 
-    relogio.avancar(Duration.ofSeconds(59));
+    relogio.avancar(Duration.ofSeconds(60));
     relogioDosEncontros.verificar();
     assertThat(encontros.encontroAtivo(id)).isTrue();
 
@@ -365,6 +365,63 @@ class EncerramentoApiTest extends BancoDeTeste {
     assertThat(contagemMetrica("SAIU")).isEqualTo(saiuAntes + 1.0);
     assertThat(contagemMetrica("ACORDO")).isEqualTo(acordoAntes + 1.0);
     assertThat(contagemMetrica("TEMPO_ESGOTADO")).isEqualTo(tempoAntes + 1.0);
+  }
+
+  @Test
+  void publicoEmAguardandoPresencaAposSessentaSegundosExpiraNoGetENoBoot() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    String idConsulta = pares.parear(ana, bia);
+    consultar(ana).andExpect(status().isOk());
+
+    relogio.avancar(Duration.ofSeconds(60));
+    consultar(ana).andExpect(status().isOk());
+
+    relogio.avancar(Duration.ofSeconds(1));
+    consultar(ana).andExpect(status().isNoContent());
+    assertThat(motivoSql(idConsulta)).isEqualTo("CANCELADA");
+    assertThat(eventos(ana.id(), "encontro.encerrado")).hasSize(1);
+    assertThat(eventos(bia.id(), "encontro.encerrado")).hasSize(1);
+
+    ContaDeTeste caio = conta("Caio");
+    ContaDeTeste dora = conta("Dora");
+    String idBoot = pares.parear(caio, dora);
+    relogio.avancar(Duration.ofSeconds(61));
+    assertThat(encontros.carregarNoBoot()).isZero();
+    assertThat(motivoSql(idBoot)).isEqualTo("CANCELADA");
+  }
+
+  @Test
+  void expiracaoAoLancarForaDeEncontroEmComContaEResponderNaoSofreRollback() throws Exception {
+    double tempoAntes = contagemMetrica("TEMPO_ESGOTADO");
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    String idPedido = entrarNoEncontro(ana, bia);
+    relogio.avancar(Duration.ofMinutes(30));
+
+    pedirEncerramento(ana, "chave-rollback-01")
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FORA_DE_ENCONTRO"));
+
+    assertThat(encontros.encontroAtivo(idPedido)).isFalse();
+    assertThat(motivoSql(idPedido)).isEqualTo("TEMPO_ESGOTADO");
+    assertThat(eventos(ana.id(), "encontro.encerrado")).hasSize(1);
+    assertThat(contagemMetrica("TEMPO_ESGOTADO")).isEqualTo(tempoAntes + 1.0);
+
+    ContaDeTeste caio = conta("Caio");
+    ContaDeTeste dora = conta("Dora");
+    String idResposta = entrarNoEncontro(caio, dora);
+    pedirEncerramento(caio, "chave-rollback-02").andExpect(status().isOk());
+    relogio.avancar(Duration.ofMinutes(30));
+
+    responderEncerramento(dora, true)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FORA_DE_ENCONTRO"));
+
+    assertThat(encontros.encontroAtivo(idResposta)).isFalse();
+    assertThat(motivoSql(idResposta)).isEqualTo("TEMPO_ESGOTADO");
+    assertThat(eventos(dora.id(), "encontro.encerrado")).hasSize(1);
+    assertThat(contagemMetrica("TEMPO_ESGOTADO")).isEqualTo(tempoAntes + 2.0);
   }
 
   private void entrarPareadaDireta(ContaDeTeste a, String apelidoA, ContaDeTeste b, String apelidoB)

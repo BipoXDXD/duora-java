@@ -316,11 +316,12 @@ class RegrasDoEncontroTest {
             Map.of(Assento.A, ANA, Assento.B, BIA),
             Set.of());
     assertThat(
-            RegrasDoEncontro.vencer(ausencia, INICIO.plusSeconds(59), PADRAO, PRAZO_AUSENCIA)
+            RegrasDoEncontro.vencer(ausencia, INICIO.plusSeconds(60), PADRAO, PRAZO_AUSENCIA)
                 .fase())
         .isEqualTo(ausencia.fase());
     assertThat(
-            RegrasDoEncontro.vencer(ausencia, INICIO.plusSeconds(60), PADRAO, PRAZO_AUSENCIA)
+            RegrasDoEncontro.vencer(
+                    ausencia, INICIO.plusSeconds(60).plusNanos(1), PADRAO, PRAZO_AUSENCIA)
                 .fase())
         .isEqualTo(
             new Encerrado(MotivoEncerramento.CANCELADO, INICIO.plusSeconds(60), Optional.empty()));

@@ -10,7 +10,9 @@ import bipotheking.net.duora.sala.CodigoSala;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -391,6 +393,8 @@ final class FixtureDeSalas {
     private final transient Memoria memoria;
     private final transient MemoriaDeEncontros encontros;
     private final transient ThreadLocal<Transacao> corrente = new ThreadLocal<>();
+    private final transient ThreadLocal<Deque<Transacao>> suspensas =
+        ThreadLocal.withInitial(ArrayDeque::new);
 
     Transacoes(Memoria memoria, MemoriaDeEncontros encontros) {
       this.memoria = memoria;
@@ -443,7 +447,42 @@ final class FixtureDeSalas {
     }
 
     @Override
-    protected void doCommit(DefaultTransactionStatus status) {}
+    protected void doCommit(DefaultTransactionStatus status) {
+      Transacao atual = (Transacao) status.getTransaction();
+      for (Transacao suspensa : suspensas.get()) {
+        propagarMapa(atual.antes, memoria.registros, suspensa.antes);
+        propagarMapa(atual.encontrosAntes, encontros.registros, suspensa.encontrosAntes);
+        propagarMapaAninhado(
+            atual.ativosAntes, encontros.ativos, suspensa.ativosAntes, HashMap::new);
+        propagarMapaAninhado(
+            atual.historicoAntes, encontros.historico, suspensa.historicoAntes, HashMap::new);
+        propagarMapaAninhado(
+            atual.presencasAntes,
+            encontros.presencas,
+            suspensa.presencasAntes,
+            m -> m.isEmpty() ? new EnumMap<>(Assento.class) : new EnumMap<>(m));
+      }
+    }
+
+    @Override
+    protected Object doSuspend(Object transaction) {
+      Transacao suspensa = (Transacao) transaction;
+      corrente.remove();
+      suspensas.get().push(suspensa);
+      return suspensa;
+    }
+
+    @Override
+    protected void doResume(Object transaction, Object suspendedResources) {
+      Deque<Transacao> pilha = suspensas.get();
+      if (!pilha.isEmpty()) {
+        pilha.pop();
+      }
+      if (pilha.isEmpty()) {
+        suspensas.remove();
+      }
+      corrente.set((Transacao) suspendedResources);
+    }
 
     @Override
     protected void doRollback(DefaultTransactionStatus status) {
@@ -468,7 +507,40 @@ final class FixtureDeSalas {
     @Override
     protected void doCleanupAfterCompletion(Object transaction) {
       corrente.remove();
+      if (suspensas.get().isEmpty()) {
+        suspensas.remove();
+      }
       memoria.trava.unlock();
+    }
+
+    private static <K, V> void propagarMapa(Map<K, V> antes, Map<K, V> agora, Map<K, V> destino) {
+      for (K chave : antes.keySet()) {
+        if (!agora.containsKey(chave)) {
+          destino.remove(chave);
+        }
+      }
+      for (var entry : agora.entrySet()) {
+        if (!Objects.equals(antes.get(entry.getKey()), entry.getValue())) {
+          destino.put(entry.getKey(), entry.getValue());
+        }
+      }
+    }
+
+    private static <K, M extends Map<?, ?>> void propagarMapaAninhado(
+        Map<K, M> antes,
+        Map<K, M> agora,
+        Map<K, M> destino,
+        java.util.function.Function<M, M> copiadora) {
+      for (K chave : antes.keySet()) {
+        if (!agora.containsKey(chave)) {
+          destino.remove(chave);
+        }
+      }
+      for (var entry : agora.entrySet()) {
+        if (!Objects.equals(antes.get(entry.getKey()), entry.getValue())) {
+          destino.put(entry.getKey(), copiadora.apply(entry.getValue()));
+        }
+      }
     }
   }
 }

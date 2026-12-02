@@ -8,10 +8,11 @@ import { Acoes, BotaoSom } from "./Acoes";
 import { EstadoDoEncontro } from "../encontro/EstadoDoEncontro";
 import { Cronometro } from "../encontro/Cronometro";
 import { PedidoDeEncerrar } from "../encontro/PedidoDeEncerrar";
+import { SairDoEncontro } from "../encontro/SairDoEncontro";
 import { Convite } from "./Convite";
 import { Encerrado } from "./Encerrado";
 import { Entrada } from "./Entrada";
-import { CLASSES_DO_PAINEL } from "./estilos";
+import { BOTAO_TEXTO, CLASSES_DO_PAINEL, INDISPONIVEL_EM_ALTO_CONTRASTE, seDisponivel } from "./estilos";
 import { Falta } from "./Falta";
 import { Inventario } from "./Inventario";
 import { Par } from "./Par";
@@ -190,6 +191,25 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
         </p>
       )}
       {conteudo}
+      {props.acesso === "conta" && visaoDoPar && (
+        <div className="acoes-encontro grid gap-(--e-2) celular:order-6 celular-deitado:order-6">
+          {props.estado.tela === "montagem" &&
+            visaoDoPar.parceiro !== null &&
+            !visaoDoPar.encontro?.pedidoDeEncerrar && (
+              <button
+                type="button"
+                className={`${BOTAO_TEXTO} aria-disabled:opacity-70 aria-disabled:cursor-progress ${INDISPONIVEL_EM_ALTO_CONTRASTE}`}
+                aria-disabled={props.estado.enviando !== null ? true : undefined}
+                onClick={seDisponivel(props.estado.enviando !== null, () => {
+                  void props.acoes.pedirEncerramento();
+                })}
+              >
+                {props.estado.enviando === "pedir-encerramento" ? "Enviando…" : "Pedir para encerrar"}
+              </button>
+            )}
+          <SairDoEncontro enviando={props.estado.enviando === "sair"} aoConfirmar={() => void props.acoes.encerrar()} />
+        </div>
+      )}
       {props.estado.tela !== "montagem" && (
         <BotaoSom somLigado={props.estado.somLigado} aoAlternarSom={props.aoAlternarSom} oculto />
       )}
