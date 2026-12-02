@@ -9,12 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
+import bipotheking.net.duora.encontro.SalasDeTeste;
 import bipotheking.net.duora.eventos.EntregaEspia;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
-import bipotheking.net.duora.room.SalasDeTeste;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;

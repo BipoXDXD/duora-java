@@ -13,6 +13,8 @@ export interface Voce {
 }
 
 export interface Parceiro {
+  /** URL eleita pelo servidor ao vincular a pessoa ao encontro; ausente no legado. */
+  fotoBorradaUrl?: string | null;
   assento: Assento;
   nome: string;
   conectado: boolean;
@@ -63,6 +65,14 @@ export interface VisaoAbertura {
 /** Desfecho do cenário: chave → valor, na ordem que o servidor manda (terraço: secundariaA, secundariaB, ladoTelescopio). */
 export type VisaoResultado = Readonly<Record<string, string>>;
 
+/** Metadados opcionais da duração; não representam a fase nem a autorização do encontro. */
+export interface VisaoEncontro {
+  id: string;
+  terminaEm: string | null;
+  avisoFinal: boolean;
+  pedidoDeEncerrar: { deVoce: boolean } | null;
+}
+
 export interface Visao {
   fase: Fase;
   versao: number;
@@ -81,6 +91,8 @@ export interface Visao {
   conviteDaSala: string;
   /** Id do encontro ligado a contas (privado ou pareado); o terraço anônimo não tem e o servidor omite o campo. */
   encontroId?: string | null;
+  /** Ausente no legado e nas versões anteriores do transporte autenticado. */
+  encontro?: VisaoEncontro | null;
 }
 
 /** A abertura ainda espera os dois: sem instrução, sem peças no painel, só as lanternas na cena. */

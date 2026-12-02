@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { acompanharNavegacao } from "../../rotas/navegacaoNoDocumento";
@@ -30,7 +30,12 @@ function abrir(
   const navegarParaPagina = vi.fn<(url: string) => void>();
   const roteador = createMemoryRouter(
     [
-      { path: "/convite", loader: () => dados, element: <EntrarPorConvite navegarParaPagina={navegarParaPagina} /> },
+      {
+        path: "/convite",
+        loader: () => dados,
+        HydrateFallback: () => null,
+        element: <EntrarPorConvite navegarParaPagina={navegarParaPagina} />,
+      },
       { path: "/origem", element: <p>Tela anterior</p> },
     ],
     { initialEntries: [chegouNavegando ? "/origem" : "/convite"] },
@@ -112,9 +117,9 @@ describe("EntrarPorConvite", () => {
     await usuario.click(await screen.findByRole("button", { name: "Entrar no encontro" }));
 
     await vi.waitFor(() => {
-      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/");
+      expect(navegarParaPagina).toHaveBeenCalledExactlyOnceWith("/encontro");
     });
-    expect(pedidos.map((pedido) => pedido.chave)).toEqual([ENTRAR, ASSENTO]);
+    expect(pedidos.map((pedido) => pedido.chave)).toEqual([ENTRAR]);
     expect(pedidosDe(pedidos, ENTRAR)[0]?.corpo).toEqual({ convite: "tok" });
   });
 
@@ -178,4 +183,35 @@ describe("EntrarPorConvite", () => {
     expect(await screen.findByText("Não encontramos o convite nesta página. Abra o link de novo.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Entrar no encontro" })).toBeNull();
   });
+});
+
+it("entrada concluída depois da desmontagem não navega", async () => {
+  let concluir: (resposta: Response) => void = () => {};
+  const pendente = new Promise<Response>((resolve) => {
+    concluir = resolve;
+  });
+  vi.stubGlobal("fetch", () => pendente);
+  const { usuario, navegarParaPagina } = abrir({ conta: ATIVA, convite: "tok" });
+  await usuario.click(await screen.findByRole("button", { name: "Entrar no encontro" }));
+  cleanup();
+  await act(async () => {
+    concluir(
+      new Response(JSON.stringify({ encontroId: "enc-1", cenario: "terraco" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await pendente;
+  });
+  expect(navegarParaPagina).not.toHaveBeenCalled();
+});
+
+it("401 na entrada exige login e impede novos envios", async () => {
+  const pedidos = prepararRespostas({ [ENTRAR]: erro(401, "SEM_SESSAO") });
+  const { usuario, navegarParaPagina } = abrir({ conta: ATIVA, convite: "tok" });
+  await usuario.click(await screen.findByRole("button", { name: "Entrar no encontro" }));
+  expect(await screen.findByRole("link", { name: "Entrar de novo" })).toHaveAttribute("href", "/entrar");
+  await usuario.click(screen.getByRole("button", { name: "Entrar no encontro" }));
+  expect(pedidos.map((pedido) => pedido.chave)).toEqual([ENTRAR]);
+  expect(navegarParaPagina).not.toHaveBeenCalled();
 });

@@ -5,6 +5,8 @@ import type { AcoesDaSessao } from "../sessao/sessao";
 import type { EstadoDaSessao } from "../sessao/tipos";
 import type { TelaCheia } from "../useTelaCheia";
 import { Acoes, BotaoSom } from "./Acoes";
+import { EstadoDoEncontro } from "../encontro/EstadoDoEncontro";
+import { Cronometro } from "../encontro/Cronometro";
 import { Convite } from "./Convite";
 import { Encerrado } from "./Encerrado";
 import { Entrada } from "./Entrada";
@@ -16,11 +18,14 @@ import { Resultado } from "./Resultado";
 
 export interface PropsPainel {
   estado: EstadoDaSessao;
+  acesso?: "conta" | "legado";
   /** O #aviso fica vazio no JSX: quem escreve nele é o criarAviso, por esta ref (uma mutação por aviso). */
   refAviso: Ref<HTMLParagraphElement>;
   acoes: AcoesDaSessao;
   /** Depois de cada tentativa de copiar o convite, com o aviso a anunciar. */
   aoCopiarConvite: (aviso: string) => void;
+  /** Anúncios do encontro usam o #aviso existente, sem uma segunda região ao vivo. */
+  aoAvisar?: (aviso: string) => void;
   /** Alterna o som na sessão e no áudio: quem toca o som é o App. */
   aoAlternarSom: () => void;
   /** Tela cheia da noite no celular em pé; sem ela (padrão), o resultado fica no painel. */
@@ -28,6 +33,7 @@ export interface PropsPainel {
 }
 
 const SEM_TELA_CHEIA: TelaCheia = { telaCheia: false, verPainel: () => {}, verCeu: () => {} };
+const SEM_AVISO = () => {};
 
 /** O que muda de uma tela para outra: o par (quando há sala), a instrução (menos no encerrado) e o bloco da tela. */
 interface TelaDoPainel {
@@ -120,6 +126,12 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
           </div>
         ),
       };
+    case "encontro-indisponivel":
+      return {
+        visaoDoPar: null,
+        instrucao: null,
+        conteudo: <EstadoDoEncontro estado={estado} aoTentarDeNovo={acoes.tentarDeNovo} />,
+      };
     case "encerrado":
       return {
         visaoDoPar: null,
@@ -141,7 +153,7 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
     >
       {/* O status logo abaixo dos nomes: o que o outro fez aparece onde se olha para saber dele. */}
       <div className="par-e-aviso grid gap-(--e-2) celular:order-0 celular-deitado:order-0">
-        {visaoDoPar && <Par visao={visaoDoPar} />}
+        {visaoDoPar && <Par visao={visaoDoPar} acesso={props.acesso} />}
         <p
           ref={refAviso}
           className="aviso m-0 min-h-[1.5em] text-verde-agua data-[tipo=erro]:text-coral"
@@ -149,6 +161,13 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
           role="status"
           aria-live="polite"
         ></p>
+        {props.acesso === "conta" && visaoDoPar && (
+          <Cronometro
+            key={visaoDoPar.voce.assento}
+            encontro={visaoDoPar.encontro}
+            aoAvisar={props.aoAvisar ?? SEM_AVISO}
+          />
+        )}
       </div>
       {instrucao !== null && (
         <p

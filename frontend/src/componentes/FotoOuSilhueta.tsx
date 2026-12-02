@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from "react";
 
-export type TamanhoDaFoto = "grande" | "medio";
+export type TamanhoDaFoto = "grande" | "medio" | "pequeno";
 
 interface Props {
   url: string | null;
@@ -15,6 +15,7 @@ const MOLDURA = "block aspect-square shrink-0 rounded-(--raio) border border-noi
 const TAMANHOS: Record<TamanhoDaFoto, string> = {
   grande: "w-full max-w-[240px]",
   medio: "w-24",
+  pequeno: "w-10",
 };
 
 /** Busto sem gênero (cabeça e ombros), no lugar da foto que não há ou não abriu. */

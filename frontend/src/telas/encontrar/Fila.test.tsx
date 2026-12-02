@@ -238,17 +238,17 @@ describe("Fila", () => {
   });
 
   it("pareadoPedeAssentoENavega", async () => {
-    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(200, {})) });
+    const espiao = prepararFetch({ "GET /api/encontro": () => Promise.resolve(json(200, { encontroId: "enc-1" })) });
     const assign = espiarLocation();
     const falso = renderizar();
 
     falso.emitir("fila.pareado", { encontroId: "enc-1", cenario: "terraco" });
 
     await vi.waitFor(() => {
-      expect(assign).toHaveBeenCalledWith("/");
+      expect(assign).toHaveBeenCalledWith("/encontro");
     });
     expect([pedidos(espiao), status().textContent]).toEqual([
-      ["POST /api/encontros/enc-1/assento"],
+      ["GET /api/encontro"],
       "Encontramos alguém. Abrindo o encontro…",
     ]);
   });
@@ -257,7 +257,7 @@ describe("Fila", () => {
     // O fila.pareado se perdeu na queda: só o GET da reconexão traz o par.
     const espiao = prepararFetch({
       "GET /api/fila": () => Promise.resolve(json(200, PAREADO)),
-      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(200, {})),
+      "GET /api/encontro": () => Promise.resolve(json(200, { encontroId: "enc-1" })),
     });
     const assign = espiarLocation();
     const falso = renderizar();
@@ -265,14 +265,14 @@ describe("Fila", () => {
     falso.reconectar();
 
     await vi.waitFor(() => {
-      expect(assign).toHaveBeenCalledWith("/");
+      expect(assign).toHaveBeenCalledWith("/encontro");
     });
-    expect(pedidos(espiao)).toEqual(["GET /api/fila", "POST /api/encontros/enc-1/assento"]);
+    expect(pedidos(espiao)).toEqual(["GET /api/fila", "GET /api/encontro"]);
   });
 
   it("assentoPerdidoForaDaFilaExplica", async () => {
     prepararFetch({
-      "POST /api/encontros/enc-1/assento": () =>
+      "GET /api/encontro": () =>
         Promise.resolve(json(404, { codigo: "ENCONTRO_INEXISTENTE", mensagem: "Este encontro não existe mais." })),
       "GET /api/fila": () => Promise.resolve(json(404, { codigo: "FORA_DA_FILA", mensagem: "Você não está na fila." })),
     });
@@ -367,7 +367,7 @@ describe("Fila", () => {
     vi.spyOn(Math, "random").mockReturnValue(1);
     // O servidor segue dizendo PAREADO, mas o assento nunca sai.
     const espiao = prepararFetch({
-      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(503, { codigo: "X", mensagem: "x" })),
+      "GET /api/encontro": () => Promise.resolve(json(503, { codigo: "X", mensagem: "x" })),
       "GET /api/fila": () => Promise.resolve(json(200, PAREADO)),
     });
     espiarLocation();
@@ -383,7 +383,7 @@ describe("Fila", () => {
   it("assentoSemRespostaTentaDeNovoComOCanalEstavel", async () => {
     vi.useFakeTimers();
     const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
-    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
+    const espiao = prepararFetch({ "GET /api/encontro": semRede, "GET /api/fila": semRede });
     espiarLocation();
     renderizar({ fila: PAREADO });
 
@@ -396,7 +396,7 @@ describe("Fila", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(1);
     const semRede = () => Promise.reject(new TypeError("Failed to fetch"));
-    const espiao = prepararFetch({ "POST /api/encontros/enc-1/assento": semRede, "GET /api/fila": semRede });
+    const espiao = prepararFetch({ "GET /api/encontro": semRede, "GET /api/fila": semRede });
     espiarLocation();
     const falso = renderizar({ fila: PAREADO });
     await avancarSegundos(1);
@@ -410,7 +410,7 @@ describe("Fila", () => {
 });
 
 function assentosPedidos(espiao: ReturnType<typeof prepararFetch>): number {
-  return pedidos(espiao).filter((p) => p.startsWith("POST /api/encontros/")).length;
+  return pedidos(espiao).filter((p) => p === "GET /api/encontro").length;
 }
 
 /** Anda o relógio falso de segundo em segundo, deixando as promessas de cada passo resolverem. */
@@ -525,9 +525,11 @@ describe("recuperação limitada do assento", () => {
     let assentos = 0;
     let leituras = 0;
     const espiao = prepararFetch({
-      "POST /api/encontros/enc-1/assento": (opcoes) => {
+      "GET /api/encontro": (opcoes) => {
         assentos++;
-        return assentos === 1 ? ateCancelar(opcoes) : Promise.resolve(json(destino === "abre" ? 200 : 503));
+        return assentos === 1
+          ? ateCancelar(opcoes)
+          : Promise.resolve(json(destino === "abre" ? 200 : 503, { encontroId: "enc-1" }));
       },
       "GET /api/fila": (opcoes) => {
         leituras++;
@@ -543,7 +545,7 @@ describe("recuperação limitada do assento", () => {
     await avancarSegundos(12);
     expect(assentosPedidos(espiao)).toBe(2);
     if (destino === "abre") {
-      expect(assign).toHaveBeenCalledWith("/");
+      expect(assign).toHaveBeenCalledWith("/encontro");
     } else {
       expect(screen.getByText("Você não está mais na fila.")).toBeVisible();
       expect(status()).toHaveTextContent("O encontro não começou a tempo e você saiu da fila.");
@@ -578,7 +580,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
     const login = adiada<undefined>();
     const assento = adiada<Response>();
     const espiao = prepararFetch({
-      "POST /api/encontros/enc-1/assento": () => assento.promessa,
+      "GET /api/encontro": () => assento.promessa,
       "GET /api/fila": () => Promise.resolve(json(401)),
     });
     const assign = espiarLocation();
@@ -589,7 +591,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
     else assento.rejeitar(new TypeError("rede"));
     await avancarSegundos(65);
     expect(assign).not.toHaveBeenCalled();
-    expect(pedidos(espiao)).toEqual(["POST /api/encontros/enc-1/assento", "GET /api/fila"]);
+    expect(pedidos(espiao)).toEqual(["GET /api/encontro", "GET /api/fila"]);
     login.resolver(undefined);
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByRole("heading", { name: "Tela de entrar" })).toBeVisible();
@@ -601,7 +603,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
     const leitura = adiada<Response>();
     let leituras = 0;
     const espiao = prepararFetch({
-      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(503)),
+      "GET /api/encontro": () => Promise.resolve(json(503)),
       "GET /api/fila": () => (++leituras === 1 ? leitura.promessa : Promise.resolve(json(401))),
     });
     const assign = espiarLocation();
@@ -612,7 +614,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
     if (resultado === "resolve") leitura.resolver(json(200, PAREADO));
     else leitura.rejeitar(new TypeError("rede"));
     await avancarSegundos(65);
-    expect(pedidos(espiao)).toEqual(["POST /api/encontros/enc-1/assento", "GET /api/fila", "GET /api/fila"]);
+    expect(pedidos(espiao)).toEqual(["GET /api/encontro", "GET /api/fila", "GET /api/fila"]);
     expect(assign).not.toHaveBeenCalled();
     login.resolver(undefined);
     await act(() => vi.advanceTimersByTimeAsync(0));
@@ -622,7 +624,7 @@ describe("sessão expirada invalida os efeitos da fila", () => {
   it.each(["assento", "recuperação"] as const)("401NoPedidoDe %sTambemLevaAoLogin", async (origem) => {
     vi.useFakeTimers();
     const espiao = prepararFetch({
-      "POST /api/encontros/enc-1/assento": () => Promise.resolve(json(origem === "assento" ? 401 : 503)),
+      "GET /api/encontro": () => Promise.resolve(json(origem === "assento" ? 401 : 503)),
       "GET /api/fila": () => Promise.resolve(json(401)),
     });
     espiarLocation();

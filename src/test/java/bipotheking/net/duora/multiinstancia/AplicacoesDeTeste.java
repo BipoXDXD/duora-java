@@ -228,11 +228,11 @@ final class AplicacoesDeTeste implements AutoCloseable {
               ((WebServerApplicationContext) no.contexto).getWebServer().getClass().getSimpleName())
           .isEqualTo("TomcatWebServer");
       assertThat(AopUtils.getTargetClass(no.contexto.getBean("salasJdbc")).getName())
-          .isEqualTo("bipotheking.net.duora.room.infra.SalasJdbc");
+          .isEqualTo("bipotheking.net.duora.encontro.infra.SalasJdbc");
       assertThat(no.contexto.getBeansOfType(EntregaDeEventos.class)).hasSize(1);
       assertThat(no.contexto.getBean(EntregaDeEventos.class)).isExactlyInstanceOf(StreamsSse.class);
       assertThat(AopUtils.getTargetClass(no.contexto.getBean(AberturaDeEncontro.class)).getName())
-          .isEqualTo("bipotheking.net.duora.room.PonteDeEncontros");
+          .isEqualTo("bipotheking.net.duora.encontro.PonteDeEncontros");
       assertThat(AopUtils.getTargetClass(no.contexto.getBean(RepositorioDeStreams.class)).getName())
           .isEqualTo("bipotheking.net.duora.eventos.infra.StreamsJdbc");
       assertThat(no.contexto.getBean(Clock.class).getClass().getName())

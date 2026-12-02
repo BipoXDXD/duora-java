@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useLoaderData, useNavigate } from "react-router";
-import { pedirAssento } from "../../api/encontros";
+import { conferirEncontro } from "../../api/encontros";
 import { lerEstadoNaFila, lerPareado, obterFila, sairDaFila, type EstadoNaFila } from "../../api/fila";
 import { ErroHttp } from "../../api/http";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, DICA, FOCAVEL_POR_SCRIPT, TITULO_DA_CASCA } from "../../componentes/estilos";
@@ -96,7 +96,7 @@ function textosDaEspera(estado: EstadoNaFila, avisos: SituacaoDosAvisos | null):
 /**
  * A espera na fila contínua, com o estado dito sem enfeite. Os eventos fila.estado e fila.pareado
  * movem a tela; a cada reconexão do canal o GET corrige o que se perdeu na queda. Com o par, pede
- * o assento uma vez e abre o encontro (fora da casca). O estado fica numa região viva; o tempo na
+ * a confirmação da conta uma vez e abre o encontro (fora da casca). O estado fica numa região viva; o tempo na
  * fila, que anda sozinho, fica fora dela para não falar a cada 15 s.
  */
 export function Fila({
@@ -157,7 +157,7 @@ export function Fila({
     return proxima;
   }
 
-  /** Entra na etapa pelo evento e, se ela acabou de virar pareado, pede o assento. */
+  /** Entra na etapa pelo evento e, se ela acabou de virar pareado, confere o encontro da conta. */
   function receber(evento: EventoDaFila) {
     if (!podeContinuar()) {
       return;
@@ -180,12 +180,12 @@ export function Fila({
     }
     despachar({ tipo: "pediuAssento" });
     try {
-      await pedirAssento(encontroId);
+      await conferirEncontro(encontroId);
       if (!podeContinuar()) {
         return;
       }
-      // Página inteira: o encontro vive no terraço, fora da casca.
-      location.assign("/");
+      // Página inteira: o encontro usa seu transporte autenticado, fora da casca.
+      location.assign("/encontro");
       return;
     } catch (erro: unknown) {
       if (!podeContinuar() || tratarSessaoExpirada(erro)) {

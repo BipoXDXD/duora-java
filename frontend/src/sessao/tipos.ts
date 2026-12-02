@@ -12,7 +12,10 @@ export type Acao =
 
 /** Cada .focus() do main.js antigo vira um pedido, aplicado depois do render. */
 export type PedidoDeFoco =
-  | { alvo: "apelido" | "link-convite" | "titulo-encerrado" | "sair" | "continuar" | "primeiro-lugar" }
+  | {
+      alvo:
+        "apelido" | "link-convite" | "titulo-encerrado" | "titulo-encontro" | "sair" | "continuar" | "primeiro-lugar";
+    }
   | { alvo: "item"; peca: string }
   /** Primeiro lugar livre ou, se não houver, o item da peça. */
   | { alvo: "apos-recusa"; peca: string }
@@ -37,7 +40,13 @@ export type EstadoDaTela =
       destaques: readonly string[];
       instrucao: string;
     }
-  | { tela: "encerrado"; titulo: string; texto: string };
+  | { tela: "encerrado"; titulo: string; texto: string }
+  | {
+      tela: "encontro-indisponivel";
+      motivo: "sem-encontro" | "sessao-expirada" | "falha";
+      titulo: string;
+      texto: string;
+    };
 
 export type EstadoDaSessao = EstadoDaTela & {
   enviando: Acao | null;
