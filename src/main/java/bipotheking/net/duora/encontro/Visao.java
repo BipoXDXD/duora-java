@@ -41,9 +41,18 @@ record Visao(
     @Nullable VisaoAjuste ajuste,
     @Nullable VisaoAbertura abertura,
     String conviteDaSala,
-    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String encontroId) {
+    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String encontroId,
+    @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable VisaoEncontro encontro) {
 
   private static final String BLOQUEIO_PORTAO = "ESPERE_PRIMEIRA_PECA";
+
+  record VisaoPedidoDeEncerrar(boolean deVoce) {}
+
+  record VisaoEncontro(
+      String id,
+      @Nullable Instant terminaEm,
+      boolean avisoFinal,
+      @Nullable VisaoPedidoDeEncerrar pedidoDeEncerrar) {}
 
   record Voce(Assento assento, String nome) {}
 
@@ -94,6 +103,18 @@ record Visao(
       Instant agora,
       LimitesSala limites,
       @Nullable String encontroId) {
+    return de(cenario, retrato, resumoConvite, quem, agora, limites, encontroId, null);
+  }
+
+  static Visao de(
+      Cenario cenario,
+      Retrato retrato,
+      String resumoConvite,
+      Assento quem,
+      Instant agora,
+      LimitesSala limites,
+      @Nullable String encontroId,
+      @Nullable VisaoEncontro encontro) {
     Estado estado = retrato.estado();
     Assento outro = quem.parceiro();
     return new Visao(
@@ -121,7 +142,8 @@ record Visao(
         ajuste(estado),
         abertura(cenario, estado, quem, agora),
         resumoConvite,
-        encontroId);
+        encontroId,
+        encontro);
   }
 
   private static @Nullable VisaoAbertura abertura(

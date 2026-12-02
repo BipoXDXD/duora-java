@@ -68,6 +68,10 @@ export interface Sessao {
   recusarAjuste: () => Promise<void>;
   /** Toca a própria lanterna da abertura; quem acende as duas é o servidor. */
   tocarAbertura: () => Promise<void>;
+  /** Pede para encerrar o encontro em comum acordo antes dos 30 minutos. */
+  pedirEncerramento: () => Promise<void>;
+  /** Aceita ou recusa o pedido de encerramento enviado pelo parceiro. */
+  responderEncerramento: (aceito: boolean) => Promise<void>;
   enviarApelido: (apelido: string) => Promise<void>;
   /**
    * Um #convite= aberto nesta aba depois da carga. Sem sala, leva à entrada com o convite; o
@@ -103,6 +107,8 @@ export type AcoesDaSessao = Pick<
   | "pedirAjuste"
   | "recusarAjuste"
   | "tocarAbertura"
+  | "pedirEncerramento"
+  | "responderEncerramento"
   | "tentarDeNovo"
   | "criarOutro"
   | "enviarApelido"
@@ -1032,6 +1038,54 @@ export function criarSessao({
         () => api.tocarAbertura(),
         () => null,
       ),
+    pedirEncerramento() {
+      const acao = api.pedirEncerramento;
+      if (!acao) {
+        return Promise.resolve();
+      }
+      return enviar(
+        "pedir-encerramento",
+        () => acao(),
+        () => "Pedido para encerrar agora enviado.",
+      );
+    },
+    async responderEncerramento(aceito) {
+      const acao = api.responderEncerramento;
+      if (!acao || estado.enviando || !estado.visao) {
+        return;
+      }
+      const minhaEpoca = epoca;
+      estado.enviando = "responder-encerramento";
+      aviso.avisar("");
+      publicar();
+      try {
+        const resposta = await acao(aceito);
+        if (minhaEpoca !== epoca) {
+          return;
+        }
+        if (resposta.visao === null) {
+          if (acesso === "conta") {
+            mostrarEncontroIndisponivel("encerrado");
+          }
+          return;
+        }
+        polling.aceitar(resposta.etag);
+        estado.enviando = null;
+        aplicarVisao(resposta.visao, true);
+        if (!emTroca()) {
+          aviso.avisar("Tudo bem, o encontro continua.");
+        }
+      } catch (erro) {
+        if (minhaEpoca !== epoca) {
+          if (!(erro instanceof ErroApi)) {
+            throw erro;
+          }
+          return;
+        }
+        estado.enviando = null;
+        tratarErroDeAcao(erro, "responder-encerramento", null);
+      }
+    },
     enviarApelido: entrarOuCriar,
     async receberConvite(token) {
       if (acesso === "conta") return;

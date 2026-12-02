@@ -2,6 +2,7 @@ package bipotheking.net.duora.encontro;
 
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
+import bipotheking.net.duora.web.Idempotencia;
 import java.util.Objects;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -26,40 +27,28 @@ class AcessoAoEncontro {
   private final Sessoes sessoes;
   private final Encontros encontros;
   private final TransactionTemplate transacao;
+  private final Idempotencia idempotencia;
 
   AcessoAoEncontro(
       RepositorioDeSalas repositorio,
       Sessoes sessoes,
       Encontros encontros,
-      TransactionTemplate transacao) {
+      TransactionTemplate transacao,
+      Idempotencia idempotencia) {
     this.repositorio = repositorio;
     this.sessoes = sessoes;
     this.encontros = encontros;
     this.transacao = transacao;
+    this.idempotencia = idempotencia;
   }
 
   <T> T executar(SessaoAtiva sessao, Supplier<T> acao) {
     Resposta<T> resposta;
     try {
       resposta =
-          Objects.requireNonNull(
-              transacao.execute(status -> {
-                repositorio.travarEstado();
-                sessoes.conferir(sessao);
-                try {
-                  return new Resposta<>(acao.get(), null);
-                } catch (ErroApi recusa) {
-                  // A fachada conserva avanços de domínio até quando uma regra recusa a jogada.
-                  return new Resposta<T>(null, recusa);
-                }
-              }));
+          Objects.requireNonNull(transacao.execute(status -> executarNaTransacao(sessao, acao)));
     } catch (ConflitoDePersistencia conflito) {
-      Visao atual = relerVisao(sessao);
-      if (atual != null) {
-        throw ErroApi.comVisao(
-            Codigo.VERSAO_OBSOLETA, "O terraço mudou enquanto você decidia.", atual);
-      }
-      throw new ErroApi(Codigo.VERSAO_OBSOLETA, "O terraço mudou enquanto você decidia.");
+      throw conflitoComVisao(sessao);
     } catch (DataAccessException | TransactionException falha) {
       LOG.warn("Falha de persistência ao acessar encontro", falha);
       throw CodigoEncontro.INDISPONIVEL.erro();
@@ -68,6 +57,52 @@ class AcessoAoEncontro {
       throw resposta.recusa();
     }
     return resposta.valor();
+  }
+
+  <T> T executarComIdempotencia(
+      SessaoAtiva sessao,
+      @Nullable String chave,
+      String escopo,
+      String impressao,
+      Class<T> tipo,
+      Supplier<T> acao) {
+    try {
+      return idempotencia.executar(
+          escopo,
+          chave,
+          impressao,
+          tipo,
+          () -> {
+            repositorio.travarEstado();
+            sessoes.conferir(sessao);
+            return acao.get();
+          });
+    } catch (ConflitoDePersistencia conflito) {
+      throw conflitoComVisao(sessao);
+    } catch (DataAccessException | TransactionException falha) {
+      LOG.warn("Falha de persistência ao acessar encontro", falha);
+      throw CodigoEncontro.INDISPONIVEL.erro();
+    }
+  }
+
+  private <T> Resposta<T> executarNaTransacao(SessaoAtiva sessao, Supplier<T> acao) {
+    repositorio.travarEstado();
+    sessoes.conferir(sessao);
+    try {
+      return new Resposta<>(acao.get(), null);
+    } catch (ErroApi recusa) {
+      // A fachada conserva avanços de domínio até quando uma regra recusa a jogada.
+      return new Resposta<T>(null, recusa);
+    }
+  }
+
+  private ErroApi conflitoComVisao(SessaoAtiva sessao) {
+    Visao atual = relerVisao(sessao);
+    if (atual != null) {
+      return ErroApi.comVisao(
+          Codigo.VERSAO_OBSOLETA, "O terraço mudou enquanto você decidia.", atual);
+    }
+    return new ErroApi(Codigo.VERSAO_OBSOLETA, "O terraço mudou enquanto você decidia.");
   }
 
   private @Nullable Visao relerVisao(SessaoAtiva sessao) {

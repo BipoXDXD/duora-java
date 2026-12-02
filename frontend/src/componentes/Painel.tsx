@@ -7,6 +7,7 @@ import type { TelaCheia } from "../useTelaCheia";
 import { Acoes, BotaoSom } from "./Acoes";
 import { EstadoDoEncontro } from "../encontro/EstadoDoEncontro";
 import { Cronometro } from "../encontro/Cronometro";
+import { PedidoDeEncerrar } from "../encontro/PedidoDeEncerrar";
 import { Convite } from "./Convite";
 import { Encerrado } from "./Encerrado";
 import { Entrada } from "./Entrada";
@@ -162,11 +163,22 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
           aria-live="polite"
         ></p>
         {props.acesso === "conta" && visaoDoPar && (
-          <Cronometro
-            key={visaoDoPar.voce.assento}
-            encontro={visaoDoPar.encontro}
-            aoAvisar={props.aoAvisar ?? SEM_AVISO}
-          />
+          <>
+            <Cronometro
+              key={visaoDoPar.voce.assento}
+              encontro={visaoDoPar.encontro}
+              aoAvisar={props.aoAvisar ?? SEM_AVISO}
+            />
+            <PedidoDeEncerrar
+              pedido={visaoDoPar.encontro?.pedidoDeEncerrar}
+              nomeParceiro={visaoDoPar.parceiro?.nome ?? null}
+              enviando={
+                props.estado.enviando === "pedir-encerramento" || props.estado.enviando === "responder-encerramento"
+              }
+              aoAceitar={() => void props.acoes.responderEncerramento(true)}
+              aoRecusar={() => void props.acoes.responderEncerramento(false)}
+            />
+          </>
         )}
       </div>
       {instrucao !== null && (

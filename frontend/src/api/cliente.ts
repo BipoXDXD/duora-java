@@ -2,7 +2,7 @@
 // visão ou lança ErroApi com o código do contrato.
 
 import type { MotivoEncerramento, Visao } from "../dominio/visao";
-import { ErroHttp, requisitarHttp, type RespostaHttp } from "./http";
+import { ErroHttp, novaChaveDeIdempotencia, requisitarHttp, type RespostaHttp } from "./http";
 
 interface DadosDoErro {
   status: number;
@@ -54,6 +54,8 @@ export interface ApiDoCenario {
   /** Toca a própria lanterna da abertura; o servidor acende as duas se o outro tocou na janela. */
   tocarAbertura: () => Promise<Resposta>;
   sair: () => Promise<Resposta>;
+  pedirEncerramento?: (chave?: string) => Promise<Resposta>;
+  responderEncerramento?: (aceito: boolean) => Promise<Resposta>;
 }
 
 export interface Api extends ApiDoCenario {
@@ -96,11 +98,11 @@ function erroDaApi(erro: ErroHttp): ErroApi {
 async function requisitar(
   metodo: "GET" | "POST",
   caminho: string,
-  { corpo, etag }: { corpo?: unknown; etag?: string | null } = {},
+  { corpo, cabecalhos, etag }: { corpo?: unknown; cabecalhos?: Record<string, string>; etag?: string | null } = {},
 ): Promise<Resposta> {
   let resposta: RespostaHttp;
   try {
-    resposta = await requisitarHttp(metodo, caminho, { corpo, etag });
+    resposta = await requisitarHttp(metodo, caminho, { corpo, cabecalhos, etag });
   } catch (erro) {
     throw erro instanceof ErroHttp ? erroDaApi(erro) : erro;
   }
@@ -152,4 +154,9 @@ function acoesDoCenario(caminho: string): ApiDoCenario {
 }
 
 /** A identidade é a sessão da conta, sem pedido nem cookie de assento. 204 é encontro ausente. */
-export const apiDoEncontro: ApiDoCenario = acoesDoCenario("/encontro");
+export const apiDoEncontro: ApiDoCenario = {
+  ...acoesDoCenario("/encontro"),
+  pedirEncerramento: (chave = novaChaveDeIdempotencia()) =>
+    requisitar("POST", "/encontro/encerrar", { cabecalhos: { "Idempotency-Key": chave } }),
+  responderEncerramento: (aceito) => requisitar("POST", "/encontro/encerrar/resposta", { corpo: { aceito } }),
+};

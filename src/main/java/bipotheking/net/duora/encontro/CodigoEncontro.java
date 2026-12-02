@@ -10,7 +10,9 @@ public enum CodigoEncontro implements CodigoDeErro {
   INDISPONIVEL(
       TipoDeErro.INDISPONIVEL,
       "Encontro indisponível",
-      "O encontro está temporariamente indisponível. Tente de novo.");
+      "O encontro está temporariamente indisponível. Tente de novo."),
+  ACAO_DE_ENCONTRO_INVALIDA(
+      TipoDeErro.CONFLITO, "Ação inválida", "Essa ação não vale neste momento do encontro.");
 
   private final TipoDeErro tipo;
   private final String titulo;

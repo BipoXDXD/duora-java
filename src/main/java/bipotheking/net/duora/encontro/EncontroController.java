@@ -3,12 +3,15 @@ package bipotheking.net.duora.encontro;
 import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import java.util.HexFormat;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** O assento vem da conta autenticada; nenhum cookie de cenário é lido ou emitido. */
@@ -71,6 +74,31 @@ class EncontroController {
   @PostMapping("/abertura")
   Visao tocarAbertura(@ContaAtual SessaoAtiva sessao) {
     return acesso.executar(sessao, () -> encontros.tocarAbertura(sessao.conta()));
+  }
+
+  @PostMapping("/encerrar")
+  JsonNode pedirEncerramento(
+      @ContaAtual SessaoAtiva sessao,
+      @RequestHeader(name = "Idempotency-Key", required = false) @Nullable String chave) {
+    return acesso.executarComIdempotencia(
+        sessao,
+        chave,
+        "encontro:encerrar:" + sessao.conta().valor(),
+        "encerrar",
+        JsonNode.class,
+        () -> json.readTree(json.writeValueAsString(encontros.pedirEncerramento(sessao.conta()))));
+  }
+
+  @PostMapping("/encerrar/resposta")
+  ResponseEntity<Visao> responderEncerramento(
+      @ContaAtual SessaoAtiva sessao, @RequestBody Pedidos.RespostaDeEncerramento pedido) {
+    return acesso.executar(
+        sessao,
+        () ->
+            encontros
+                .responderEncerramento(sessao.conta(), pedido.aceito())
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build()));
   }
 
   @PostMapping("/sair")

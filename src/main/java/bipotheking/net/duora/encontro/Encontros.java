@@ -5,6 +5,13 @@ import bipotheking.net.duora.encontro.RepositorioDeEncontros.Origem;
 import bipotheking.net.duora.encontro.RepositorioDeEncontros.Presenca;
 import bipotheking.net.duora.encontro.RepositorioDeSalas.Registro;
 import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.EmAndamento;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
+import bipotheking.net.duora.eventos.CanalDeEventos;
+import bipotheking.net.duora.eventos.Envio;
+import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Cenario;
@@ -13,11 +20,13 @@ import bipotheking.net.duora.game.Lugar;
 import bipotheking.net.duora.game.Peca;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -30,6 +39,9 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -47,6 +59,33 @@ class Encontros {
   private final CatalogoDeCenarios catalogo;
   private final TransactionTemplate transacao;
   private final GeradorDeIds geradorDeIds;
+  private final @Nullable CanalDeEventos canal;
+  private final @Nullable ApplicationEventPublisher eventos;
+
+  @Autowired
+  Encontros(
+      RepositorioDeSalas repositorio,
+      RepositorioDeEncontros encontrosRepo,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      LimitesDoEncontro limitesDoEncontro,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao,
+      GeradorDeIds geradorDeIds,
+      ObjectProvider<CanalDeEventos> canal,
+      ApplicationEventPublisher eventos) {
+    this(
+        repositorio,
+        encontrosRepo,
+        tempo,
+        limites,
+        limitesDoEncontro,
+        catalogo,
+        transacao,
+        geradorDeIds,
+        canal.getIfAvailable(),
+        eventos);
+  }
 
   Encontros(
       RepositorioDeSalas repositorio,
@@ -57,6 +96,30 @@ class Encontros {
       CatalogoDeCenarios catalogo,
       TransactionTemplate transacao,
       GeradorDeIds geradorDeIds) {
+    this(
+        repositorio,
+        encontrosRepo,
+        tempo,
+        limites,
+        limitesDoEncontro,
+        catalogo,
+        transacao,
+        geradorDeIds,
+        (CanalDeEventos) null,
+        null);
+  }
+
+  private Encontros(
+      RepositorioDeSalas repositorio,
+      RepositorioDeEncontros encontrosRepo,
+      TempoDasSalas tempo,
+      LimitesSala limites,
+      LimitesDoEncontro limitesDoEncontro,
+      CatalogoDeCenarios catalogo,
+      TransactionTemplate transacao,
+      GeradorDeIds geradorDeIds,
+      @Nullable CanalDeEventos canal,
+      @Nullable ApplicationEventPublisher eventos) {
     this.repositorio = repositorio;
     this.encontrosRepo = encontrosRepo;
     this.tempo = tempo;
@@ -65,7 +128,13 @@ class Encontros {
     this.catalogo = catalogo;
     this.transacao = transacao;
     this.geradorDeIds = geradorDeIds;
+    this.canal = canal;
+    this.eventos = eventos;
   }
+
+  private record AvisoDeTempo(int restanteSegundos) {}
+
+  private record EventoEncerrado(String encontroId, String motivo, boolean decisao) {}
 
   record Privada(String id, Convite convite) {}
 
@@ -117,7 +186,9 @@ class Encontros {
                   Assento.B,
                   new ParticipanteGravado(Assento.B, b, apelidoB.valor(), Optional.empty())),
               Optional.empty(),
-              Set.of());
+              Set.of(),
+              Optional.of(new AguardandoPresenca(agora, Set.of())),
+              false);
       encontrosRepo.inserir(
           id,
           Origem.PUBLICO,
@@ -146,7 +217,9 @@ class Encontros {
                   Assento.A,
                   new ParticipanteGravado(Assento.A, conta, apelido.valor(), Optional.empty())),
               Optional.empty(),
-              Set.of());
+              Set.of(),
+              Optional.of(new AguardandoConvidado(agora)),
+              false);
       encontrosRepo.inserir(
           id,
           Origem.PRIVADO,
@@ -196,15 +269,18 @@ class Encontros {
       participantes.put(
           Assento.B,
           new ParticipanteGravado(Assento.B, convidado, apelido.valor(), Optional.empty()));
-      String fase =
-          chegou(gravado, presencas, Assento.A) ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
+      boolean aPresente = chegou(gravado, presencas, Assento.A);
+      String fase = aPresente ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
+      Set<Assento> presentes = aPresente ? Set.of(Assento.A) : Set.of();
       RetratoGravado atualizado =
           new RetratoGravado(
               fase,
               gravado.retrato().jogo(),
               participantes,
               gravado.retrato().pedidoDeEncerrar(),
-              gravado.retrato().consentimentoDeImagens());
+              gravado.retrato().consentimentoDeImagens(),
+              Optional.of(new AguardandoPresenca(agora, presentes)),
+              false);
       encontrosRepo.aceitarConvidado(
           gravado.id(),
           gravado.versao(),
@@ -319,13 +395,55 @@ class Encontros {
     return comConta(conta, cenario -> Encontro::tocarAbertura);
   }
 
+  Visao pedirEncerramento(ContaId conta) {
+    return comConta(conta, cenario -> (encontro, assento) -> encontro.pedirEncerramento(assento));
+  }
+
+  Optional<Visao> responderEncerramento(ContaId conta, @Nullable Boolean aceito) {
+    boolean aceitou = obrigatorio(aceito);
+    return executar(agora -> {
+      EncontroGravado gravado =
+          localizarV80(conta, agora).orElseThrow(CodigoEncontro.FORA_DE_ENCONTRO::erro);
+      encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+      Assento assento = encontro.entrarComConta(conta);
+      return encontro.responderPedido(assento, aceitou);
+    });
+  }
+
   void sair(ContaId conta) {
     executar(agora -> {
       localizarV80(conta, agora)
           .ifPresent(gravado -> {
             Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
             Encontro encontro = restaurarV80(gravado, presencas, agora, true);
-            encontro.sair();
+            encontro.sair(conta);
+          });
+      return null;
+    });
+  }
+
+  void encerrarPor(ContaId quem, bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
+    executar(agora -> {
+      localizarV80(quem, agora)
+          .ifPresent(gravado -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+            Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+            encontro.encerrarPor(quem, motivo);
+          });
+      return null;
+    });
+  }
+
+  void verificarTempo(String encontroId) {
+    executar(agora -> {
+      encontrosRepo
+          .porId(encontroId)
+          .filter(g -> g.encerradoEm().isEmpty())
+          .ifPresent(g -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+            restaurarV80(g, presencas, agora, true).verificarTempo();
           });
       return null;
     });
@@ -617,25 +735,33 @@ class Encontros {
     if (g.encerradoEm().isPresent()) {
       return null;
     }
-    if (g.origem() == Origem.PRIVADO && !g.retrato().participantes().containsKey(Assento.B)) {
-      Instant expiraConvite = g.abertoEm().plus(limitesDoEncontro.conviteSemConvidado());
-      return agora.isBefore(expiraConvite)
-          ? null
-          : new Encerramento(MotivoEncerramento.CONVITE_EXPIROU, expiraConvite);
-    }
-    if (g.origem() == Origem.PRIVADO
-        && g.terminaEm().isPresent()
-        && !chegou(g, presencas, Assento.B)) {
-      Instant reserva = g.terminaEm().get().minus(limitesDoEncontro.duracao());
-      Instant limiteEntrada = reserva.plus(limites.prazoParaEntrar());
-      if (agora.isAfter(limiteEntrada)) {
-        return new Encerramento(MotivoEncerramento.CANCELADA, limiteEntrada);
+    return switch (Encontro.derivarFase(g, presencas, limitesDoEncontro, agora)) {
+      case AguardandoConvidado ag -> {
+        Instant expiraConvite = ag.abertoEm().plus(limitesDoEncontro.conviteSemConvidado());
+        yield agora.isBefore(expiraConvite)
+            ? null
+            : new Encerramento(MotivoEncerramento.CONVITE_EXPIROU, expiraConvite);
       }
-    }
-    if (g.terminaEm().isPresent() && !agora.isBefore(g.terminaEm().get())) {
-      return new Encerramento(MotivoEncerramento.TEMPO_ESGOTADO, g.terminaEm().get());
-    }
-    return null;
+      case AguardandoPresenca ap -> {
+        if (g.origem() == Origem.PRIVADO && !ap.presentes().contains(Assento.B)) {
+          Instant limiteEntrada = ap.pareadoEm().plus(limites.prazoParaEntrar());
+          if (agora.isAfter(limiteEntrada)) {
+            yield new Encerramento(MotivoEncerramento.CANCELADA, limiteEntrada);
+          }
+        }
+        if (g.terminaEm().isPresent() && !agora.isBefore(g.terminaEm().get())) {
+          yield new Encerramento(MotivoEncerramento.TEMPO_ESGOTADO, g.terminaEm().get());
+        }
+        yield null;
+      }
+      case EmAndamento em -> {
+        Instant fimTempo = em.iniciadoEm().plus(limitesDoEncontro.duracao());
+        yield agora.isBefore(fimTempo)
+            ? null
+            : new Encerramento(MotivoEncerramento.TEMPO_ESGOTADO, fimTempo);
+      }
+      case Encerrado _ -> null;
+    };
   }
 
   private Encontro restaurarV80(
@@ -653,9 +779,62 @@ class Encontros {
               }
 
               @Override
-              public void encerrar(RetratoGravado novo, Encerramento fim) {
-                encontrosRepo.encerrar(
-                    gravado.id(), gravado.versao(), novo, fim.em(), fim.motivo().name());
+              public void encerrar(RetratoGravado novo, Instant em, String motivoSql) {
+                encontrosRepo.encerrar(gravado.id(), gravado.versao(), novo, em, motivoSql);
+              }
+
+              @Override
+              public void avisar(RetratoGravado retrato, int restanteSegundos) {
+                publicarParaParticipantes(
+                    retrato,
+                    null,
+                    p -> new Evento("encontro.aviso", new AvisoDeTempo(restanteSegundos)));
+              }
+
+              @Override
+              public void publicarEstado(RetratoGravado retrato, Function<Assento, Visao> visaoDe) {
+                publicarParaParticipantes(
+                    retrato, null, p -> new Evento("encontro.estado", visaoDe.apply(p.assento())));
+              }
+
+              @Override
+              public void publicarEncerramento(
+                  RetratoGravado retrato,
+                  bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo,
+                  Optional<ContaId> quem,
+                  Instant em,
+                  @Nullable ContaId contaExcluida,
+                  boolean legadoExclusao) {
+                ParticipanteGravado pA = retrato.participantes().get(Assento.A);
+                ParticipanteGravado pB = retrato.participantes().get(Assento.B);
+                boolean temPar = pA != null && pB != null;
+                if (eventos != null && !legadoExclusao && temPar) {
+                  eventos.publishEvent(
+                      new EncontroEncerrado(
+                          gravado.id(), ParDeContas.de(pA.conta(), pB.conta()), motivo, quem, em));
+                }
+                publicarParaParticipantes(
+                    retrato,
+                    contaExcluida,
+                    p -> {
+                      if (legadoExclusao) {
+                        return new Evento(
+                            "encontro.encerrado",
+                            new EventoEncerrado(gravado.id(), "TERMINOU", false));
+                      }
+                      boolean ehQuem = quem.map(q -> q.equals(p.conta())).orElse(false);
+                      String motivoTexto = ehQuem ? motivo.name() : motivo.paraQuemFicou();
+                      boolean decisao =
+                          temPar
+                              && switch (motivo) {
+                                case TEMPO_ESGOTADO, ACORDO, SAIU -> true;
+                                case DENUNCIA, BLOQUEIO -> !ehQuem;
+                                case CANCELADO, CONVITE_EXPIROU, SUSPENSAO -> false;
+                              };
+                      return new Evento(
+                          "encontro.encerrado",
+                          new EventoEncerrado(gravado.id(), motivoTexto, decisao));
+                    });
               }
             }
             : null;
@@ -668,6 +847,22 @@ class Encontros {
         gravado.conviteValor().map(Convite::new),
         presencas,
         persistidor);
+  }
+
+  private void publicarParaParticipantes(
+      RetratoGravado retrato,
+      @Nullable ContaId contaExcluida,
+      Function<ParticipanteGravado, Evento> criador) {
+    if (canal == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+      return;
+    }
+    List<Envio> envios = new ArrayList<>(2);
+    for (ParticipanteGravado p : retrato.participantes().values()) {
+      if (!p.conta().equals(contaExcluida)) {
+        envios.add(new Envio(p.conta(), criador.apply(p)));
+      }
+    }
+    canal.publicar(envios);
   }
 
   private Cenario cenario(String cenarioId) {
@@ -716,7 +911,9 @@ class Encontros {
             retrato.jogo(),
             participantes,
             retrato.pedidoDeEncerrar(),
-            retrato.consentimentoDeImagens()));
+            retrato.consentimentoDeImagens(),
+            retrato.faseNativa(),
+            retrato.avisoFinalEnviado()));
   }
 
   private Visao comAssento(

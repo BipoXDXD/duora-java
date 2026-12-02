@@ -8,7 +8,17 @@ export type Tela = EstadoDaTela["tela"];
 
 /** Ação em envio; enquanto uma está em voo, as outras são ignoradas. */
 export type Acao =
-  "entrada" | "pecas" | "retirar" | "sinal" | "pronto" | "ajustar" | "recusar-ajuste" | "abertura" | "sair";
+  | "entrada"
+  | "pecas"
+  | "retirar"
+  | "sinal"
+  | "pronto"
+  | "ajustar"
+  | "recusar-ajuste"
+  | "abertura"
+  | "pedir-encerramento"
+  | "responder-encerramento"
+  | "sair";
 
 /** Cada .focus() do main.js antigo vira um pedido, aplicado depois do render. */
 export type PedidoDeFoco =

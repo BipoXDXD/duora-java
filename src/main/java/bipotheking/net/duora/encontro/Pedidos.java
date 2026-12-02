@@ -21,4 +21,6 @@ final class Pedidos {
   record Sinalizar(@Nullable String peca, @Nullable String lugar) {}
 
   record Pronto(@Nullable Long versao, @Nullable Boolean pronto) {}
+
+  record RespostaDeEncerramento(@Nullable Boolean aceito) {}
 }

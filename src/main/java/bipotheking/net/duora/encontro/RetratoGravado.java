@@ -1,6 +1,7 @@
 package bipotheking.net.duora.encontro;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.Estado;
 import bipotheking.net.duora.perfil.FotoId;
@@ -10,13 +11,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Dados da Task 3 consumidos pelo codec novo; não substituem o aggregate ou o writer V1. */
+/** Dados persistidos do encontro no JSONB V80. */
 public record RetratoGravado(
     String faseDoEncontro,
     Estado jogo,
     Map<Assento, ParticipanteGravado> participantes,
     Optional<PedidoDeEncerrarGravado> pedidoDeEncerrar,
-    Set<Assento> consentimentoDeImagens) {
+    Set<Assento> consentimentoDeImagens,
+    Optional<FaseDoEncontro> faseNativa,
+    boolean avisoFinalEnviado) {
 
   public RetratoGravado {
     Objects.requireNonNull(faseDoEncontro);
@@ -24,6 +27,23 @@ public record RetratoGravado(
     participantes = Map.copyOf(participantes);
     Objects.requireNonNull(pedidoDeEncerrar);
     consentimentoDeImagens = Set.copyOf(consentimentoDeImagens);
+    Objects.requireNonNull(faseNativa);
+  }
+
+  public RetratoGravado(
+      String faseDoEncontro,
+      Estado jogo,
+      Map<Assento, ParticipanteGravado> participantes,
+      Optional<PedidoDeEncerrarGravado> pedidoDeEncerrar,
+      Set<Assento> consentimentoDeImagens) {
+    this(
+        faseDoEncontro,
+        jogo,
+        participantes,
+        pedidoDeEncerrar,
+        consentimentoDeImagens,
+        Optional.empty(),
+        false);
   }
 
   @Override
@@ -47,7 +67,7 @@ public record RetratoGravado(
     }
   }
 
-  /** Representação de dados, sem antecipar regras de pedido ou relógio da Task 4. */
+  /** Representação de dados do pedido de encerramento persistido no JSONB. */
   public record PedidoDeEncerrarGravado(Assento de, Instant em) {
     public PedidoDeEncerrarGravado {
       Objects.requireNonNull(de);

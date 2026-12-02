@@ -4,6 +4,14 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.encontro.RetratoGravado;
 import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
 import bipotheking.net.duora.encontro.RetratoGravado.PedidoDeEncerrarGravado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.EmAndamento;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
+import bipotheking.net.duora.encontro.dominio.MotivoEncerramento;
+import bipotheking.net.duora.encontro.dominio.PedidoDeEncerrar;
+import bipotheking.net.duora.encontro.dominio.RetratoDoEncontro;
 import bipotheking.net.duora.game.Abertura;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
@@ -92,7 +100,9 @@ public final class RetratoJson {
               participantes,
               Optional.ofNullable(doc.pedidoDeEncerrar())
                   .map(pedido -> new PedidoDeEncerrarGravado(pedido.de(), pedido.em())),
-              doc.consentimentoDeImagens());
+              doc.consentimentoDeImagens(),
+              Optional.ofNullable(doc.faseNativa()).map(RetratoJson::lerFaseNativa),
+              Boolean.TRUE.equals(doc.avisoFinalEnviado()));
       conferir(retrato);
       return retrato;
     } catch (RuntimeException erro) {
@@ -130,6 +140,8 @@ public final class RetratoJson {
                     p.fotoEleita().map(FotoId::valor).orElse(null)))
             .toList();
     Pedido pedido = retrato.pedidoDeEncerrar().map(p -> new Pedido(p.de(), p.em())).orElse(null);
+    FaseNativa faseNativa = retrato.faseNativa().map(RetratoJson::gravarFaseNativa).orElse(null);
+    Boolean avisoFinalEnviado = retrato.avisoFinalEnviado() ? Boolean.TRUE : null;
     return new Documento(
         FORMATO,
         retrato.faseDoEncontro(),
@@ -143,7 +155,9 @@ public final class RetratoJson {
             ajuste),
         participantes,
         pedido,
-        retrato.consentimentoDeImagens());
+        retrato.consentimentoDeImagens(),
+        faseNativa,
+        avisoFinalEnviado);
   }
 
   private static void conferirEstrutura(JsonNode raiz) {
@@ -211,6 +225,44 @@ public final class RetratoJson {
       texto(pessoa, "conta");
       texto(pessoa, "apelido");
       assento(pessoa.get("assento"));
+    }
+    JsonNode faseNativa = raiz.get("faseNativa");
+    if (faseNativa != null && !faseNativa.isNull()) {
+      conferirFaseNativa(faseNativa);
+    }
+    JsonNode avisoFinal = raiz.get("avisoFinalEnviado");
+    if (avisoFinal != null && !avisoFinal.isNull()) {
+      exigir(avisoFinal.isBoolean());
+    }
+  }
+
+  private static void conferirFaseNativa(JsonNode fn) {
+    exigir(fn.isObject());
+    texto(fn, "tipo");
+    switch (fn.get("tipo").asString()) {
+      case "AGUARDANDO_CONVIDADO" -> texto(fn, "abertoEm");
+      case "AGUARDANDO_PRESENCA" -> {
+        texto(fn, "pareadoEm");
+        assentos(fn.get("presentes"));
+      }
+      case "EM_ANDAMENTO" -> {
+        texto(fn, "iniciadoEm");
+        JsonNode pedido = fn.get("pedido");
+        if (pedido != null && !pedido.isNull()) {
+          exigir(pedido.isObject());
+          texto(pedido, "em");
+          assento(pedido.get("de"));
+        }
+      }
+      case "ENCERRADO" -> {
+        texto(fn, "motivo");
+        texto(fn, "em");
+        JsonNode quem = fn.get("quem");
+        if (quem != null && !quem.isNull()) {
+          assento(quem);
+        }
+      }
+      default -> throw invalido();
     }
   }
 
@@ -313,6 +365,71 @@ public final class RetratoJson {
     } else {
       exigir(assentos.equals(Set.of(Assento.A, Assento.B)));
     }
+    retrato
+        .faseNativa()
+        .ifPresent(fase ->
+            new RetratoDoEncontro(
+                fase, retrato.jogo(), retrato.participantes(), retrato.consentimentoDeImagens()));
+  }
+
+  private static FaseNativa gravarFaseNativa(FaseDoEncontro fase) {
+    return switch (fase) {
+      case AguardandoConvidado f ->
+          new FaseNativa(
+              "AGUARDANDO_CONVIDADO", f.abertoEm(), null, null, null, null, null, null, null);
+      case AguardandoPresenca f ->
+          new FaseNativa(
+              "AGUARDANDO_PRESENCA",
+              null,
+              f.pareadoEm(),
+              f.presentes(),
+              null,
+              null,
+              null,
+              null,
+              null);
+      case EmAndamento f ->
+          new FaseNativa(
+              "EM_ANDAMENTO",
+              null,
+              null,
+              null,
+              f.iniciadoEm(),
+              f.pedido().map(p -> new Pedido(p.de(), p.em())).orElse(null),
+              null,
+              null,
+              null);
+      case Encerrado f ->
+          new FaseNativa(
+              "ENCERRADO",
+              null,
+              null,
+              null,
+              null,
+              null,
+              f.motivo().name(),
+              f.em(),
+              f.quem().orElse(null));
+    };
+  }
+
+  private static FaseDoEncontro lerFaseNativa(FaseNativa fn) {
+    return switch (fn.tipo()) {
+      case "AGUARDANDO_CONVIDADO" -> new AguardandoConvidado(Objects.requireNonNull(fn.abertoEm()));
+      case "AGUARDANDO_PRESENCA" ->
+          new AguardandoPresenca(
+              Objects.requireNonNull(fn.pareadoEm()), Objects.requireNonNull(fn.presentes()));
+      case "EM_ANDAMENTO" ->
+          new EmAndamento(
+              Objects.requireNonNull(fn.iniciadoEm()),
+              Optional.ofNullable(fn.pedido()).map(p -> new PedidoDeEncerrar(p.de(), p.em())));
+      case "ENCERRADO" ->
+          new Encerrado(
+              MotivoEncerramento.valueOf(Objects.requireNonNull(fn.motivo())),
+              Objects.requireNonNull(fn.em()),
+              Optional.ofNullable(fn.quem()));
+      default -> throw invalido();
+    };
   }
 
   private static AberturaGravada gravarAbertura(Abertura a) {
@@ -342,7 +459,21 @@ public final class RetratoJson {
       Jogo jogo,
       List<Pessoa> participantes,
       @Nullable Pedido pedidoDeEncerrar,
-      Set<Assento> consentimentoDeImagens) {}
+      Set<Assento> consentimentoDeImagens,
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable FaseNativa faseNativa,
+      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Boolean avisoFinalEnviado) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  private record FaseNativa(
+      String tipo,
+      @Nullable Instant abertoEm,
+      @Nullable Instant pareadoEm,
+      @Nullable Set<Assento> presentes,
+      @Nullable Instant iniciadoEm,
+      @Nullable Pedido pedido,
+      @Nullable String motivo,
+      @Nullable Instant em,
+      @Nullable Assento quem) {}
 
   private record Jogo(
       String fase,

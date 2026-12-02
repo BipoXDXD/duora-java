@@ -7,6 +7,12 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.encontro.RetratoGravado;
 import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
 import bipotheking.net.duora.encontro.RetratoGravado.PedidoDeEncerrarGravado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.EmAndamento;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
+import bipotheking.net.duora.encontro.dominio.MotivoEncerramento;
+import bipotheking.net.duora.encontro.dominio.PedidoDeEncerrar;
 import bipotheking.net.duora.game.Abertura;
 import bipotheking.net.duora.game.Assento;
 import bipotheking.net.duora.game.CatalogoDeCenarios;
@@ -239,6 +245,131 @@ class RetratoJsonTest {
                     r.faseDoEncontro(), incompleto, r.participantes(), Optional.empty(), Set.of())))
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("Retrato de encontro inválido.");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("fasesNativasValidas")
+  void faseNativaEAvisoFinalSobrevivemIdaEVolta(
+      String nome, RetratoGravado original, String trechoEsperado) {
+    String jsonEscrito = codec.escrever(original);
+
+    assertThat(jsonEscrito).contains(trechoEsperado);
+    assertThat(codec.ler(jsonEscrito, "terraco")).isEqualTo(original);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("fasesNativasInvalidas")
+  void faseNativaInvalidaERecusada(String nome, String carga) {
+    assertInvalido(carga);
+  }
+
+  private static Stream<Arguments> fasesNativasValidas() {
+    ParticipanteGravado a =
+        new ParticipanteGravado(
+            Assento.A, new ContaId(UUID.fromString(ANA)), "Ana", Optional.empty());
+    ParticipanteGravado b =
+        new ParticipanteGravado(
+            Assento.B, new ContaId(UUID.fromString(BIA)), "Bia", Optional.empty());
+    Map<Assento, ParticipanteGravado> par = Map.of(Assento.A, a, Assento.B, b);
+    Estado montando =
+        new Estado(new Fase.Montando(), 2, new Composicao(Map.of()), Set.of(), Optional.empty());
+    return Stream.of(
+        Arguments.of(
+            "AguardandoConvidado",
+            new RetratoGravado(
+                "AGUARDANDO_CONVIDADO",
+                Estado.inicial(),
+                Map.of(Assento.A, a),
+                Optional.empty(),
+                Set.of(),
+                Optional.of(new AguardandoConvidado(INICIO)),
+                false),
+            "\"faseNativa\""),
+        Arguments.of(
+            "AguardandoPresenca",
+            new RetratoGravado(
+                "AGUARDANDO_PRESENCA:A",
+                Estado.inicial(),
+                par,
+                Optional.empty(),
+                Set.of(),
+                Optional.of(new AguardandoPresenca(INICIO, Set.of(Assento.A))),
+                false),
+            "\"presentes\":[\"A\"]"),
+        Arguments.of(
+            "EmAndamentoComPedidoEAviso",
+            new RetratoGravado(
+                "EM_ANDAMENTO",
+                montando,
+                par,
+                Optional.of(new PedidoDeEncerrarGravado(Assento.B, INICIO.plusSeconds(1500))),
+                Set.of(Assento.A),
+                Optional.of(
+                    new EmAndamento(
+                        INICIO,
+                        Optional.of(new PedidoDeEncerrar(Assento.B, INICIO.plusSeconds(1500))))),
+                true),
+            "\"avisoFinalEnviado\":true"),
+        Arguments.of(
+            "EncerradoComQuem",
+            new RetratoGravado(
+                "ENCERRADO",
+                montando,
+                par,
+                Optional.empty(),
+                Set.of(),
+                Optional.of(
+                    new Encerrado(
+                        MotivoEncerramento.SAIU, INICIO.plusSeconds(100), Optional.of(Assento.A))),
+                false),
+            "\"motivo\":\"SAIU\""),
+        Arguments.of(
+            "EncerradoPorAcordoSemQuem",
+            new RetratoGravado(
+                "ENCERRADO",
+                montando,
+                par,
+                Optional.empty(),
+                Set.of(),
+                Optional.of(
+                    new Encerrado(
+                        MotivoEncerramento.ACORDO, INICIO.plusSeconds(200), Optional.empty())),
+                true),
+            "\"motivo\":\"ACORDO\""));
+  }
+
+  private static Stream<Arguments> fasesNativasInvalidas() {
+    return Stream.of(
+        Arguments.of(
+            "faseNativa com tipo desconhecido",
+            documentoComFaseNativa("{\"tipo\":\"DESCONHECIDA\"}")),
+        Arguments.of(
+            "faseNativa AguardandoConvidado com participante B presente",
+            documentoComFaseNativa(
+                "{\"tipo\":\"AGUARDANDO_CONVIDADO\",\"abertoEm\":\"2026-12-01T12:00:00Z\"}")),
+        Arguments.of(
+            "faseNativa AguardandoPresenca sem pareadoEm",
+            documentoComFaseNativa("{\"tipo\":\"AGUARDANDO_PRESENCA\",\"presentes\":[\"A\"]}")),
+        Arguments.of(
+            "faseNativa EmAndamento sem iniciadoEm ISO",
+            documentoComFaseNativa("{\"tipo\":\"EM_ANDAMENTO\",\"iniciadoEm\":123}")),
+        Arguments.of(
+            "faseNativa Encerrado com motivo desconhecido",
+            documentoComFaseNativa(
+                "{\"tipo\":\"ENCERRADO\",\"motivo\":\"INVENTADO\",\"em\":\"2026-12-01T12:05:00Z\"}")),
+        Arguments.of(
+            "avisoFinalEnviado não booleano",
+            documento()
+                .replace(
+                    "\"consentimentoDeImagens\":[\"A\"]",
+                    "\"consentimentoDeImagens\":[\"A\"],\"avisoFinalEnviado\":\"sim\"")));
+  }
+
+  private static String documentoComFaseNativa(String faseNativa) {
+    return documento()
+        .replace(
+            "\"consentimentoDeImagens\":[\"A\"]",
+            "\"consentimentoDeImagens\":[\"A\"],\"faseNativa\":" + faseNativa);
   }
 
   private record CorpoEstrito(String valor) {}

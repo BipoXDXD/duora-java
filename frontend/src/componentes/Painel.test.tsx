@@ -29,6 +29,8 @@ function acoesFalsas(): AcoesDaSessao {
     pedirAjuste: vi.fn(),
     recusarAjuste: vi.fn(),
     tocarAbertura: vi.fn(),
+    pedirEncerramento: vi.fn(),
+    responderEncerramento: vi.fn(),
     criarOutro: vi.fn(),
     tentarDeNovo: vi.fn(),
     enviarApelido: vi.fn(),
