@@ -11,6 +11,7 @@ import { useSessao } from "../useSessao";
 import type { CenaRef } from "../componentes/Cena";
 
 const ATRASO_FALLBACK_POLLING_MS = 10_000;
+const ATRASO_ESPERA_PAR_MS = 1_000;
 
 interface AvisoAdiado extends Aviso {
   ligar: (el: HTMLElement) => void;
@@ -80,21 +81,9 @@ function criarTransporteDoEncontro(
 ): (api: ApiDoCenario, ganchos: GanchosDoPolling) => Polling {
   return (api, ganchos) => {
     let etagAtual: string | null = null;
-    const pollingReserva = criarPollingPadrao(
-      {
-        ...api,
-        async obterSala(etag) {
-          const resp = await api.obterSala(etag ?? etagAtual);
-          if (!resp.naoMudou && resp.visao !== null) {
-            etagAtual = resp.etag;
-          }
-          return resp;
-        },
-      },
-      ganchos,
-    );
     let ativo = false;
     let pollingLigado = false;
+    let aguardandoPar = false;
     let emConsultaUnica = false;
     let temporizadorQueda: ReturnType<typeof setTimeout> | undefined;
     let cancelarEstado: (() => void) | undefined;
@@ -107,6 +96,38 @@ function criarTransporteDoEncontro(
         temporizadorQueda = undefined;
       }
     }
+
+    function atualizarEsperaPorVisao(visao: Visao) {
+      const esperando = visao.fase === "AGUARDANDO_PAR";
+      if (esperando === aguardandoPar) {
+        return;
+      }
+      aguardandoPar = esperando;
+      limparQueda();
+      acompanharConexao();
+    }
+
+    const ganchosMonitorados: GanchosDoPolling = {
+      ...ganchos,
+      aoReceber(visao) {
+        atualizarEsperaPorVisao(visao);
+        ganchos.aoReceber(visao);
+      },
+    };
+
+    const pollingReserva = criarPollingPadrao(
+      {
+        ...api,
+        async obterSala(etag) {
+          const resp = await api.obterSala(etag ?? etagAtual);
+          if (!resp.naoMudou && resp.visao !== null) {
+            etagAtual = resp.etag;
+          }
+          return resp;
+        },
+      },
+      ganchosMonitorados,
+    );
 
     const segueAtivo = (): boolean => ativo;
 
@@ -123,21 +144,21 @@ function criarTransporteDoEncontro(
         if (!resposta.naoMudou && resposta.visao !== null) {
           etagAtual = resposta.etag;
           pollingReserva.aceitar(etagAtual);
-          ganchos.aoRecuperar();
-          ganchos.aoReceber(resposta.visao);
+          ganchosMonitorados.aoRecuperar();
+          ganchosMonitorados.aoReceber(resposta.visao);
         } else if (!resposta.naoMudou) {
-          ganchos.aoSemEncontro?.();
+          ganchosMonitorados.aoSemEncontro?.();
         } else {
-          ganchos.aoRecuperar();
+          ganchosMonitorados.aoRecuperar();
         }
       } catch (erro) {
         if (!segueAtivo()) {
           return;
         }
         if (erro instanceof ErroApi && erro.transitorio) {
-          ganchos.aoFalhar(erro, ATRASO_FALLBACK_POLLING_MS);
+          ganchosMonitorados.aoFalhar(erro, ATRASO_FALLBACK_POLLING_MS);
         } else {
-          ganchos.aoFalhar(erro, null);
+          ganchosMonitorados.aoFalhar(erro, null);
         }
       } finally {
         emConsultaUnica = false;
@@ -175,17 +196,18 @@ function criarTransporteDoEncontro(
       if (!ativo) {
         return;
       }
-      if (canalEventos.estado() === "conectado") {
+      if (canalEventos.estado() === "conectado" && !aguardandoPar) {
         desligarFallbackPolling();
         return;
       }
+      const atraso = aguardandoPar ? ATRASO_ESPERA_PAR_MS : ATRASO_FALLBACK_POLLING_MS;
       if (!pollingLigado && temporizadorQueda === undefined) {
         temporizadorQueda = setTimeout(() => {
           temporizadorQueda = undefined;
-          if (ativo && canalEventos.estado() !== "conectado") {
+          if (ativo && (aguardandoPar || canalEventos.estado() !== "conectado")) {
             ligarFallbackPolling();
           }
-        }, ATRASO_FALLBACK_POLLING_MS);
+        }, atraso);
       }
     }
 
@@ -203,8 +225,8 @@ function criarTransporteDoEncontro(
         solicitarConsulta();
         cancelarEstado = canalEventos.assinar("encontro.estado", (dados) => {
           if (ativo && ehVisaoValida(dados)) {
-            ganchos.aoRecuperar();
-            ganchos.aoReceber(dados);
+            ganchosMonitorados.aoRecuperar();
+            ganchosMonitorados.aoReceber(dados);
           }
         });
         cancelarReconexao = canalEventos.aoReconectar(() => {
@@ -219,6 +241,7 @@ function criarTransporteDoEncontro(
       },
       parar() {
         ativo = false;
+        aguardandoPar = false;
         etagAtual = null;
         desligarFallbackPolling();
         cancelarEstado?.();
@@ -315,7 +338,9 @@ export function useEncontro({
     estado.tela === "convite" || estado.tela === "montagem" ? (estado.visao.parceiro?.nome ?? null) : null;
 
   useEffect(() => {
-    parceiroRef.current = nomeParceiro;
+    if (nomeParceiro !== null) {
+      parceiroRef.current = nomeParceiro;
+    }
   }, [nomeParceiro]);
 
   useEvento<unknown>(

@@ -99,14 +99,26 @@ function Harness({
   canalEventos: Canal;
   aoNavegar: (caminho: string) => void;
 }) {
-  const { estado } = useEncontro({
+  const { sessao, estado } = useEncontro({
     cenario: cenarioDoTerraco(),
     api,
     canalEventos,
     aoNavegar,
   });
   const versao = estado.tela === "montagem" ? estado.visao.versao : -1;
-  return <span data-testid="versao">{String(versao)}</span>;
+  return (
+    <div>
+      <span data-testid="versao">{String(versao)}</span>
+      <button
+        type="button"
+        onClick={() => {
+          void sessao.responderEncerramento(true);
+        }}
+      >
+        Aceitar
+      </button>
+    </div>
+  );
 }
 
 afterEach(() => {
@@ -185,5 +197,59 @@ describe("useEncontro", () => {
       emitir("encontro.encerrado", { encontroId: "enc-1", motivo: "DENUNCIA", decisao: false });
     });
     expect(aoNavegar).toHaveBeenCalledWith("/encontrar?aviso=denuncia");
+  });
+
+  it("aguardandoParMantemPollingAteMontagem", async () => {
+    vi.useFakeTimers();
+    const esperando: Visao = { ...visaoBase(0), fase: "AGUARDANDO_PAR", parceiro: null };
+    const entrando: Visao = visaoBase(1);
+    const obterSala = vi
+      .fn<ApiDoCenario["obterSala"]>()
+      .mockResolvedValueOnce({ naoMudou: false, visao: esperando, etag: '"e0"' })
+      .mockResolvedValueOnce({ naoMudou: false, visao: entrando, etag: '"e1"' });
+    const api: ApiDoCenario = {
+      ...apiFalsa({ naoMudou: false, visao: esperando, etag: '"e0"' }),
+      obterSala,
+    };
+    const { canal } = canalControlavel("conectado");
+
+    render(<Harness api={api} canalEventos={canal} aoNavegar={vi.fn()} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(obterSala).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_050);
+    });
+    expect(obterSala).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("versao")).toHaveTextContent(/^1$/);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(obterSala).toHaveBeenCalledTimes(2);
+  });
+
+  it("responderEncerramentoMantemApelidoDoParNaNavegacao", async () => {
+    const responderEncerramento = vi.fn().mockResolvedValue({ naoMudou: true, visao: null, etag: null });
+    const api: ApiDoCenario = {
+      ...apiFalsa({ naoMudou: false, visao: visaoBase(1), etag: '"e1"' }),
+      responderEncerramento,
+    };
+    const { canal, emitir } = canalControlavel("conectado");
+    const aoNavegar = vi.fn();
+
+    render(<Harness api={api} canalEventos={canal} aoNavegar={aoNavegar} />);
+    expect(await screen.findByTestId("versao")).toHaveTextContent(/^1$/);
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Aceitar" }).click();
+      await Promise.resolve();
+    });
+    act(() => {
+      emitir("encontro.encerrado", { encontroId: "enc-1", motivo: "ACORDO", decisao: true });
+    });
+    expect(aoNavegar).toHaveBeenCalledWith("/encontros/enc-1/decisao?par=Bia");
   });
 });
