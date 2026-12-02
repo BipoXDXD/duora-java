@@ -34,6 +34,14 @@ class ArquiteturaTest {
   @ArchTest static final ArchRule sdkDaAwsSoNaInfra = RegrasDeArquitetura.sdkDaAwsSoNaInfra(RAIZ);
 
   @ArchTest
+  static final ArchRule jpaSoNaInfraDosModulosAutorizados =
+      RegrasDeArquitetura.jpaSoNaInfraDosModulosAutorizados(RAIZ);
+
+  @ArchTest
+  static final ArchRule entidadesJpaNaoVazamDaInfra =
+      RegrasDeArquitetura.entidadesJpaNaoVazamDaInfra(RAIZ);
+
+  @ArchTest
   static final ArchRule dominioJavaPuro =
       RegrasDeArquitetura.dominioJavaPuro(RAIZ).allowEmptyShould(false);
 
