@@ -59,6 +59,24 @@ jobs:
         run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
         run: ./mvnw -B verify
+      - name: Restaurar o cache do maven-failsafe-plugin
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/apache/maven/plugins/maven-failsafe-plugin
+          key: maven-failsafe-plugin-${{ hashFiles('pom.xml') }}
+      - name: Pré-aquecer maven-failsafe-plugin no cache Maven
+        run: |
+          for tentativa in 1 2 3; do
+            if ./mvnw -B -q -Pe2e org.apache.maven.plugins:maven-failsafe-plugin:help -Ddetail=false; then
+              break
+            fi
+            if [ "$tentativa" -eq 3 ]; then
+              exit 1
+            fi
+            atraso=$((tentativa * 15))
+            echo "Tentativa $tentativa falhou; aguardando ${atraso}s antes de tentar novamente..." >&2
+            sleep "$atraso"
+          done
       # O Node é o que o verify acabou de baixar (ou restaurar do cache) em frontend/node.
       - name: Testar os scripts do Android (node --test)
         run: frontend/node/node --test 'scripts/android/*.test.mjs'
@@ -229,9 +247,9 @@ jobs:
     name: Jornadas no navegador (${{ matrix.navegador }})
     needs: verify
     runs-on: ubuntu-24.04
-    # Firefox levou 18m46 só no Maven e foi cortado ao publicar os artefatos em 20min.
-    # Os 30min cobrem setup, execução completa e publicação nos três motores.
-    timeout-minutes: 30
+    # Firefox levou 18m46 só no Maven e foi cortado ao publicar os artefatos em 20min;
+    # 45min cobrem setup (inclusive oscilações do espelho Ubuntu no WebKit), execução e publicação.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -243,6 +261,11 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - name: Restaurar o cache do maven-failsafe-plugin
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/apache/maven/plugins/maven-failsafe-plugin
+          key: maven-failsafe-plugin-${{ hashFiles('pom.xml') }}
       - name: Calcular as chaves de cache do front (versões do pom.xml e lockfile)
         id: front
         run: scripts/ci/versoes-do-front.sh
