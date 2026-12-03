@@ -32,6 +32,10 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - name: Configurar espelho do Maven Central (evita HTTP 429 no CI)
+        run: |
+          mkdir -p ~/.m2
+          cp scripts/ci/maven-mirror.xml ~/.m2/settings.xml
       - name: Calcular as chaves de cache do front (versões do pom.xml e lockfile)
         id: front
         run: scripts/ci/versoes-do-front.sh
@@ -118,6 +122,10 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - name: Configurar espelho do Maven Central (evita HTTP 429 no CI)
+        run: |
+          mkdir -p ~/.m2
+          cp scripts/ci/maven-mirror.xml ~/.m2/settings.xml
       - name: Calcular as chaves de cache do front
         id: front
         run: scripts/ci/versoes-do-front.sh
@@ -261,6 +269,10 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - name: Configurar espelho do Maven Central (evita HTTP 429 no CI)
+        run: |
+          mkdir -p ~/.m2
+          cp scripts/ci/maven-mirror.xml ~/.m2/settings.xml
       - name: Restaurar o cache do maven-failsafe-plugin
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
