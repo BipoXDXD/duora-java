@@ -3,6 +3,7 @@ package bipotheking.net.duora.sala;
 import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaResumo;
+import bipotheking.net.duora.conta.ContaSuspensa;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.pareamento.Candidato;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -148,6 +150,11 @@ public class Fila {
             .filter(saida -> !saida.deTeste())
             .ifPresent(saida ->
                 esperas.registrar(Espera.concluida(saida.entrouEm(), relogio.instant(), false))));
+  }
+
+  @EventListener
+  void aoSuspender(ContaSuspensa evento) {
+    repositorio.remover(evento.conta());
   }
 
   /** O estado da conta na fila; vazio se ela não está. */

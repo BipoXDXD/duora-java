@@ -164,9 +164,9 @@ describe("criarRotas", () => {
     const caminhos = caminhosDasRotas(raiz?.children ?? []);
 
     expect(caminhos.filter((caminho) => !caminho.includes(":"))).toEqual([...CAMINHOS_DA_CASCA]);
-    expect(
-      caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:[^/]+$/, "")),
-    ).toEqual([...PREFIXOS_DA_CASCA]);
+    expect(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))).toEqual([
+      ...PREFIXOS_DA_CASCA,
+    ]);
   });
 
   it("encontrarAnonimoVaiParaEntrar", async () => {

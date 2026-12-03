@@ -21,6 +21,8 @@ import { Resultado } from "./Resultado";
 export interface PropsPainel {
   estado: EstadoDaSessao;
   acesso?: "conta" | "legado";
+  /** No layout completo de TelaDoEncontro, foto, cronômetro e sair ficam no cabeçalho do encontro. */
+  mostrarCabecalho?: boolean;
   /** O #aviso fica vazio no JSX: quem escreve nele é o criarAviso, por esta ref (uma mutação por aviso). */
   refAviso: Ref<HTMLParagraphElement>;
   acoes: AcoesDaSessao;
@@ -146,7 +148,7 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
 }
 
 /** No celular a ordem muda (deitado, o painel rola sozinho, ao lado da cena): par e aviso, instrução, a tela (ou as peças), o resultado, o que falta e as ações. */
-export function Painel({ refAviso, ...props }: PropsPainel) {
+export function Painel({ refAviso, mostrarCabecalho = true, ...props }: PropsPainel) {
   const { visaoDoPar, instrucao, conteudo } = telaDaVez(props);
   return (
     <main
@@ -155,7 +157,7 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
     >
       {/* O status logo abaixo dos nomes: o que o outro fez aparece onde se olha para saber dele. */}
       <div className="par-e-aviso grid gap-(--e-2) celular:order-0 celular-deitado:order-0">
-        {visaoDoPar && <Par visao={visaoDoPar} acesso={props.acesso} />}
+        {visaoDoPar && <Par visao={visaoDoPar} acesso={props.acesso} mostrarFoto={mostrarCabecalho} />}
         <p
           ref={refAviso}
           className="aviso m-0 min-h-[1.5em] text-verde-agua data-[tipo=erro]:text-coral"
@@ -165,11 +167,13 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
         ></p>
         {props.acesso === "conta" && visaoDoPar && (
           <>
-            <Cronometro
-              key={visaoDoPar.voce.assento}
-              encontro={visaoDoPar.encontro}
-              aoAvisar={props.aoAvisar ?? SEM_AVISO}
-            />
+            {mostrarCabecalho && (
+              <Cronometro
+                key={visaoDoPar.voce.assento}
+                encontro={visaoDoPar.encontro}
+                aoAvisar={props.aoAvisar ?? SEM_AVISO}
+              />
+            )}
             <PedidoDeEncerrar
               pedido={visaoDoPar.encontro?.pedidoDeEncerrar}
               nomeParceiro={visaoDoPar.parceiro?.nome ?? null}
@@ -207,7 +211,12 @@ export function Painel({ refAviso, ...props }: PropsPainel) {
                 {props.estado.enviando === "pedir-encerramento" ? "Enviando…" : "Pedir para encerrar"}
               </button>
             )}
-          <SairDoEncontro enviando={props.estado.enviando === "sair"} aoConfirmar={() => void props.acoes.encerrar()} />
+          {mostrarCabecalho && (
+            <SairDoEncontro
+              enviando={props.estado.enviando === "sair"}
+              aoConfirmar={() => void props.acoes.encerrar()}
+            />
+          )}
         </div>
       )}
       {props.estado.tela !== "montagem" && (

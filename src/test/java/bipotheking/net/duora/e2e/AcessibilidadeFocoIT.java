@@ -54,7 +54,14 @@ import org.springframework.test.annotation.DirtiesContext;
 // @DirtiesContext encerra o contexto; o limite real de encontros permanece; o teardown devolve só
 // as vagas da própria jornada.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "duora.eventos.batimento=500ms",
+      "duora.eventos.coordenacao=250ms",
+      "duora.encontros.presenca.habilitada=true",
+      "duora.encontros.presenca.intervalo=500ms"
+    })
 @Import(AcessibilidadeFocoIT.RelogioConfig.class)
 @ExtendWith(NavegadorExtension.class)
 class AcessibilidadeFocoIT {
@@ -228,8 +235,9 @@ class AcessibilidadeFocoIT {
   void lugarRecusadoPeloServidorLevaOFocoAoPrimeiroLugarLivre(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
+    semEventosSse(bruno);
     entrarEmPar(ana, bruno, raiz(porta));
-    reterConsultas(bruno);
+    bloquearConsultas(bruno);
     ana.colocar(TELESCOPIO, C1, ANA);
     Locator c1 = bruno.lugarLivre(BANCO, C1);
     bruno.tabularAte(bruno.itemDoInventario(BANCO));
@@ -246,6 +254,7 @@ class AcessibilidadeFocoIT {
   void consultaQueChegaDepoisDaRecusaMantemOFocoNumLugarLivre(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
+    semEventosSse(bruno);
     entrarEmPar(ana, bruno, raiz(porta));
     List<Route> consultasRetidas = reterConsultas(bruno);
     ana.colocar(TELESCOPIO, C1, ANA);
@@ -264,12 +273,13 @@ class AcessibilidadeFocoIT {
   void lugarRecusadoSemOutroLugarLivreLevaOFocoAPecaNoInventario(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
+    semEventosSse(bruno);
     entrarEmPar(ana, bruno, raiz(porta));
     // O banco já está em C2: o único outro lugar do centro é C1, que Ana ocupa sem Bruno ver.
     bruno.colocar(BANCO, C2, BRUNO);
     // Ana precisa ver o banco antes de agir; senão coloca com versão obsoleta e o servidor recusa.
     assertThat(ana.pecaNoTerraco(BANCO, BRUNO, C2)).isVisible();
-    reterConsultas(bruno);
+    bloquearConsultas(bruno);
     ana.colocar(TELESCOPIO, C1, ANA);
     bruno.itemDoInventario(BANCO).focus();
     bruno.page().keyboard().press("Enter");
@@ -427,6 +437,22 @@ class AcessibilidadeFocoIT {
   }
 
   // ------------------------------------------------------------ apoio
+
+  private static void semEventosSse(TerracoPagina pagina) {
+    pagina.page().route("**/api/eventos", Route::abort);
+  }
+
+  private static void bloquearConsultas(TerracoPagina pagina) {
+    pagina
+        .page()
+        .route(
+            "**/api/encontro",
+            rota -> {
+              if (!"GET".equals(rota.request().method())) {
+                rota.resume();
+              }
+            });
+  }
 
   /** Bruno para de consultar a sala: continua vendo a cena de antes da jogada de Ana. */
   private static List<Route> reterConsultas(TerracoPagina pagina) {

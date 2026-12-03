@@ -13,6 +13,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.Entity;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -92,6 +93,41 @@ public final class RegrasDeArquitetura {
         .should()
         .dependOnClassesThat()
         .resideInAPackage("software.amazon..")
+        .allowEmptyShould(false);
+  }
+
+  /**
+   * ADR 0012: JPA, Hibernate e Spring Data JPA ficam confinados à {@code infra/} dos módulos novos
+   * autorizados ({@code chat}, {@code moderacao}, {@code conexao}), sem vazar para domínio, API
+   * pública, controllers web nem módulos consolidados em {@code JdbcClient}.
+   */
+  public static ArchRule jpaSoNaInfraDosModulosAutorizados(String raiz) {
+    return noClasses()
+        .that()
+        .resideInAPackage(raiz + "..")
+        .and()
+        .resideOutsideOfPackages(
+            raiz + ".chat.infra..", raiz + ".moderacao.infra..", raiz + ".conexao.infra..")
+        .should()
+        .dependOnClassesThat()
+        .resideInAnyPackage(
+            "jakarta.persistence..", "org.hibernate..", "org.springframework.data.jpa..")
+        .allowEmptyShould(false);
+  }
+
+  /**
+   * ADR 0012: entidades {@code @Entity} não vazam para fora de {@code infra/} — nem para
+   * controllers {@code web/} nem para a API pública do próprio módulo.
+   */
+  public static ArchRule entidadesJpaNaoVazamDaInfra(String raiz) {
+    return noClasses()
+        .that()
+        .resideInAPackage(raiz + "..")
+        .and()
+        .resideOutsideOfPackage("..infra..")
+        .should()
+        .dependOnClassesThat()
+        .areAnnotatedWith(Entity.class)
         .allowEmptyShould(false);
   }
 

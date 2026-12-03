@@ -73,6 +73,28 @@ class RegrasDeArquiteturaTest {
         .allSatisfy(v -> assertThat(v).contains("modulod.Ida", "moduloe.Volta"));
   }
 
+  @Test
+  void jpaSoNaInfraDosModulosAutorizadosMorde() {
+    List<String> detalhes = violacoes(RegrasDeArquitetura.jpaSoNaInfraDosModulosAutorizados(RAIZ));
+
+    assertThat(detalhes)
+        .anySatisfy(v -> assertThat(v).contains("moduloc.infra.EntidadeJpaForaDosAutorizados"))
+        .anySatisfy(v -> assertThat(v).contains("chat.UsaJpaNaRaiz"))
+        .noneSatisfy(v -> assertThat(v).contains("chat.infra.EntidadeDeChat"));
+  }
+
+  @Test
+  void entidadesJpaNaoVazamDaInfraMorde() {
+    List<String> detalhes = violacoes(RegrasDeArquitetura.entidadesJpaNaoVazamDaInfra(RAIZ));
+
+    assertThat(detalhes)
+        .isNotEmpty()
+        .allSatisfy(v ->
+            assertThat(v)
+                .contains("chat.web.ControladorComEntidadeJpa", "chat.infra.EntidadeDeChat")
+                .doesNotStartWith("Class <" + RAIZ + ".chat.infra.EntidadeDeChat>"));
+  }
+
   private List<String> violacoes(ArchRule regra) {
     return regra.evaluate(exemplos).getFailureReport().getDetails();
   }

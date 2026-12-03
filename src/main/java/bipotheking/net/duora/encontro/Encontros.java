@@ -7,6 +7,7 @@ import bipotheking.net.duora.encontro.RepositorioDeSalas.Registro;
 import bipotheking.net.duora.encontro.RetratoGravado.ParticipanteGravado;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoConvidado;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.AguardandoPresenca;
+import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.EmAndamento;
 import bipotheking.net.duora.encontro.dominio.FaseDoEncontro.Encerrado;
 import bipotheking.net.duora.encontro.dominio.RetratoDoEncontro;
 import bipotheking.net.duora.eventos.CanalDeEventos;
@@ -26,6 +27,7 @@ import bipotheking.net.duora.sala.AberturaDeEncontro;
 import bipotheking.net.duora.sala.CodigoSala;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -38,6 +40,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -68,6 +73,8 @@ class Encontros {
   private final GeradorDeIds geradorDeIds;
   private final @Nullable CanalDeEventos canal;
   private final @Nullable ApplicationEventPublisher eventos;
+  private final ConcurrentMap<String, Map<Assento, Boolean>> presencaObservada =
+      new ConcurrentHashMap<>();
 
   @Autowired
   Encontros(
@@ -163,6 +170,8 @@ class Encontros {
   }
 
   private record Resposta<T>(@Nullable T valor, @Nullable ErroApi erro) {}
+
+  private record ResultadoConsulta(Optional<Visao> visao, @Nullable Envio efemero) {}
 
   /** Exige transação do orquestrador, antes de ele travar fila/histórico. */
   void travarEstado() {
@@ -350,7 +359,8 @@ class Encontros {
               .porId(salaId)
               .filter(g -> g.encerradoEm().isEmpty())
               .orElseThrow(CodigoSala.ENCONTRO_INEXISTENTE::erro);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
       Encontro.Reivindicacao reivindicacao = encontro.reivindicar(conta, Segredos.resumo(token));
@@ -364,13 +374,64 @@ class Encontros {
   }
 
   Optional<Visao> consultar(ContaId conta) {
-    return executar(agora ->
-        localizarV80(conta, agora)
-            .flatMap(gravado -> {
-              encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-              Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
-              return restaurarV80(gravado, presencas, agora, true).consultarSomenteLeitura(conta);
-            }));
+    ResultadoConsulta resultado =
+        executar(agora ->
+            localizarV80(conta, agora)
+                .map(gravado -> {
+                  Map<Assento, Presenca> presencasAntes = encontrosRepo.presencas(gravado.id());
+                  Optional<ParticipanteGravado> proprio = participanteDaConta(gravado, conta);
+                  boolean voltouDeAusencia =
+                      proprio
+                          .map(p -> {
+                            Presenca antes = presencasAntes.get(p.assento());
+                            return antes != null
+                                && antes.chegouEm().isPresent()
+                                && !contatoRecente(antes, agora);
+                          })
+                          .orElse(false);
+                  encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+                  Map<Assento, Presenca> presencasDepois =
+                      presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
+                  Optional<Visao> visao =
+                      restaurarV80(gravado, presencasDepois, agora, true)
+                          .consultarSomenteLeitura(conta);
+                  Envio efemero = null;
+                  if (voltouDeAusencia
+                      && canal != null
+                      && gravado.retrato().participantes().size() == 2) {
+                    ParticipanteGravado eu = proprio.orElseThrow();
+                    ParticipanteGravado outro =
+                        gravado.retrato().participantes().get(eu.assento().parceiro());
+                    if (outro != null) {
+                      Presenca presencaOutro = presencasDepois.get(outro.assento());
+                      boolean outroConectado = contatoRecente(presencaOutro, agora);
+                      presencaObservada.put(
+                          gravado.id(),
+                          Map.of(
+                              Assento.A,
+                              eu.assento() == Assento.A || outroConectado,
+                              Assento.B,
+                              eu.assento() == Assento.B || outroConectado));
+                      if (presencaOutro != null
+                          && presencaOutro.chegouEm().isPresent()
+                          && outroConectado) {
+                        efemero =
+                            restaurarV80(gravado, presencasDepois, agora, false)
+                                .consultarSomenteLeitura(outro.conta())
+                                .map(visaoDoOutro ->
+                                    new Envio(
+                                        outro.conta(), new Evento("encontro.estado", visaoDoOutro)))
+                                .orElse(null);
+                      }
+                    }
+                  }
+                  return new ResultadoConsulta(visao, efemero);
+                })
+                .orElseGet(() -> new ResultadoConsulta(Optional.empty(), null)));
+    if (canal != null && resultado.efemero() != null) {
+      canal.publicarEfemero(resultado.efemero().para(), resultado.efemero().evento());
+    }
+    return resultado.visao();
   }
 
   /**
@@ -382,12 +443,98 @@ class Encontros {
     return encontrosRepo
         .ativoDe(conta)
         .flatMap(g -> {
-          Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+          Map<Assento, Presenca> presencas =
+              presencasComSse(g, encontrosRepo.presencas(g.id()), agora);
           if (g.encerradoEm().isPresent() || prazoVencido(g, presencas, agora) != null) {
             return Optional.empty();
           }
           return restaurarV80(g, presencas, agora, false).consultarSomenteLeitura(conta);
         });
+  }
+
+  Optional<ConsultaDeEncontros.EncontroResumo> resumoPorId(String id) {
+    return encontrosRepo.porId(id).map(this::toResumo);
+  }
+
+  private ConsultaDeEncontros.EncontroResumo toResumo(EncontroGravado gravado) {
+    List<ContaId> participantes =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    Map<Assento, Presenca> presencas = encontrosRepo.historicoPresencas(gravado.id());
+    boolean ambosChegaram =
+        presencas.size() == 2
+            && presencas.values().stream().allMatch(p -> p.chegouEm().isPresent());
+    boolean chegouEmAndamento =
+        "EM_ANDAMENTO".equals(gravado.retrato().faseDoEncontro())
+            || gravado.retrato().faseNativa().filter(EmAndamento.class::isInstance).isPresent()
+            || ambosChegaram
+            || gravado
+                .motivo()
+                .filter(m -> "TEMPO_ESGOTADO".equals(m) || "ACORDO".equals(m))
+                .isPresent();
+    return new ConsultaDeEncontros.EncontroResumo(
+        gravado.id(),
+        participantes,
+        chegouEmAndamento,
+        gravado.encerradoEm().orElse(null),
+        gravado.motivo().orElse(null));
+  }
+
+  SituacaoDoEncontro situacaoParaChat(ContaId conta) {
+    return situacaoParaChat(conta, false);
+  }
+
+  SituacaoDoEncontro situacaoParaChatCompartilhada(ContaId conta) {
+    SituacaoDoEncontro previa = situacaoParaChat(conta, false);
+    if (!(previa instanceof SituacaoDoEncontro.EmAndamento)) {
+      return previa;
+    }
+    return situacaoParaChat(conta, true);
+  }
+
+  private SituacaoDoEncontro situacaoParaChat(ContaId conta, boolean travaCompartilhada) {
+    Instant agora = tempo.agora();
+    Optional<EncontroGravado> encontrado =
+        travaCompartilhada
+            ? encontrosRepo.ativoDeParaLeituraCompartilhada(conta)
+            : encontrosRepo.ativoDe(conta);
+    if (encontrado.isEmpty()) {
+      return encontrosRepo.existeEncerradoRecente(conta, agora.minus(Duration.ofHours(24)))
+          ? new SituacaoDoEncontro.SemChat()
+          : new SituacaoDoEncontro.ForaDeEncontro();
+    }
+    EncontroGravado gravado = encontrado.get();
+    Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+    Encerrado fim = prazoVencido(gravado, presencas, agora);
+    if (fim != null) {
+      if (travaCompartilhada && TransactionSynchronizationManager.isActualTransactionActive()) {
+        // Evita abrir REQUIRES_NEW enquanto T1 ainda segura FOR SHARE na linha de encontro.
+        TransactionSynchronizationManager.registerSynchronization(
+            new TransactionSynchronization() {
+              @Override
+              public void afterCompletion(int status) {
+                expirarIsolado(gravado, presencas, fim, agora);
+              }
+            });
+      } else {
+        expirarIsolado(gravado, presencas, fim, agora);
+      }
+      return new SituacaoDoEncontro.SemChat();
+    }
+    RetratoDoEncontro retrato =
+        Encontro.retratoParaPrazo(gravado, presencas, limitesDoEncontro, agora);
+    if (!(retrato.fase() instanceof EmAndamento)) {
+      return new SituacaoDoEncontro.SemChat();
+    }
+    List<ContaId> participantes =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    boolean imagensHabilitadas =
+        gravado.retrato().consentimentoDeImagens().containsAll(Set.of(Assento.A, Assento.B));
+    return new SituacaoDoEncontro.EmAndamento(
+        UUID.fromString(gravado.id()), participantes, imagensHabilitadas);
   }
 
   Visao colocar(
@@ -444,11 +591,18 @@ class Encontros {
       EncontroGravado gravado =
           localizarV80(conta, agora).orElseThrow(CodigoEncontro.FORA_DE_ENCONTRO::erro);
       encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       Assento assento = encontro.entrarComConta(conta);
       return encontro.responderPedido(assento, aceitou);
     });
+  }
+
+  Visao consentirImagens(ContaId conta, @Nullable Boolean aceito) {
+    boolean aceitou = obrigatorio(aceito);
+    return comConta(
+        conta, cenario -> (encontro, assento) -> encontro.consentirImagens(assento, aceitou));
   }
 
   void sair(ContaId conta) {
@@ -475,17 +629,106 @@ class Encontros {
     });
   }
 
+  void encerrarAtivoDoPar(
+      ContaId quem,
+      ContaId outro,
+      bipotheking.net.duora.encontro.dominio.MotivoEncerramento motivo) {
+    executar(agora -> {
+      localizarV80(quem, agora)
+          .filter(gravado ->
+              gravado.retrato().participantes().values().stream()
+                  .anyMatch(p -> p.conta().equals(outro)))
+          .ifPresent(gravado -> {
+            Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+            Encontro encontro = restaurarV80(gravado, presencas, agora, true);
+            encontro.encerrarPor(quem, motivo);
+          });
+      return null;
+    });
+  }
+
   void verificarTempo(String encontroId) {
     executar(agora -> {
       encontrosRepo
           .porId(encontroId)
           .filter(g -> g.encerradoEm().isEmpty())
           .ifPresent(g -> {
-            Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+            Map<Assento, Presenca> presencas =
+                presencasComSse(g, encontrosRepo.presencas(g.id()), agora);
             restaurarV80(g, presencas, agora, true).verificarTempo();
           });
       return null;
     });
+  }
+
+  void verificarPresenca() {
+    if (canal == null) {
+      return;
+    }
+    Instant agora = tempo.agora();
+    List<EncontroGravado> abertos = encontrosRepo.abertos();
+    Set<String> idsAbertos = new HashSet<>();
+    for (EncontroGravado aberto : abertos) {
+      idsAbertos.add(aberto.id());
+    }
+    presencaObservada.keySet().retainAll(idsAbertos);
+    if (abertos.isEmpty()) {
+      return;
+    }
+    List<ContaId> todasContas = new ArrayList<>();
+    for (EncontroGravado gravado : abertos) {
+      Map<Assento, ParticipanteGravado> participantes = gravado.retrato().participantes();
+      if (participantes.size() == 2) {
+        ParticipanteGravado pA = participantes.get(Assento.A);
+        ParticipanteGravado pB = participantes.get(Assento.B);
+        if (pA != null && pB != null) {
+          todasContas.add(pA.conta());
+          todasContas.add(pB.conta());
+        }
+      }
+    }
+    Set<ContaId> conectadasSse = todasContas.isEmpty() ? Set.of() : canal.conectadas(todasContas);
+    for (EncontroGravado gravado : abertos) {
+      Map<Assento, ParticipanteGravado> participantes = gravado.retrato().participantes();
+      ParticipanteGravado pA = participantes.get(Assento.A);
+      ParticipanteGravado pB = participantes.get(Assento.B);
+      if (participantes.size() != 2 || pA == null || pB == null) {
+        continue;
+      }
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Presenca presencaA = presencas.get(Assento.A);
+      Presenca presencaB = presencas.get(Assento.B);
+      if (presencaA == null
+          || presencaA.chegouEm().isEmpty()
+          || presencaB == null
+          || presencaB.chegouEm().isEmpty()
+          || prazoVencido(gravado, presencas, agora) != null) {
+        continue;
+      }
+      boolean conectadoA = conectadasSse.contains(pA.conta()) || contatoRecente(presencaA, agora);
+      boolean conectadoB = conectadasSse.contains(pB.conta()) || contatoRecente(presencaB, agora);
+      Map<Assento, Boolean> anterior =
+          presencaObservada.getOrDefault(gravado.id(), Map.of(Assento.A, true, Assento.B, true));
+      boolean anteriorA = Boolean.TRUE.equals(anterior.get(Assento.A));
+      boolean anteriorB = Boolean.TRUE.equals(anterior.get(Assento.B));
+      presencaObservada.put(gravado.id(), Map.of(Assento.A, conectadoA, Assento.B, conectadoB));
+      if ((conectadoB == anteriorB || !conectadoA) && (conectadoA == anteriorA || !conectadoB)) {
+        continue;
+      }
+      Map<Assento, Presenca> comSse = presencasComSse(gravado, presencas, agora, conectadasSse);
+      if (conectadoB != anteriorB && conectadoA) {
+        restaurarV80(gravado, comSse, agora, false)
+            .consultarSomenteLeitura(pA.conta())
+            .ifPresent(visaoDeA ->
+                canal.publicarEfemero(pA.conta(), new Evento("encontro.estado", visaoDeA)));
+      }
+      if (conectadoA != anteriorA && conectadoB) {
+        restaurarV80(gravado, comSse, agora, false)
+            .consultarSomenteLeitura(pB.conta())
+            .ifPresent(visaoDeB ->
+                canal.publicarEfemero(pB.conta(), new Evento("encontro.estado", visaoDeB)));
+      }
+    }
   }
 
   Visao colocar(
@@ -790,11 +1033,75 @@ class Encontros {
       Cenario cenario = cenario(gravado.cenarioId());
       BiFunction<Encontro, Assento, Visao> acao = preparar.apply(cenario);
       encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       Assento assento = encontro.entrarComConta(conta);
       return acao.apply(encontro, assento);
     });
+  }
+
+  private Map<Assento, Presenca> presencasComSse(
+      EncontroGravado gravado, Map<Assento, Presenca> presencas, Instant agora) {
+    if (canal == null) {
+      return presencas;
+    }
+    List<ContaId> contas =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    if (contas.isEmpty()) {
+      return presencas;
+    }
+    return presencasComSse(gravado, presencas, agora, canal.conectadas(contas));
+  }
+
+  private Map<Assento, Presenca> presencasComSse(
+      EncontroGravado gravado,
+      Map<Assento, Presenca> presencas,
+      Instant agora,
+      Set<ContaId> conectadasSse) {
+    if (conectadasSse.isEmpty()) {
+      return presencas;
+    }
+    Map<Assento, Presenca> resultado = new EnumMap<>(Assento.class);
+    resultado.putAll(presencas);
+    boolean alterou = false;
+    for (ParticipanteGravado p : gravado.retrato().participantes().values()) {
+      if (!conectadasSse.contains(p.conta())) {
+        continue;
+      }
+      Presenca existente = presencas.get(p.assento());
+      Optional<Instant> chegouEm = existente != null ? existente.chegouEm() : Optional.empty();
+      Instant ultimo =
+          existente != null && existente.ultimoContato().isPresent()
+              ? (existente.ultimoContato().get().isAfter(agora)
+                  ? existente.ultimoContato().get()
+                  : agora)
+              : agora;
+      if (existente == null
+          || existente.ultimoContato().isEmpty()
+          || !existente.ultimoContato().get().equals(ultimo)) {
+        resultado.put(p.assento(), new Presenca(p.assento(), chegouEm, Optional.of(ultimo)));
+        alterou = true;
+      }
+    }
+    return alterou ? Map.copyOf(resultado) : presencas;
+  }
+
+  private boolean contatoRecente(@Nullable Presenca presenca, Instant agora) {
+    return presenca != null
+        && presenca
+            .ultimoContato()
+            .map(contato -> agora.isBefore(contato.plus(limites.presenca())))
+            .orElse(false);
+  }
+
+  private static Optional<ParticipanteGravado> participanteDaConta(
+      EncontroGravado gravado, ContaId conta) {
+    return gravado.retrato().participantes().values().stream()
+        .filter(p -> conta.equals(p.conta()))
+        .findFirst();
   }
 
   private Optional<EncontroGravado> localizarV80(ContaId conta, Instant agora) {
@@ -827,7 +1134,7 @@ class Encontros {
             LOG.debug("Encontro {} já atualizado durante expiração", gravado.id(), conflito);
           }
         };
-    if (transacaoIsolada != null && TransactionSynchronizationManager.isActualTransactionActive()) {
+    if (transacaoIsolada != null) {
       transacaoIsolada.executeWithoutResult(status -> persistir.run());
     } else {
       persistir.run();

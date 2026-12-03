@@ -145,6 +145,21 @@ class ContasJdbc implements RepositorioDeContas {
         == 1;
   }
 
+  @Override
+  public boolean suspender(ContaId id) {
+    return jdbc.sql(
+                """
+                update conta set estado = :suspensa
+                where id = :id and estado in (:aguardando, :ativa)
+                """)
+            .param("suspensa", EstadoConta.SUSPENSA.name())
+            .param("id", id.valor())
+            .param("aguardando", EstadoConta.AGUARDANDO_VERIFICACAO.name())
+            .param("ativa", EstadoConta.ATIVA.name())
+            .update()
+        == 1;
+  }
+
   private static Conta conta(ResultSet rs) throws SQLException {
     String email = rs.getString("email");
     return new Conta(

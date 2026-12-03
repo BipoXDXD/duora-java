@@ -344,6 +344,18 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
   }
 
   @Override
+  public Optional<EncontroGravado> ativoDeParaLeituraCompartilhada(ContaId conta) {
+    exigirTransacao();
+    Objects.requireNonNull(conta);
+    return jdbc.sql(
+            COLUNAS_CONTA
+                + " where p.conta_id = :conta and p.ativo and e.encerrado_em is null for share of e")
+        .param("conta", conta.valor())
+        .query(this::ler)
+        .optional();
+  }
+
+  @Override
   public Optional<EncontroGravado> porConvite(String conviteResumo) {
     Objects.requireNonNull(conviteResumo);
     return jdbc.sql(COLUNAS + " where convite_resumo = :resumo and encerrado_em is null")
@@ -401,6 +413,28 @@ public class RepositorioDeEncontrosJdbc implements RepositorioDeEncontros {
                 """)
             .param("uma", uma.valor())
             .param("outra", outra.valor())
+            .param("limite", utc(limiteEncerramento))
+            .query(Boolean.class)
+            .single());
+  }
+
+  @Override
+  public boolean existeEncerradoRecente(ContaId conta, Instant limiteEncerramento) {
+    Objects.requireNonNull(conta);
+    Objects.requireNonNull(limiteEncerramento);
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                """
+                select exists (
+                  select 1
+                  from participante_encontro p
+                  join encontro e on e.id = p.encontro_id
+                  where p.conta_id = :conta
+                    and e.encerrado_em is not null
+                    and e.encerrado_em >= :limite
+                )
+                """)
+            .param("conta", conta.valor())
             .param("limite", utc(limiteEncerramento))
             .query(Boolean.class)
             .single());

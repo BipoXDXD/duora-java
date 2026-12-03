@@ -34,7 +34,7 @@ public enum CodigoEncontro implements CodigoDeErro {
     return titulo;
   }
 
-  ErroDeNegocio erro() {
+  public ErroDeNegocio erro() {
     return new ErroDeNegocio(this, mensagem);
   }
 }

@@ -18,6 +18,7 @@ import com.microsoft.playwright.options.ReducedMotion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -100,7 +101,7 @@ class RevelacaoIT {
   void somLigadoParaQuandoAnaSaiDoTerraco(Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
-    EncontroDaContaPagina encontroDaAna = entrarEmPar(ana, bruno, raiz(porta));
+    entrarEmPar(ana, bruno, raiz(porta));
 
     Locator som = ana.botao("Som");
     som.click();
@@ -108,12 +109,9 @@ class RevelacaoIT {
     ana.page().waitForFunction("() => window.__sonda.fontes.some((f) => f.loop && f.iniciada)");
 
     ana.sairDoTerraco();
-    assertThat(encontroDaAna.tituloEncerrado()).isVisible();
-    ana.page()
-        .waitForFunction(
-            "() => window.__sonda.fontes.filter((f) => f.loop).every((f) => f.parada)");
-    // O botão fica oculto com a montagem (fora da árvore acessível): confere pelo id.
-    assertThat(ana.page().locator("#som")).hasAttribute("aria-pressed", "false");
+    assertThat(ana.page()).hasURL(Pattern.compile("/encontros/.+/decisao"));
+    assertThat(ana.page().locator("#som")).hasCount(0);
+    assertThat(EncontroPagina.de(ana).tituloDecisao()).isVisible();
   }
 
   private void revelarComTelescopioEmC1(TerracoPagina ana, TerracoPagina bruno) {

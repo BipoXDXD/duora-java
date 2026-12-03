@@ -50,7 +50,7 @@ public class RotasDoSpa implements WebMvcConfigurer {
    * Cada um é registrado com um único segmento a mais: {@code /perfis/} sozinho e {@code
    * /perfis/a/b} continuam 404. Espelha {@code PREFIXOS_DA_CASCA} de {@code caminhosDaCasca.ts}.
    */
-  public static final List<String> PREFIXOS = List.of("/perfis/");
+  public static final List<String> PREFIXOS = List.of("/perfis/", "/encontros/");
 
   private static final String INDEX = "forward:/index.html";
 
@@ -58,7 +58,7 @@ public class RotasDoSpa implements WebMvcConfigurer {
   public void addViewControllers(ViewControllerRegistry registro) {
     CAMINHOS.forEach(caminho -> registro.addViewController(caminho).setViewName(INDEX));
     registro.addViewController(CAMINHO_DO_ENCONTRO).setViewName(INDEX);
-    PREFIXOS.forEach(
-        prefixo -> registro.addViewController(prefixo + "{contaId}").setViewName(INDEX));
+    registro.addViewController("/perfis/{contaId}").setViewName(INDEX);
+    registro.addViewController("/encontros/{encontroId}/decisao").setViewName(INDEX);
   }
 }

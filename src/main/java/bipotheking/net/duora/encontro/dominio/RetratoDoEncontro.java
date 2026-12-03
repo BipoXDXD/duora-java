@@ -81,4 +81,8 @@ public record RetratoDoEncontro(
   public RetratoDoEncontro comFase(FaseDoEncontro novaFase) {
     return new RetratoDoEncontro(novaFase, jogo, participantes, consentimentoDeImagens);
   }
+
+  public RetratoDoEncontro comConsentimentoDeImagens(Set<Assento> novoConsentimento) {
+    return new RetratoDoEncontro(fase, jogo, participantes, novoConsentimento);
+  }
 }

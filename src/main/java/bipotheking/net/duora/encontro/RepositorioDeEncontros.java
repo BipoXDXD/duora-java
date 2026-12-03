@@ -98,6 +98,14 @@ public interface RepositorioDeEncontros {
   /** Encontro aberto em que a conta participa ativamente; leitura sem gravação. */
   Optional<EncontroGravado> ativoDe(ContaId conta);
 
+  /**
+   * Mesmo encontro que {@link #ativoDe(ContaId)}, com trava compartilhada {@code FOR SHARE} na
+   * linha de {@code encontro} dentro da transação chamadora.
+   */
+  default Optional<EncontroGravado> ativoDeParaLeituraCompartilhada(ContaId conta) {
+    return ativoDe(conta);
+  }
+
   /** Encontro aberto associado ao resumo do convite; leitura sem gravação. */
   Optional<EncontroGravado> porConvite(String conviteResumo);
 
@@ -112,4 +120,12 @@ public interface RepositorioDeEncontros {
    * limiteEncerramento} (inclusive); leitura sem gravação.
    */
   boolean existeEncontroAtivoOuRecente(ContaId uma, ContaId outra, Instant limiteEncerramento);
+
+  /**
+   * Indica se a conta participou de algum encontro encerrado a partir de {@code limiteEncerramento}
+   * (inclusive); leitura sem gravação.
+   */
+  default boolean existeEncerradoRecente(ContaId conta, Instant limiteEncerramento) {
+    return false;
+  }
 }

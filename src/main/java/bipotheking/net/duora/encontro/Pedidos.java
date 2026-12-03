@@ -23,4 +23,6 @@ final class Pedidos {
   record Pronto(@Nullable Long versao, @Nullable Boolean pronto) {}
 
   record RespostaDeEncerramento(@Nullable Boolean aceito) {}
+
+  record ConsentimentoDeImagens(@Nullable Boolean aceito) {}
 }
