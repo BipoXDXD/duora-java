@@ -41,6 +41,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -71,6 +73,8 @@ class Encontros {
   private final GeradorDeIds geradorDeIds;
   private final @Nullable CanalDeEventos canal;
   private final @Nullable ApplicationEventPublisher eventos;
+  private final ConcurrentMap<String, Map<Assento, Boolean>> presencaObservada =
+      new ConcurrentHashMap<>();
 
   @Autowired
   Encontros(
@@ -353,7 +357,8 @@ class Encontros {
               .porId(salaId)
               .filter(g -> g.encerradoEm().isEmpty())
               .orElseThrow(CodigoSala.ENCONTRO_INEXISTENTE::erro);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       String token = Segredos.novoToken(Segredos.BYTES_ASSENTO);
       Encontro.Reivindicacao reivindicacao = encontro.reivindicar(conta, Segredos.resumo(token));
@@ -370,9 +375,47 @@ class Encontros {
     return executar(agora ->
         localizarV80(conta, agora)
             .flatMap(gravado -> {
+              Map<Assento, Presenca> presencasAntes = encontrosRepo.presencas(gravado.id());
+              Optional<ParticipanteGravado> proprio = participanteDaConta(gravado, conta);
+              boolean voltouDeAusencia =
+                  proprio
+                      .map(p -> {
+                        Presenca antes = presencasAntes.get(p.assento());
+                        return antes != null
+                            && antes.chegouEm().isPresent()
+                            && !contatoRecente(antes, agora);
+                      })
+                      .orElse(false);
               encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-              Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
-              return restaurarV80(gravado, presencas, agora, true).consultarSomenteLeitura(conta);
+              Map<Assento, Presenca> presencasDepois =
+                  presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
+              Optional<Visao> visao =
+                  restaurarV80(gravado, presencasDepois, agora, true)
+                      .consultarSomenteLeitura(conta);
+              if (voltouDeAusencia
+                  && canal != null
+                  && gravado.retrato().participantes().size() == 2) {
+                ParticipanteGravado eu = proprio.orElseThrow();
+                ParticipanteGravado outro =
+                    gravado.retrato().participantes().get(eu.assento().parceiro());
+                if (outro != null) {
+                  boolean outroConectado =
+                      contatoRecente(presencasDepois.get(outro.assento()), agora);
+                  presencaObservada.put(
+                      gravado.id(),
+                      Map.of(
+                          Assento.A,
+                          eu.assento() == Assento.A || outroConectado,
+                          Assento.B,
+                          eu.assento() == Assento.B || outroConectado));
+                  restaurarV80(gravado, presencasDepois, agora, false)
+                      .consultarSomenteLeitura(outro.conta())
+                      .ifPresent(visaoDoOutro ->
+                          publicarEfemeroAposCommit(
+                              outro.conta(), new Evento("encontro.estado", visaoDoOutro)));
+                }
+              }
+              return visao;
             }));
   }
 
@@ -385,7 +428,8 @@ class Encontros {
     return encontrosRepo
         .ativoDe(conta)
         .flatMap(g -> {
-          Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+          Map<Assento, Presenca> presencas =
+              presencasComSse(g, encontrosRepo.presencas(g.id()), agora);
           if (g.encerradoEm().isPresent() || prazoVencido(g, presencas, agora) != null) {
             return Optional.empty();
           }
@@ -532,7 +576,8 @@ class Encontros {
       EncontroGravado gravado =
           localizarV80(conta, agora).orElseThrow(CodigoEncontro.FORA_DE_ENCONTRO::erro);
       encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       Assento assento = encontro.entrarComConta(conta);
       return encontro.responderPedido(assento, aceitou);
@@ -593,11 +638,82 @@ class Encontros {
           .porId(encontroId)
           .filter(g -> g.encerradoEm().isEmpty())
           .ifPresent(g -> {
-            Map<Assento, Presenca> presencas = encontrosRepo.presencas(g.id());
+            Map<Assento, Presenca> presencas =
+                presencasComSse(g, encontrosRepo.presencas(g.id()), agora);
             restaurarV80(g, presencas, agora, true).verificarTempo();
           });
       return null;
     });
+  }
+
+  void verificarPresenca() {
+    if (canal == null) {
+      return;
+    }
+    Instant agora = tempo.agora();
+    List<EncontroGravado> abertos = encontrosRepo.abertos();
+    Set<String> idsAbertos = new HashSet<>();
+    for (EncontroGravado aberto : abertos) {
+      idsAbertos.add(aberto.id());
+    }
+    presencaObservada.keySet().retainAll(idsAbertos);
+    if (abertos.isEmpty()) {
+      return;
+    }
+    List<ContaId> todasContas = new ArrayList<>();
+    for (EncontroGravado gravado : abertos) {
+      Map<Assento, ParticipanteGravado> participantes = gravado.retrato().participantes();
+      if (participantes.size() == 2) {
+        ParticipanteGravado pA = participantes.get(Assento.A);
+        ParticipanteGravado pB = participantes.get(Assento.B);
+        if (pA != null && pB != null) {
+          todasContas.add(pA.conta());
+          todasContas.add(pB.conta());
+        }
+      }
+    }
+    Set<ContaId> conectadasSse = todasContas.isEmpty() ? Set.of() : canal.conectadas(todasContas);
+    for (EncontroGravado gravado : abertos) {
+      Map<Assento, ParticipanteGravado> participantes = gravado.retrato().participantes();
+      ParticipanteGravado pA = participantes.get(Assento.A);
+      ParticipanteGravado pB = participantes.get(Assento.B);
+      if (participantes.size() != 2 || pA == null || pB == null) {
+        continue;
+      }
+      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Presenca presencaA = presencas.get(Assento.A);
+      Presenca presencaB = presencas.get(Assento.B);
+      if (presencaA == null
+          || presencaA.chegouEm().isEmpty()
+          || presencaB == null
+          || presencaB.chegouEm().isEmpty()
+          || prazoVencido(gravado, presencas, agora) != null) {
+        continue;
+      }
+      boolean conectadoA = conectadasSse.contains(pA.conta()) || contatoRecente(presencaA, agora);
+      boolean conectadoB = conectadasSse.contains(pB.conta()) || contatoRecente(presencaB, agora);
+      Map<Assento, Boolean> anterior =
+          presencaObservada.getOrDefault(gravado.id(), Map.of(Assento.A, true, Assento.B, true));
+      boolean anteriorA = Boolean.TRUE.equals(anterior.get(Assento.A));
+      boolean anteriorB = Boolean.TRUE.equals(anterior.get(Assento.B));
+      presencaObservada.put(gravado.id(), Map.of(Assento.A, conectadoA, Assento.B, conectadoB));
+      if ((conectadoB == anteriorB || !conectadoA) && (conectadoA == anteriorA || !conectadoB)) {
+        continue;
+      }
+      Map<Assento, Presenca> comSse = presencasComSse(gravado, presencas, agora, conectadasSse);
+      if (conectadoB != anteriorB && conectadoA) {
+        restaurarV80(gravado, comSse, agora, false)
+            .consultarSomenteLeitura(pA.conta())
+            .ifPresent(visaoDeA ->
+                canal.publicarEfemero(pA.conta(), new Evento("encontro.estado", visaoDeA)));
+      }
+      if (conectadoA != anteriorA && conectadoB) {
+        restaurarV80(gravado, comSse, agora, false)
+            .consultarSomenteLeitura(pB.conta())
+            .ifPresent(visaoDeB ->
+                canal.publicarEfemero(pB.conta(), new Evento("encontro.estado", visaoDeB)));
+      }
+    }
   }
 
   Visao colocar(
@@ -902,11 +1018,92 @@ class Encontros {
       Cenario cenario = cenario(gravado.cenarioId());
       BiFunction<Encontro, Assento, Visao> acao = preparar.apply(cenario);
       encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+      Map<Assento, Presenca> presencas =
+          presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
       Encontro encontro = restaurarV80(gravado, presencas, agora, true);
       Assento assento = encontro.entrarComConta(conta);
       return acao.apply(encontro, assento);
     });
+  }
+
+  private Map<Assento, Presenca> presencasComSse(
+      EncontroGravado gravado, Map<Assento, Presenca> presencas, Instant agora) {
+    if (canal == null) {
+      return presencas;
+    }
+    List<ContaId> contas =
+        gravado.retrato().participantes().values().stream()
+            .map(ParticipanteGravado::conta)
+            .toList();
+    if (contas.isEmpty()) {
+      return presencas;
+    }
+    return presencasComSse(gravado, presencas, agora, canal.conectadas(contas));
+  }
+
+  private Map<Assento, Presenca> presencasComSse(
+      EncontroGravado gravado,
+      Map<Assento, Presenca> presencas,
+      Instant agora,
+      Set<ContaId> conectadasSse) {
+    if (conectadasSse.isEmpty()) {
+      return presencas;
+    }
+    Map<Assento, Presenca> resultado = new EnumMap<>(Assento.class);
+    resultado.putAll(presencas);
+    boolean alterou = false;
+    for (ParticipanteGravado p : gravado.retrato().participantes().values()) {
+      if (!conectadasSse.contains(p.conta())) {
+        continue;
+      }
+      Presenca existente = presencas.get(p.assento());
+      Optional<Instant> chegouEm = existente != null ? existente.chegouEm() : Optional.empty();
+      Instant ultimo =
+          existente != null && existente.ultimoContato().isPresent()
+              ? (existente.ultimoContato().get().isAfter(agora)
+                  ? existente.ultimoContato().get()
+                  : agora)
+              : agora;
+      if (existente == null
+          || existente.ultimoContato().isEmpty()
+          || !existente.ultimoContato().get().equals(ultimo)) {
+        resultado.put(p.assento(), new Presenca(p.assento(), chegouEm, Optional.of(ultimo)));
+        alterou = true;
+      }
+    }
+    return alterou ? Map.copyOf(resultado) : presencas;
+  }
+
+  private boolean contatoRecente(@Nullable Presenca presenca, Instant agora) {
+    return presenca != null
+        && presenca
+            .ultimoContato()
+            .map(contato -> agora.isBefore(contato.plus(limites.presenca())))
+            .orElse(false);
+  }
+
+  private static Optional<ParticipanteGravado> participanteDaConta(
+      EncontroGravado gravado, ContaId conta) {
+    return gravado.retrato().participantes().values().stream()
+        .filter(p -> conta.equals(p.conta()))
+        .findFirst();
+  }
+
+  private void publicarEfemeroAposCommit(ContaId conta, Evento evento) {
+    if (canal == null) {
+      return;
+    }
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      canal.publicarEfemero(conta, evento);
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            canal.publicarEfemero(conta, evento);
+          }
+        });
   }
 
   private Optional<EncontroGravado> localizarV80(ContaId conta, Instant agora) {
