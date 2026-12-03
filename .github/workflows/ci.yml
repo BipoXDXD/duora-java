@@ -59,11 +59,6 @@ jobs:
         run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
         run: ./mvnw -B verify
-      - name: Pré-aquecer plugins do gate E2E no cache Maven
-        run: >-
-          ./mvnw -B -q -Pe2e
-          org.codehaus.mojo:exec-maven-plugin:3.7.0:help
-          org.apache.maven.plugins:maven-failsafe-plugin:help
       # O Node é o que o verify acabou de baixar (ou restaurar do cache) em frontend/node.
       - name: Testar os scripts do Android (node --test)
         run: frontend/node/node --test 'scripts/android/*.test.mjs'
@@ -162,14 +157,11 @@ jobs:
             --command='SELECT current_user, current_database(), version(), datlocprovider, datcollate, datctype, datlocale, pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = current_database();' \
             > target/visual-ambiente/postgres-config.log
           cat target/visual-ambiente/postgres-config.log
-      # Coordenadas completas evitam a busca do prefixo exec; versão do exec-maven-plugin no POM.
+      # Executa com.microsoft.playwright.CLI pelos JARs em ~/.m2, sem baixar exec-maven-plugin.
       - name: Instalar o Chromium e suas dependências
         run: |
           for tentativa in 1 2 3; do
-            if ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e \
-              -Dexec.mainClass=com.microsoft.playwright.CLI \
-              -Dexec.classpathScope=test \
-              -Dexec.args="install --with-deps chromium"; then
+            if scripts/ci/playwright-cli.sh install --with-deps chromium; then
               break
             fi
             if [ "$tentativa" -eq 3 ]; then
@@ -184,9 +176,7 @@ jobs:
           {
             brew list --versions vips postgresql@18
             pg_ctl --version
-            ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e \
-              -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.classpathScope=test \
-              -Dexec.args="install --list"
+            scripts/ci/playwright-cli.sh install --list
           } > target/visual-ambiente/ferramentas.log 2>&1
           cat target/visual-ambiente/ferramentas.log
       - name: Capturar o HEAD e comparar todas as referências históricas
@@ -283,14 +273,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
       # O Chromium completo entra em todos os jobs: o InstalabilidadeIT sempre o usa.
-      # Mesma versão do POM; o bootstrap não depende dos metadados de prefixo exec.
+      # Mesma versão do POM via JARs em ~/.m2, sem acionar exec-maven-plugin.
       - name: Instalar o navegador do Playwright, o Chromium e as dependências do sistema
         run: |
           for tentativa in 1 2 3; do
-            if ./mvnw -B -q org.codehaus.mojo:exec-maven-plugin:3.7.0:java -e \
-              -Dexec.mainClass=com.microsoft.playwright.CLI \
-              -Dexec.classpathScope=test \
-              -Dexec.args="install --with-deps ${{ matrix.navegador }} chromium"; then
+            if scripts/ci/playwright-cli.sh install --with-deps ${{ matrix.navegador }} chromium; then
               break
             fi
             if [ "$tentativa" -eq 3 ]; then
