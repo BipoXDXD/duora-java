@@ -258,7 +258,13 @@ final class TerracoPagina {
   void tabularAte(Locator alvo) {
     page.evaluate("() => window.getSelection()?.removeAllRanges()");
     if (alvo.evaluate("el => el === document.activeElement").equals(Boolean.TRUE)) {
-      return;
+      if (!alvo.evaluate("el => el.matches(':focus-visible')").equals(Boolean.TRUE)) {
+        page.keyboard().press(Navegador.TAB);
+        page.keyboard().press("Shift+" + Navegador.TAB);
+      }
+      if (alvo.evaluate("el => el === document.activeElement").equals(Boolean.TRUE)) {
+        return;
+      }
     }
     for (int i = 0; i < 40; i++) {
       page.keyboard().press(Navegador.TAB);
