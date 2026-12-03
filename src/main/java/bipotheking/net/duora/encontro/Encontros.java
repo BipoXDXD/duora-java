@@ -171,6 +171,8 @@ class Encontros {
 
   private record Resposta<T>(@Nullable T valor, @Nullable ErroApi erro) {}
 
+  private record ResultadoConsulta(Optional<Visao> visao, @Nullable Envio efemero) {}
+
   /** Exige transação do orquestrador, antes de ele travar fila/histórico. */
   void travarEstado() {
     repositorio.travarEstado();
@@ -372,51 +374,64 @@ class Encontros {
   }
 
   Optional<Visao> consultar(ContaId conta) {
-    return executar(agora ->
-        localizarV80(conta, agora)
-            .flatMap(gravado -> {
-              Map<Assento, Presenca> presencasAntes = encontrosRepo.presencas(gravado.id());
-              Optional<ParticipanteGravado> proprio = participanteDaConta(gravado, conta);
-              boolean voltouDeAusencia =
-                  proprio
-                      .map(p -> {
-                        Presenca antes = presencasAntes.get(p.assento());
-                        return antes != null
-                            && antes.chegouEm().isPresent()
-                            && !contatoRecente(antes, agora);
-                      })
-                      .orElse(false);
-              encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
-              Map<Assento, Presenca> presencasDepois =
-                  presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
-              Optional<Visao> visao =
-                  restaurarV80(gravado, presencasDepois, agora, true)
-                      .consultarSomenteLeitura(conta);
-              if (voltouDeAusencia
-                  && canal != null
-                  && gravado.retrato().participantes().size() == 2) {
-                ParticipanteGravado eu = proprio.orElseThrow();
-                ParticipanteGravado outro =
-                    gravado.retrato().participantes().get(eu.assento().parceiro());
-                if (outro != null) {
-                  boolean outroConectado =
-                      contatoRecente(presencasDepois.get(outro.assento()), agora);
-                  presencaObservada.put(
-                      gravado.id(),
-                      Map.of(
-                          Assento.A,
-                          eu.assento() == Assento.A || outroConectado,
-                          Assento.B,
-                          eu.assento() == Assento.B || outroConectado));
-                  restaurarV80(gravado, presencasDepois, agora, false)
-                      .consultarSomenteLeitura(outro.conta())
-                      .ifPresent(visaoDoOutro ->
-                          publicarEfemeroAposCommit(
-                              outro.conta(), new Evento("encontro.estado", visaoDoOutro)));
-                }
-              }
-              return visao;
-            }));
+    ResultadoConsulta resultado =
+        executar(agora ->
+            localizarV80(conta, agora)
+                .map(gravado -> {
+                  Map<Assento, Presenca> presencasAntes = encontrosRepo.presencas(gravado.id());
+                  Optional<ParticipanteGravado> proprio = participanteDaConta(gravado, conta);
+                  boolean voltouDeAusencia =
+                      proprio
+                          .map(p -> {
+                            Presenca antes = presencasAntes.get(p.assento());
+                            return antes != null
+                                && antes.chegouEm().isPresent()
+                                && !contatoRecente(antes, agora);
+                          })
+                          .orElse(false);
+                  encontrosRepo.registrarPresenca(gravado.id(), conta, agora);
+                  Map<Assento, Presenca> presencasDepois =
+                      presencasComSse(gravado, encontrosRepo.presencas(gravado.id()), agora);
+                  Optional<Visao> visao =
+                      restaurarV80(gravado, presencasDepois, agora, true)
+                          .consultarSomenteLeitura(conta);
+                  Envio efemero = null;
+                  if (voltouDeAusencia
+                      && canal != null
+                      && gravado.retrato().participantes().size() == 2) {
+                    ParticipanteGravado eu = proprio.orElseThrow();
+                    ParticipanteGravado outro =
+                        gravado.retrato().participantes().get(eu.assento().parceiro());
+                    if (outro != null) {
+                      Presenca presencaOutro = presencasDepois.get(outro.assento());
+                      boolean outroConectado = contatoRecente(presencaOutro, agora);
+                      presencaObservada.put(
+                          gravado.id(),
+                          Map.of(
+                              Assento.A,
+                              eu.assento() == Assento.A || outroConectado,
+                              Assento.B,
+                              eu.assento() == Assento.B || outroConectado));
+                      if (presencaOutro != null
+                          && presencaOutro.chegouEm().isPresent()
+                          && outroConectado) {
+                        efemero =
+                            restaurarV80(gravado, presencasDepois, agora, false)
+                                .consultarSomenteLeitura(outro.conta())
+                                .map(visaoDoOutro ->
+                                    new Envio(
+                                        outro.conta(), new Evento("encontro.estado", visaoDoOutro)))
+                                .orElse(null);
+                      }
+                    }
+                  }
+                  return new ResultadoConsulta(visao, efemero);
+                })
+                .orElseGet(() -> new ResultadoConsulta(Optional.empty(), null)));
+    if (canal != null && resultado.efemero() != null) {
+      canal.publicarEfemero(resultado.efemero().para(), resultado.efemero().evento());
+    }
+    return resultado.visao();
   }
 
   /**
@@ -1087,23 +1102,6 @@ class Encontros {
     return gravado.retrato().participantes().values().stream()
         .filter(p -> conta.equals(p.conta()))
         .findFirst();
-  }
-
-  private void publicarEfemeroAposCommit(ContaId conta, Evento evento) {
-    if (canal == null) {
-      return;
-    }
-    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-      canal.publicarEfemero(conta, evento);
-      return;
-    }
-    TransactionSynchronizationManager.registerSynchronization(
-        new TransactionSynchronization() {
-          @Override
-          public void afterCommit() {
-            canal.publicarEfemero(conta, evento);
-          }
-        });
   }
 
   private Optional<EncontroGravado> localizarV80(ContaId conta, Instant agora) {
