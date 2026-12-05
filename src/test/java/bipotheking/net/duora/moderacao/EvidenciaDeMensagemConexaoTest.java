@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -163,6 +164,120 @@ class EvidenciaDeMensagemConexaoTest extends BancoDeTeste {
     mvc.perform(
             get("/api/conexoes/{id}/mensagens/{mensagem}", conexao, mensagem).cookie(cookie(ana)))
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void denunciaSemBloquearMantemEnvioAutorizado() throws Exception {
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectar(ana, bia);
+    UUID mensagem = mensagem(conexao, bia, "mensagem anterior à denúncia");
+    denunciar(ana, mensagem);
+
+    exigirConexaoAtivaEHistoricoVisivel(conexao, mensagem, ana);
+    enviarDepoisDaDenuncia(conexao, ana).andExpect(status().isCreated());
+
+    assertThat(vetos.motivo(ParDeContas.de(ana.id(), bia.id()))).contains(MotivoVeto.DENUNCIA);
+  }
+
+  @Test
+  void denunciaSemBloquearMantemMarcoAutorizado() throws Exception {
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectar(ana, bia);
+    UUID mensagem = mensagem(conexao, bia, "mensagem recebida");
+    long seq = sequencia(mensagem);
+    denunciar(ana, mensagem);
+
+    exigirConexaoAtivaEHistoricoVisivel(conexao, mensagem, ana);
+    marcarDepoisDaDenuncia(conexao, ana, seq).andExpect(status().isNoContent());
+
+    assertThat(
+            jdbc.sql(
+                    "select ultima_lida_seq from leitura_conexao where conexao_id = :id and conta_id = :conta")
+                .param("id", conexao)
+                .param("conta", ana.id().valor())
+                .query(Long.class)
+                .single())
+        .isEqualTo(seq);
+    assertThat(vetos.motivo(ParDeContas.de(ana.id(), bia.id()))).contains(MotivoVeto.DENUNCIA);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"BLOQUEIO", "DESFAZER"})
+  void revogacaoDepoisDaDenunciaNegaHistoricoEnvioEMarco(String revogacao) throws Exception {
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectar(ana, bia);
+    UUID mensagem = mensagem(conexao, bia, "conteúdo antes de revogar");
+    long seq = sequencia(mensagem);
+    denunciar(ana, mensagem);
+    exigirConexaoAtivaEHistoricoVisivel(conexao, mensagem, ana);
+    if (revogacao.equals("BLOQUEIO")) {
+      mvc.perform(
+              post("/api/bloqueios")
+                  .cookie(cookie(ana))
+                  .header(MesmaOrigem.CABECALHO, "1")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      json.writeValueAsString(
+                          Map.of("contexto", Map.of("tipo", "CONEXAO", "id", conexao)))))
+          .andExpect(status().isNoContent());
+    } else {
+      mvc.perform(
+              delete("/api/conexoes/{id}", conexao)
+                  .cookie(cookie(ana))
+                  .header(MesmaOrigem.CABECALHO, "1"))
+          .andExpect(status().isNoContent());
+    }
+
+    mvc.perform(
+            get("/api/conexoes/{id}/mensagens/{mensagem}", conexao, mensagem).cookie(cookie(ana)))
+        .andExpect(status().isNotFound());
+    enviarDepoisDaDenuncia(conexao, ana).andExpect(status().isNotFound());
+    marcarDepoisDaDenuncia(conexao, ana, seq).andExpect(status().isNotFound());
+    assertThat(vetos.motivo(ParDeContas.de(ana.id(), bia.id()))).contains(MotivoVeto.DENUNCIA);
+    assertThat(contar("evidencia_mensagem_conexao")).isOne();
+  }
+
+  private void exigirConexaoAtivaEHistoricoVisivel(UUID conexao, UUID mensagem, ContaDeTeste quem)
+      throws Exception {
+    assertThat(
+            jdbc.sql("select count(*) from conexao where id = :id and desfeita_em is null")
+                .param("id", conexao)
+                .query(Long.class)
+                .single())
+        .isOne();
+    mvc.perform(
+            get("/api/conexoes/{id}/mensagens/{mensagem}", conexao, mensagem).cookie(cookie(quem)))
+        .andExpect(status().isOk());
+  }
+
+  private ResultActions enviarDepoisDaDenuncia(UUID conexao, ContaDeTeste quem) throws Exception {
+    return mvc.perform(
+        post("/api/conexoes/{id}/mensagens", conexao)
+            .cookie(cookie(quem))
+            .header(MesmaOrigem.CABECALHO, "1")
+            .header("Idempotency-Key", "apos-denuncia-" + conexao)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"texto\":\"resposta na conexão ativa\"}"));
+  }
+
+  private ResultActions marcarDepoisDaDenuncia(UUID conexao, ContaDeTeste quem, long seq)
+      throws Exception {
+    return mvc.perform(
+        post("/api/conexoes/{id}/lidas", conexao)
+            .cookie(cookie(quem))
+            .header(MesmaOrigem.CABECALHO, "1")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json.writeValueAsString(Map.of("ate", seq))));
+  }
+
+  private long sequencia(UUID mensagem) {
+    return jdbc.sql("select seq from mensagem_conexao where id = :id")
+        .param("id", mensagem)
+        .query(Long.class)
+        .single();
   }
 
   @Test

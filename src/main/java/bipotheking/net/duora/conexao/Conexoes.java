@@ -101,7 +101,7 @@ public class Conexoes {
         repositorio
             .ativaPorIdParaAtualizar(id, participante)
             .orElseThrow(CodigoConexao.CONEXAO_INEXISTENTE::erro);
-    exigirParDisponivel(conexao.par());
+    exigirParAtivoSemBloqueio(conexao.par());
     return conexao;
   }
 
@@ -122,11 +122,17 @@ public class Conexoes {
   }
 
   private void exigirParDisponivel(ParDeContas par) {
+    exigirParAtivoSemBloqueio(par);
+    if (vetos.motivo(par).filter(motivo -> motivo != MotivoVeto.CONECTADOS).isPresent()) {
+      throw CodigoConexao.CONEXAO_INEXISTENTE.erro();
+    }
+  }
+
+  private void exigirParAtivoSemBloqueio(ParDeContas par) {
     var atuais = contas.porIds(List.of(par.menor(), par.maior()));
     if (atuais.size() != 2
         || atuais.values().stream().anyMatch(conta -> !conta.ativa())
-        || bloqueios.bloqueado(par.menor(), par.maior())
-        || vetos.motivo(par).filter(motivo -> motivo != MotivoVeto.CONECTADOS).isPresent()) {
+        || bloqueios.bloqueado(par.menor(), par.maior())) {
       throw CodigoConexao.CONEXAO_INEXISTENTE.erro();
     }
   }
