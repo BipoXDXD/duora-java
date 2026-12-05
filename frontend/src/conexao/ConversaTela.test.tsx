@@ -28,6 +28,68 @@ function responderConversa(mensagens = [mensagemDaConexao(2), mensagemDaConexao(
 }
 
 describe("ConversaTela", () => {
+  it("tentarDeNovoReenviaMaiorMarcoPendenteSemNovaIntersecao", async () => {
+    let callback: IntersectionObserverCallback | undefined;
+    const observados = new Set<Element>();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(fn: IntersectionObserverCallback) {
+          callback = fn;
+        }
+        observe(elemento: Element) {
+          observados.add(elemento);
+        }
+        disconnect() {
+          observados.clear();
+        }
+      },
+    );
+    const marcos: string[] = [];
+    let confirmarLeitura: ((resposta: Response) => void) | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada, opcoes) => {
+      const url = urlDoPedido(entrada);
+      if (url.endsWith("/perfil")) return Promise.resolve(jsonDaConexao(PERFIL_DA_CONEXAO));
+      if (url.endsWith("/lidas")) {
+        marcos.push(typeof opcoes?.body === "string" ? opcoes.body : "");
+        if (marcos.length === 1)
+          return Promise.resolve(jsonDaConexao({ codigo: "SERVIDOR", mensagem: "Leitura não confirmada." }, 503));
+        return new Promise<Response>((resolve) => {
+          confirmarLeitura = resolve;
+        });
+      }
+      return Promise.resolve(
+        jsonDaConexao({ mensagens: url.includes("depois=") ? [] : [mensagemDaConexao(2), mensagemDaConexao(4)] }),
+      );
+    });
+    const usuario = userEvent.setup();
+    render(<ConversaTela conexaoId={CONEXAO_ID} canalEventos={canalDaConexao().canal} />, {
+      wrapper: ambienteDaConexao().wrapper,
+    });
+    await screen.findByText("mensagem 4");
+    const alvo = [...observados].find((elemento) => elemento.getAttribute("data-seq") === "4");
+    expect(alvo).toBeDefined();
+    act(() => {
+      callback?.(
+        [{ target: alvo, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Leitura não confirmada.");
+
+    await usuario.click(screen.getByRole("button", { name: "Tentar de novo" }));
+
+    await waitFor(() => {
+      expect(marcos).toEqual(['{"ate":4}', '{"ate":4}']);
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Leitura não confirmada.");
+    await act(() => Promise.resolve(confirmarLeitura?.(new Response(null, { status: 204 }))));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+    });
+    expect(screen.queryByText(/visualizad[oa]/i)).not.toBeInTheDocument();
+  });
+
   it("marcoSoDoMaiorItemVisivel", async () => {
     let callback: IntersectionObserverCallback | undefined;
     const observados = new Set<Element>();

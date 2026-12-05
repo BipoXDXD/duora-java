@@ -15,6 +15,40 @@ afterEach(() => {
 });
 
 describe("useConversa", () => {
+  it("getVazioNaoApagaFalhaDePostDoMarco", async () => {
+    const ambiente = ambienteDaConexao();
+    const eventos = canalDaConexao();
+    let recuperacoes = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada) => {
+      const url = urlDoPedido(entrada);
+      if (url.endsWith("/lidas"))
+        return Promise.resolve(jsonDaConexao({ codigo: "SERVIDOR", mensagem: "Leitura não confirmada." }, 503));
+      if (url.includes("depois=")) {
+        recuperacoes += 1;
+        return Promise.resolve(jsonDaConexao({ mensagens: [] }));
+      }
+      return Promise.resolve(jsonDaConexao({ mensagens: [mensagemDaConexao(4)] }));
+    });
+    const { result } = renderHook(() => useConversa(CONEXAO_ID, eventos.canal), { wrapper: ambiente.wrapper });
+    await waitFor(() => {
+      expect(result.current.carregando).toBe(false);
+    });
+    await act(async () => {
+      await result.current.marcarLidas(4);
+    });
+    expect(result.current.erro).toBe("Leitura não confirmada.");
+
+    await act(() => {
+      result.current.recuperar();
+      return Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(recuperacoes).toBe(1);
+    });
+    expect(result.current.erro).toBe("Leitura não confirmada.");
+  });
+
   it("recupera250ComGaps", async () => {
     const ambiente = ambienteDaConexao();
     const eventos = canalDaConexao();

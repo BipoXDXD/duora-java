@@ -105,6 +105,7 @@ export function useConversa(id: string, eventos: Canal = canal) {
   const geracao = useRef(0);
   const pedidos = useRef<PedidosDaConversa | null>(null);
   const [falha, definirFalha] = useState<{ id: string; texto: string | null }>({ id, texto: null });
+  const [falhaDeLeitura, definirFalhaDeLeitura] = useState<{ id: string; texto: string | null }>({ id, texto: null });
   const [envio, definirEnvio] = useState<string | null>(null);
   const [historico, definirHistorico] = useState({ id, temAnteriores: false, carregando: false });
   const consulta = useQuery({ queryKey: chaveMensagens(id), queryFn: () => VAZIAS, enabled: false, gcTime: 0 });
@@ -127,17 +128,19 @@ export function useConversa(id: string, eventos: Canal = canal) {
     [cliente, id, vigente],
   );
   const registrarFalha = useCallback(
-    (pedido: PedidosDaConversa, erro: unknown) => {
+    (pedido: PedidosDaConversa, erro: unknown, leitura = false) => {
       if (!vigente(pedido)) return;
       if (erro instanceof ErroHttp && erro.status === 404) revogar();
-      else
-        definirFalha({
+      else {
+        const definir = leitura ? definirFalhaDeLeitura : definirFalha;
+        definir({
           id,
           texto:
             erro instanceof ErroHttp
               ? (erro.mensagem ?? "Não foi possível atualizar a conversa. Tente de novo.")
               : "Não foi possível atualizar a conversa. Tente de novo.",
         });
+      }
     },
     [id, revogar, vigente],
   );
@@ -298,8 +301,9 @@ export function useConversa(id: string, eventos: Canal = canal) {
           pedido.leitura = marco;
           void cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
         }
+        if (vigente(pedido)) definirFalhaDeLeitura({ id, texto: null });
       } catch (erro) {
-        registrarFalha(pedido, erro);
+        registrarFalha(pedido, erro, true);
       } finally {
         pedido.marcando = false;
       }
@@ -308,13 +312,19 @@ export function useConversa(id: string, eventos: Canal = canal) {
   );
 
   const erro = falha.id === id ? falha.texto : null;
+  const erroDeLeitura = falhaDeLeitura.id === id ? falhaDeLeitura.texto : null;
   return {
     mensagens: indisponivel ? VAZIAS : (consulta.data ?? VAZIAS),
     carregando: consulta.data === undefined && erro === null && !indisponivel,
-    erro,
+    erro: erroDeLeitura ?? erro,
     indisponivel,
     enviando: envio === id,
     recuperar,
+    tentarDeNovo: () => {
+      const pedido = pedidos.current;
+      if (erroDeLeitura !== null && pedido !== null) void marcarLidas(pedido.leituraPendente);
+      else recuperar();
+    },
     revogar,
     enviar,
     carregarAnteriores,

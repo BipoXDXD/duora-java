@@ -289,7 +289,7 @@ function ConteudoDaConversa({
           <button
             type="button"
             className={`${BOTAO_SECUNDARIO_SEM_MARGEM} justify-self-start`}
-            onClick={conversa.recuperar}
+            onClick={conversa.tentarDeNovo}
           >
             Tentar de novo
           </button>
