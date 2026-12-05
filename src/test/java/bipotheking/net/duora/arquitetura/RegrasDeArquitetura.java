@@ -107,7 +107,10 @@ public final class RegrasDeArquitetura {
         .resideInAPackage(raiz + "..")
         .and()
         .resideOutsideOfPackages(
-            raiz + ".chat.infra..", raiz + ".moderacao.infra..", raiz + ".conexao.infra..")
+            raiz + ".chat.infra..",
+            raiz + ".moderacao.infra..",
+            raiz + ".conexao.infra..",
+            raiz + ".voz.infra..")
         .should()
         .dependOnClassesThat()
         .resideInAnyPackage(
