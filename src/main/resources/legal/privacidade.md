@@ -25,7 +25,7 @@ escreva para <{{contato}}>.
 - **Sala:** apelidos, assentos, contas autenticadas, reservas, contatos e atividade permitem continuidade entre servidores. Convite reapresentável fica em claro; credencial de assento, só como resumo criptográfico.
 - **Repetição de pedidos:** resposta copiada evita efeitos duplicados; convite privado inclui encontro, código, cenário e vínculo técnico com a conta.
 - **Conexão:** identificadores de conta, sessão e conexão, validade e revogação controlam acesso. Mensagens temporárias não são reenviadas na reconexão.
-- **Chat, imagens, denúncias e bloqueios:** encontro e proteção das pessoas. Conversas entre conexões: texto persistente; avisos/repetições: referências com autorização atual. Voz passa ao vivo, sem gravação.
+- **Chat, imagens, denúncias e bloqueios:** encontro e proteção. Em conexões, texto persistente; avisos trazem só referências atuais. Voz opcional ao vivo (seção Voz).
 - **Avisos no navegador:** opcionais para compatibilidade, mensagem nova e lembrete. Guardamos endereço de entrega, sem enviar nome, foto ou texto da conversa.
 
 ## Verificação de idade
@@ -49,12 +49,14 @@ escreva para <{{contato}}>.
 | E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
 | Chaves de repetição de pedidos | chaves e respostas, inclusive convite e vínculo técnico da conta, elegíveis após 1 dia. Encerramento e exclusão não removem essa cópia |
 | Avisos de tempo real (fila e encontro) | elegíveis após 1 dia. Exclusão remove os da conta excluída, não os do outro destinatário |
-| Conteúdo ativo da sala | 30 minutos sem ação válida; consulta não renova; removido ao gravar encerramento; reserva privada cancela depois de 60 segundos sem chegada |
-| Marca técnica de encerramento | até 5 minutos de resposta, podendo sair antes por capacidade; conserva identificador, tipo, cenário, abertura, última ação, início de ocupação, fim, motivo, versão e resumos de convite e assentos |
+| Conteúdo ativo da sala | 30 minutos sem ação válida; removido ao encerrar; reserva privada cancela em 60 segundos |
+| Marca técnica de encerramento | até 5 minutos; conserva id, tipo, cenário, tempos, motivo, versão e resumos |
 | Contato recente no jogo | presença por 15 segundos; registro até encerramento |
-| Conexão de tempo real | máximo 30 minutos, autorização renovável de 5 segundos; fechamento entra na coleta; exclusão remove |
-| Geração de revogação da conta | até exclusão, mesmo sem conexão |
-| Mensagens temporárias por conexão | no banco, 10 segundos para retirada; removidas no consumo, limpeza ou com a conexão; filas e bytes em transporte não têm eliminação instantânea garantida |
+| Conexão de tempo real | máximo 30 minutos (lease de 5 segundos); exclusão remove |
+| Geração de revogação da conta | até exclusão |
+| Mensagens temporárias por conexão | 10 segundos no banco até consumo ou limpeza; sem garantia em bytes já em voo |
+| Chamada de voz e cotas | chamada encerrada por 10 minutos e cotas de voz por 1 hora |
+| Clipe de voz denunciado | cópia restrita em bytea; 30 dias após resolução. Pendente não expira |
 | Arquivos temporários de imagem | 1 hora |
 | Arquivo de foto trocada, recusada ou removida | removida na hora; resíduos de falha, em 1 dia |
 | Conta, perfil e foto | até exclusão da conta, incluindo aceites |
@@ -74,16 +76,14 @@ escreva para <{{contato}}>.
 | Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
 
-Chaves, respostas, avisos elegíveis e sessões vencidas são coletados diariamente às 03:30,
-horário de São Paulo.
-O replay técnico não verifica idade e pode devolver respostas após um dia, enquanto não coletadas. Entre conexões, guarda apenas referências; conteúdo exige sessão/vínculo atuais. Desfazer/bloquear oculta-o; denúncia alheia continua possível até 30 dias após desfazer, sem histórico.
-Recuperar o código não revalida convite consumido ou sala encerrada. Avisos do outro destinatário
-podem conservar encontro e cenário.
+Coleta diária às 03:30 (São Paulo) para chaves, respostas, avisos e sessões vencidas. Replay técnico não revalida idade ou convite; denúncia alheia vale até 30 dias após desfazer. Salas varridas a cada 60 s e conexões/mensagens temporárias a cada 5 s, sem garantia de apagamento imediato em backups/WAL ou anonimização irreversível.
 
-Salas são varridas a cada 60 segundos e em operações de criação/entrada. Registros de conexões
-inválidas e mensagens temporárias são limpos em lotes a cada 5 segundos. Indisponibilidade pode atrasar remoção. Validade
-não significa apagamento físico instantâneo, inclusive de backups e registros de recuperação.
-Metadados e cópias correlacionáveis não garantem anonimização irreversível.
+## Voz
+
+- **Buffer em RAM:** o aparelho mantém só os últimos 60 segundos do áudio recebido em RAM, sem gravação contínua.
+- **Consentimento explícito:** o trecho só é enviado com denúncia e consentimento marcado (até 10 minutos).
+- **Acesso e retenção:** o áudio fica em `bytea` restrito à moderação autorizada (sem acesso a participantes) por 30 dias após resolução; pendente não expira, mesmo após exclusão da conta.
+- **Limites físicos e WAL:** exclusão ou expiração não garantem apagamento imediato em backups ou WAL.
 
 ## Registros de acesso
 
@@ -121,7 +121,7 @@ O encarregado pelo tratamento de dados pessoais é {{nome-do-encarregado}}. Cont
 
 ## Seus direitos
 
-- Excluir conta, em Minha conta, remove acesso, cadastro e perfil ativos, conteúdo das salas ligadas, conexões, mensagens próprias e avisos ao confirmar. Evidências têm acesso restrito e prazo próprio; mensagens alheias seguem o prazo da conversa. Permanecem cópias conforme estes prazos, inclusive marcas técnicas, acessos e respostas de repetição vinculadas à conta; a exclusão não apaga imediatamente todas as cópias.
+- Excluir conta (Minha conta) remove acesso, cadastro, perfil, salas, conexões, mensagens próprias e avisos. Evidências têm acesso restrito e prazo próprio; mensagens alheias seguem a conversa. Permanecem cópias conforme estes prazos (marcas técnicas, acessos e replay); a exclusão não apaga todas as cópias de imediato.
 - Para pedir acesso ou correção dos seus dados, escreva para <{{contato}}>.
 
 ## Alterações
