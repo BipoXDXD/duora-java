@@ -10,6 +10,12 @@
 
 **Spec:** [desenho confirmado para planejamento, Q1–Q8](../specs/2026-12-04-etapa-6-conexoes-chat-e-voz-design.md); [contratos vigentes](2026-11-22-contratos-entre-etapas.md), [ADR 0012](../../adr/0012-jpa-e-hibernate-em-modulos-novos.md), [ADR 0010](../../adr/0010-estado-compartilhado-de-salas-e-streams.md) e [gates](../../gates-de-merge.md).
 
+## Estado de execução
+
+O usuário aprovou a execução integral deste plano. Núcleo N1–N6 e extensões E1/E2 e frontend E3/E4 estão implementados e têm verificações focadas e revisão independente. O checkpoint N6 `912c7572` foi validado entre duas JVMs e em Chromium, Firefox e WebKit. O backend E3/E4 está integrado em `cf66c5f9`, com verificações focadas e revisão independente aprovadas; E5 foi integrado no checkpoint `7af1db4a`, com 14 testes entre JVMs e oito casos nos três navegadores aprovados; a revisão independente desse incremento ainda está pendente. V1 inicia a prova local de TURN; V2–V8 aguardam suas dependências.
+
+As listas e declarações de ausência de execução abaixo registram a autoria original do planejamento. O acompanhamento atual, com comandos, recibos, achados e pendências por tarefa, fica em `.superpowers/sdd/execucao-etapa6/ledger.md`. Nenhuma verificação focada substitui a matriz integral, a revisão e os checks de CI do candidato final. Produção, TURN público e aparelho físico em 4G continuam fora desta execução local.
+
 ## Global Constraints
 
 - Planejamento documental; nesta tarefa não foram iniciados implementação, bootstrap, testes ou operação em produção. Base observada: `main`, `cbe96ed73e250bff0f86cd3e8e37ad1b1b6180f0`. A revisão do plano antecede implementação; o método SDD já escolhido permanece.
