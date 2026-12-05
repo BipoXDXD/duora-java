@@ -9,9 +9,10 @@ public record ConteudoDePush(TipoDePush tipo, Optional<UUID> conexaoId) {
   public ConteudoDePush {
     Objects.requireNonNull(tipo);
     conexaoId = Objects.requireNonNull(conexaoId);
-    if (tipo == TipoDePush.MENSAGEM && conexaoId.isEmpty())
-      throw new IllegalArgumentException("Aviso de mensagem exige conexão");
-    if (tipo != TipoDePush.MENSAGEM && conexaoId.isPresent())
+    boolean exigeConexao = tipo == TipoDePush.MENSAGEM || tipo == TipoDePush.CHAMADA;
+    if (exigeConexao && conexaoId.isEmpty())
+      throw new IllegalArgumentException("Este tipo de aviso exige conexão");
+    if (!exigeConexao && conexaoId.isPresent())
       throw new IllegalArgumentException("Este tipo não leva conexão");
   }
 }

@@ -6,16 +6,32 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.reset;
 
+import bipotheking.net.duora.conexao.Conexoes;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
+import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
+import bipotheking.net.duora.conta.EstadoConta;
+import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
+import bipotheking.net.duora.notificacao.AutorizacaoDeAvisoDeChamada;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.PendenciaDoAviso;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.ResultadoDaTentativa;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.SituacaoDoClaim;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.SituacaoDoDespacho;
+import bipotheking.net.duora.notificacao.Outbox;
+import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.pareamento.ParDeContas;
+import bipotheking.net.duora.sala.GuardasDeContas;
+import bipotheking.net.duora.voz.Chamadas;
+import bipotheking.net.duora.voz.ContextoDeVoz;
+import bipotheking.net.duora.voz.TipoDeContexto;
+import bipotheking.net.duora.voz.VisaoDaChamada;
+import bipotheking.net.duora.voz.dominio.AcaoDaChamada;
+import bipotheking.net.duora.voz.infra.HoraDaVozPostgres;
 import bipotheking.net.duora.web.BancoDeTeste;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,6 +39,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -44,18 +61,26 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
   @Autowired private bipotheking.net.duora.conexao.LembretesDeConversa lembretes;
   @Autowired private RepositorioDeStreams streams;
   @Autowired private bipotheking.net.duora.push.InscricoesDePush inscricoes;
+  @Autowired private Chamadas chamadas;
+  @Autowired private Conexoes conexoes;
+  @Autowired private List<AutorizacaoDeAvisoDeChamada> autorizacoesChamada;
+  @Autowired private EntityManager entidades;
+  @Autowired private Outbox outbox;
+  @Autowired private GuardasDeContas guardas;
+  @Autowired private GeradorDeIds ids;
   @MockitoSpyBean private CoordenacaoDeAvisosJpa coordenacao;
   @MockitoSpyBean private bipotheking.net.duora.eventos.PresencaDeEventos presenca;
+  @MockitoSpyBean private HoraDaVozPostgres horaVoz;
 
   @BeforeEach
   void controlarSomenteTempoDaCoordenacao() {
     doReturn(AGORA).when(coordenacao).agoraDoBanco();
+    doReturn(AGORA).when(horaVoz).agora();
   }
 
   @AfterEach
   void restaurarTempo() {
-    reset(coordenacao);
-    reset(presenca);
+    reset(coordenacao, presenca, horaVoz);
   }
 
   @Test
@@ -863,6 +888,230 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
         .update();
     return transacao.execute(
         s -> porta.registrarIntencaoDeMensagem(c.destino().valor(), c.conexao(), id, criada));
+  }
+
+  @Test
+  void exatamenteUmProviderDeAutorizacaoDeChamadaEZeroNegaMaisDeUmFalha() {
+    assertThat(autorizacoesChamada).hasSize(1);
+    assertThatThrownBy(() ->
+            new CoordenacaoDeAvisosJpa(
+                entidades,
+                outbox,
+                guardas,
+                presenca,
+                ids,
+                List.of(autorizacoesChamada.getFirst(), autorizacoesChamada.getFirst())))
+        .isInstanceOf(IllegalStateException.class);
+
+    relogio.ajustar(AGORA);
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectarComPush(ana, bia);
+    VisaoDaChamada visao =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            UUID.randomUUID());
+    UUID intencaoId = intencaoDaChamada(visao.chamadaId());
+
+    CoordenacaoDeAvisosJpa semProvider =
+        new CoordenacaoDeAvisosJpa(entidades, outbox, guardas, presenca, ids, List.of());
+    var claim = porta.reivindicar(intencaoId).reserva().orElseThrow();
+    assertThat(
+            transacao
+                .execute(_ -> semProvider.autorizarDespacho(intencaoId, claim.token()))
+                .situacao())
+        .isEqualTo(SituacaoDoDespacho.TERMINAL);
+  }
+
+  @Test
+  void chamadaATerminalEBNaMesmaConexaoNuncaReautorizaA() {
+    relogio.ajustar(AGORA);
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectarComPush(ana, bia);
+    UUID clienteAna = UUID.randomUUID();
+    VisaoDaChamada chamadaA =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    UUID intencaoA = intencaoDaChamada(chamadaA.chamadaId());
+
+    var claimA = porta.reivindicar(intencaoA).reserva().orElseThrow();
+    // Token vencido não autoriza.
+    doReturn(AGORA.plusSeconds(30)).when(coordenacao).agoraDoBanco();
+    assertThat(porta.autorizarDespacho(intencaoA, claimA.token()).situacao())
+        .isEqualTo(SituacaoDoDespacho.TERMINAL);
+
+    // Reinício após claim revalida A enquanto ainda TOCANDO, mas após encerramento de A e abertura
+    // de B, A fica terminal.
+    relogio.ajustar(AGORA.plusSeconds(15));
+    doReturn(AGORA.plusSeconds(15)).when(horaVoz).agora();
+    chamadas.atualizar(chamadaA.chamadaId(), sessaoDe(ana), clienteAna, 0, AcaoDaChamada.BATIMENTO);
+    relogio.ajustar(AGORA.plusSeconds(31));
+    doReturn(AGORA.plusSeconds(31)).when(coordenacao).agoraDoBanco();
+    doReturn(AGORA.plusSeconds(31)).when(horaVoz).agora();
+    var novoClaimA = porta.reivindicar(intencaoA).reserva().orElseThrow();
+    chamadas.atualizar(chamadaA.chamadaId(), sessaoDe(ana), clienteAna, 0, AcaoDaChamada.ENCERRAR);
+    VisaoDaChamada chamadaB =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    assertThat(chamadaB.chamadaId()).isNotEqualTo(chamadaA.chamadaId());
+    assertThat(porta.autorizarDespacho(intencaoA, novoClaimA.token()).situacao())
+        .isEqualTo(SituacaoDoDespacho.TERMINAL);
+    assertThat(estadoDaIntencao(intencaoA)).isEqualTo("DESCARTADO");
+  }
+
+  @Test
+  void prazoDe45SegundosPermiteAos44999msEDescartaAos45s() {
+    relogio.ajustar(AGORA);
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectarComPush(ana, bia);
+    UUID clienteAna = UUID.randomUUID();
+
+    VisaoDaChamada visao =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    UUID intencaoId = intencaoDaChamada(visao.chamadaId());
+
+    // Mantém lease do iniciador ativo além de 45s com batimento aos 20s.
+    relogio.ajustar(AGORA.plusSeconds(20));
+    doReturn(AGORA.plusSeconds(20)).when(horaVoz).agora();
+    chamadas.atualizar(visao.chamadaId(), sessaoDe(ana), clienteAna, 0, AcaoDaChamada.BATIMENTO);
+
+    Instant limite45s = AGORA.plusSeconds(45);
+    Instant aos44999 = limite45s.minusMillis(1);
+    relogio.ajustar(aos44999);
+    doReturn(aos44999).when(coordenacao).agoraDoBanco();
+    var claim = porta.reivindicar(intencaoId).reserva().orElseThrow();
+    var despacho = porta.autorizarDespacho(intencaoId, claim.token());
+    assertThat(despacho.situacao()).isEqualTo(SituacaoDoDespacho.LIBERADO);
+    assertThat(despacho.validaAte()).contains(limite45s);
+    assertThat(
+            porta.permissaoVigente(intencaoId, claim.token(), despacho.tentativaId().orElseThrow()))
+        .isTrue();
+
+    // Exatamente aos 45.000s fica terminal e descarta intenção.
+    relogio.ajustar(limite45s);
+    doReturn(limite45s).when(coordenacao).agoraDoBanco();
+    assertThat(
+            porta.permissaoVigente(intencaoId, claim.token(), despacho.tentativaId().orElseThrow()))
+        .isFalse();
+    assertThat(porta.autorizarDespacho(intencaoId, claim.token()).situacao())
+        .isEqualTo(SituacaoDoDespacho.TERMINAL);
+    assertThat(porta.reivindicar(intencaoId).situacao()).isEqualTo(SituacaoDoClaim.TERMINAL);
+    assertThat(estadoDaIntencao(intencaoId)).isEqualTo("DESCARTADO");
+  }
+
+  @Test
+  void aceiteRecusaRevogacaoDescartamESilencioPreferenciaSseNaoImpedemToqueInApp() {
+    relogio.ajustar(AGORA);
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID conexao = conectarComPush(ana, bia);
+    UUID clienteAna = UUID.randomUUID();
+    UUID clienteBia = UUID.randomUUID();
+
+    // Silêncio (23:00 BRT), preferência de avisos desligada e SSE conectado NÃO impedem toque
+    // in-app.
+    jdbc.sql(
+            "insert into preferencia_conversa (conexao_id, conta_id, avisos) values (:c, :d, false)")
+        .param("c", conexao)
+        .param("d", bia.id().valor())
+        .update();
+    doReturn(Set.of(bia.id())).when(presenca).conectadas(List.of(bia.id()));
+    Instant noite = Instant.parse("2026-12-06T02:00:00Z"); // 23:00 BRT
+    doReturn(noite).when(coordenacao).agoraDoBanco();
+    doReturn(noite).when(horaVoz).agora();
+    relogio.ajustar(noite);
+
+    VisaoDaChamada tocando =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    assertThat(tocando.estado()).isEqualTo(bipotheking.net.duora.voz.EstadoDaChamada.TOCANDO);
+    assertThat(chamadas.atual(sessaoDe(bia), clienteBia)).isPresent();
+    UUID intencaoAceita = intencaoDaChamada(tocando.chamadaId());
+
+    // Aceitar descarta intenção na mesma TX.
+    chamadas.atualizar(tocando.chamadaId(), sessaoDe(bia), clienteBia, 0, AcaoDaChamada.ACEITAR);
+    assertThat(estadoDaIntencao(intencaoAceita)).isEqualTo("DESCARTADO");
+
+    chamadas.atualizar(tocando.chamadaId(), sessaoDe(bia), clienteBia, 1, AcaoDaChamada.ENCERRAR);
+
+    // Recusa também descarta intenção.
+    VisaoDaChamada recusada =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    UUID intencaoRecusada = intencaoDaChamada(recusada.chamadaId());
+    chamadas.atualizar(recusada.chamadaId(), sessaoDe(bia), clienteBia, 0, AcaoDaChamada.RECUSAR);
+    assertThat(estadoDaIntencao(intencaoRecusada)).isEqualTo("DESCARTADO");
+
+    // Desfazer conexão (revogação) descarta intenção.
+    VisaoDaChamada revogada =
+        chamadas.abrir(
+            new ContextoDeVoz(TipoDeContexto.CONEXAO, conexao.toString()),
+            sessaoDe(ana),
+            clienteAna);
+    UUID intencaoRevogada = intencaoDaChamada(revogada.chamadaId());
+    conexoes.desfazer(conexao, ana.id());
+    assertThat(estadoDaIntencao(intencaoRevogada)).isEqualTo("DESCARTADO");
+  }
+
+  private UUID conectarComPush(ContaDeTeste ana, ContaDeTeste bia) {
+    UUID conexao = UUID.randomUUID();
+    ParDeContas par = ParDeContas.de(ana.id(), bia.id());
+    jdbc.sql("insert into conexao(id,conta_menor,conta_maior,criada_em) values(:id,:a,:b,:agora)")
+        .param("id", conexao)
+        .param("a", par.menor().valor())
+        .param("b", par.maior().valor())
+        .param("agora", OffsetDateTime.ofInstant(AGORA.minusSeconds(3600), ZoneOffset.UTC))
+        .update();
+    jdbc.sql(
+            """
+            insert into push_inscricao(id,conta_id,endpoint,p256dh,auth,criada_em,atualizada_em)
+            values(:id,:destino,:endpoint,'chave-de-teste','auth-de-teste',clock_timestamp(),clock_timestamp())
+            on conflict(endpoint) do nothing
+            """)
+        .param("id", UUID.randomUUID())
+        .param("destino", bia.id().valor())
+        .param("endpoint", "https://push.test.invalid/" + bia.id().valor())
+        .update();
+    return conexao;
+  }
+
+  private SessaoAtiva sessaoDe(ContaDeTeste conta) {
+    String token = conta.cookie().substring("duora_sessao=".length());
+    UUID id =
+        jdbc.sql("select id from sessao where token_hash = :hash")
+            .param("hash", Resumos.sha256(token))
+            .query(UUID.class)
+            .single();
+    return new SessaoAtiva(id, conta.id(), EstadoConta.ATIVA, false);
+  }
+
+  private UUID intencaoDaChamada(UUID chamadaId) {
+    return jdbc.sql(
+            "select id from aviso_conversa_intencao where chamada_id = :chamada and tipo = 'CHAMADA'")
+        .param("chamada", chamadaId)
+        .query(UUID.class)
+        .single();
+  }
+
+  private String estadoDaIntencao(UUID intencaoId) {
+    return jdbc.sql("select estado from aviso_conversa_intencao where id = :id")
+        .param("id", intencaoId)
+        .query(String.class)
+        .single();
   }
 
   private long contar(String tabela) {

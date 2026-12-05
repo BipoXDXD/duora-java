@@ -17,6 +17,15 @@ public interface EntregaDeEventos {
   /** Usa mailbox temporária por conexão existente, sem {@code id} nem replay durável. */
   void efemero(ContaId conta, Evento evento);
 
+  /**
+   * Usa mailbox temporária apenas nas conexões existentes da combinação {@code (sessaoId,
+   * clienteId)}.
+   */
+  default void efemeroParaCliente(
+      ContaId conta, java.util.UUID sessaoId, java.util.UUID clienteId, Evento evento) {
+    efemero(conta, evento);
+  }
+
   /** Se a conta tem algum lease válido em qualquer instância. */
   boolean conectada(ContaId conta);
 

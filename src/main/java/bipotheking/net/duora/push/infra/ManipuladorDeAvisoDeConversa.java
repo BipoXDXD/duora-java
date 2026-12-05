@@ -66,7 +66,7 @@ public class ManipuladorDeAvisoDeConversa implements ProcessadorDeOutbox<AvisoDe
         switch (contexto.get().tipo()) {
           case MENSAGEM -> TipoDePush.MENSAGEM;
           case LEMBRETE -> TipoDePush.LEMBRETE;
-          case CHAMADA -> throw new IllegalStateException("Voz ainda não integrada");
+          case CHAMADA -> TipoDePush.CHAMADA;
         };
     ConteudoDePush conteudo = new ConteudoDePush(tipo, contexto.get().conexaoId());
     boolean falhou = false;

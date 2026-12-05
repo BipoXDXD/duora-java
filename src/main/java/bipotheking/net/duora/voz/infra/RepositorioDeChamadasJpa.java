@@ -400,7 +400,7 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
 
   @Override
   @Transactional
-  public void exigirDonoParaSinal(
+  public Chamada exigirDonoParaSinal(
       UUID chamadaId, ContaId conta, ClienteDeVoz cliente, long negociacao) {
     Objects.requireNonNull(chamadaId, "chamadaId");
     Objects.requireNonNull(conta, "conta");
@@ -430,6 +430,7 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
     if (minha.dono().isEmpty() || !minha.dono().get().equals(cliente)) {
       throw Recusa.VOZ_INDISPONIVEL.erro();
     }
+    return atual;
   }
 
   @Override

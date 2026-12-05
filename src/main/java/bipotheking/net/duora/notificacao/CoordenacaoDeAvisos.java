@@ -50,6 +50,8 @@ public interface CoordenacaoDeAvisos {
 
   UUID registrarIntencaoDeMensagem(UUID destino, UUID conexaoId, UUID mensagemId, Instant criadaEm);
 
+  UUID registrarIntencaoDeChamada(UUID destino, UUID conexaoId, UUID chamadaId, Instant expiraEm);
+
   ClaimDeAviso reivindicar(UUID id);
 
   DespachoDeAviso autorizarDespacho(UUID id, UUID token);

@@ -7,7 +7,8 @@ package bipotheking.net.duora.push;
 public enum TipoDePush {
   COMPATIVEL("compativel"),
   MENSAGEM("mensagem"),
-  LEMBRETE("lembrete");
+  LEMBRETE("lembrete"),
+  CHAMADA("chamada");
 
   private final String valor;
 

@@ -2,6 +2,7 @@ package bipotheking.net.duora.conexao.infra;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.eventos.PresencaDeEventos;
+import bipotheking.net.duora.notificacao.AutorizacaoDeAvisoDeChamada;
 import bipotheking.net.duora.notificacao.AvisoDeConversa;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos;
 import bipotheking.net.duora.notificacao.Outbox;
@@ -22,6 +23,7 @@ import java.util.UUID;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +35,7 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
   static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
   private static final String COLUNAS =
       """
-      id,destino,conexao_id,mensagem_id,tipo,estado,claim_token,claim_ate,limite_em,
+      id,destino,conexao_id,mensagem_id,chamada_id,tipo,estado,claim_token,claim_ate,limite_em,
       tentativa_id,tentativa_valida_ate,criada_em
       """;
   private static final String CONTEXTO_ELEGIVEL =
@@ -82,6 +84,7 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
   private final GuardasDeContas guardas;
   private final PresencaDeEventos presenca;
   private final GeradorDeIds ids;
+  private final @Nullable AutorizacaoDeAvisoDeChamada autorizacaoChamada;
 
   CoordenacaoDeAvisosJpa(
       EntityManager entidades,
@@ -89,11 +92,27 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
       GuardasDeContas guardas,
       PresencaDeEventos presenca,
       GeradorDeIds ids) {
+    this(entidades, outbox, guardas, presenca, ids, List.of());
+  }
+
+  @Autowired
+  CoordenacaoDeAvisosJpa(
+      EntityManager entidades,
+      Outbox outbox,
+      GuardasDeContas guardas,
+      PresencaDeEventos presenca,
+      GeradorDeIds ids,
+      List<AutorizacaoDeAvisoDeChamada> autorizacoesChamada) {
     this.entidades = entidades;
     this.outbox = outbox;
     this.guardas = guardas;
     this.presenca = presenca;
     this.ids = ids;
+    if (autorizacoesChamada.size() > 1) {
+      throw new IllegalStateException(
+          "Mais de um AutorizacaoDeAvisoDeChamada registrado: " + autorizacoesChamada.size());
+    }
+    this.autorizacaoChamada = autorizacoesChamada.isEmpty() ? null : autorizacoesChamada.getFirst();
   }
 
   @Override
@@ -136,6 +155,58 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
             UUID.class,
             Map.of("destino", destino.valor(), "conexao", conexao, "mensagem", mensagem))
         .getSingleResult();
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public UUID registrarIntencaoDeChamada(
+      UUID destinoId, UUID conexao, UUID chamada, Instant expiraEm) {
+    ContaId destino = new ContaId(destinoId);
+    UUID id = ids.novo();
+    Instant criada = agoraDoBanco();
+    int criadas =
+        dml(
+            """
+            insert into aviso_conversa_intencao
+              (id,destino,conexao_id,chamada_id,tipo,criada_em,limite_em)
+            values(:id,:destino,:conexao,:chamada,'CHAMADA',:criada,:limite)
+            on conflict (destino,chamada_id) where tipo = 'CHAMADA' do nothing
+            """,
+            Map.of(
+                "id",
+                id,
+                "destino",
+                destino.valor(),
+                "conexao",
+                conexao,
+                "chamada",
+                chamada,
+                "criada",
+                criada,
+                "limite",
+                expiraEm));
+    if (criadas == 1) {
+      outbox.registrar(
+          AvisoDeConversa.TIPO, "push:" + destino.valor(), new AvisoDeConversa.Carga(id));
+      return id;
+    }
+    exigirAteUma(criadas);
+    Object[] existente =
+        consulta(
+                """
+                select id, conexao_id from aviso_conversa_intencao
+                where destino = :destino and chamada_id = :chamada and tipo = 'CHAMADA'
+                """,
+                Object[].class,
+                Map.of("destino", destino.valor(), "chamada", chamada))
+            .addScalar("id", UUID.class)
+            .addScalar("conexao_id", UUID.class)
+            .getSingleResult();
+    UUID conexaoGravada = (UUID) existente[1];
+    if (!conexao.equals(conexaoGravada)) {
+      throw new IllegalStateException("Intenção de chamada divergente para outra conexão");
+    }
+    return (UUID) existente[0];
   }
 
   @Override
@@ -699,7 +770,24 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
         || silencio(agora)
         || !temInscricao(i.destino())
         || !presenca.conectadas(List.of(i.destino())).isEmpty()) return false;
-    if (i.tipo() == TipoDeAviso.CHAMADA) return false; // Reservado para V105; nenhuma voz ativada.
+    if (i.tipo() == TipoDeAviso.CHAMADA) {
+      if (i.chamada() == null || i.conexao() == null || autorizacaoChamada == null) {
+        return false;
+      }
+      long contextoOk =
+          consulta(
+                  "select count(*) " + CONTEXTO_ELEGIVEL,
+                  Long.class,
+                  Map.of("destino", i.destino().valor(), "conexao", i.conexao()))
+              .getSingleResult();
+      if (contextoOk != 1) {
+        return false;
+      }
+      return autorizacaoChamada.permite(
+          new AutorizacaoDeAvisoDeChamada.Referencia(
+              i.chamada(), i.conexao(), i.destino().valor(), i.limite()),
+          agora);
+    }
     if (i.tipo() == TipoDeAviso.LEMBRETE) {
       List<Object[]> coberturas =
           consulta(
@@ -793,6 +881,7 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
         .addScalar("destino", UUID.class)
         .addScalar("conexao_id", UUID.class)
         .addScalar("mensagem_id", UUID.class)
+        .addScalar("chamada_id", UUID.class)
         .addScalar("tipo", String.class)
         .addScalar("estado", String.class)
         .addScalar("claim_token", UUID.class)
@@ -809,14 +898,15 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
                 new ContaId((UUID) l[1]),
                 (UUID) l[2],
                 (UUID) l[3],
-                TipoDeAviso.valueOf((String) l[4]),
-                (String) l[5],
-                (UUID) l[6],
-                (Instant) l[7],
+                (UUID) l[4],
+                TipoDeAviso.valueOf((String) l[5]),
+                (String) l[6],
+                (UUID) l[7],
                 (Instant) l[8],
-                (UUID) l[9],
-                (Instant) l[10],
-                (Instant) l[11]));
+                (Instant) l[9],
+                (UUID) l[10],
+                (Instant) l[11],
+                (Instant) l[12]));
   }
 
   private void descartar(UUID id, Instant agora) {
@@ -921,6 +1011,7 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
       ContaId destino,
       @Nullable UUID conexao,
       @Nullable UUID mensagem,
+      @Nullable UUID chamada,
       TipoDeAviso tipo,
       String estado,
       @Nullable UUID token,

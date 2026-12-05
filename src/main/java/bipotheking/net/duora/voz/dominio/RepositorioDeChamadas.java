@@ -30,7 +30,7 @@ public interface RepositorioDeChamadas {
 
   Optional<Chamada> ativaNoContexto(ContextoDeVoz contexto);
 
-  void exigirDonoParaSinal(UUID chamadaId, ContaId conta, ClienteDeVoz cliente, long negociacao);
+  Chamada exigirDonoParaSinal(UUID chamadaId, ContaId conta, ClienteDeVoz cliente, long negociacao);
 
   List<Chamada> encerrarLoteJaAutorizado(
       Collection<ContextoDeVoz> contextos, Collection<ContaId> contas);

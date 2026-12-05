@@ -5,11 +5,13 @@ import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.web.CodigoWeb;
+import java.sql.Types;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -76,7 +78,13 @@ class StreamsJdbc implements RepositorioDeStreams {
 
   @Override
   public Registro abrir(
-      UUID id, UUID instancia, ContaId conta, UUID sessao, Duration lease, Duration maxima) {
+      UUID id,
+      UUID instancia,
+      ContaId conta,
+      UUID sessao,
+      Optional<UUID> clienteId,
+      Duration lease,
+      Duration maxima) {
     return transacoes.executar(() -> {
       travarConta(conta);
       boolean valida =
@@ -106,8 +114,8 @@ class StreamsJdbc implements RepositorioDeStreams {
       jdbc.sql(
               """
               insert into stream_sse
-                (id, instancia_id, conta_id, sessao_id, geracao, aberto_em, vence_em, termina_em)
-              select :id, :instancia, :conta, :sessao, :geracao, agora,
+                (id, instancia_id, conta_id, sessao_id, cliente_id, geracao, aberto_em, vence_em, termina_em)
+              select :id, :instancia, :conta, :sessao, :cliente, :geracao, agora,
                 agora + (:lease * interval '1 millisecond'), agora + (:maxima * interval '1 millisecond')
               from (select clock_timestamp() as agora) tempo
               """)
@@ -115,6 +123,7 @@ class StreamsJdbc implements RepositorioDeStreams {
           .param("instancia", instancia)
           .param("conta", conta.valor())
           .param("sessao", sessao)
+          .param("cliente", clienteId.orElse(null), Types.OTHER)
           .param("geracao", geracao)
           .param("lease", Math.min(lease.toMillis(), maxima.toMillis()))
           .param("maxima", maxima.toMillis())
@@ -128,7 +137,7 @@ class StreamsJdbc implements RepositorioDeStreams {
                   + " order by s.ordem desc offset 3)")
           .param("conta", conta.valor())
           .update();
-      return new Registro(id, instancia, conta, sessao, geracao);
+      return new Registro(id, instancia, conta, sessao, geracao, clienteId);
     });
   }
 
@@ -264,6 +273,38 @@ class StreamsJdbc implements RepositorioDeStreams {
           .list();
       jdbc.sql("delete from stream_sse where instancia_id = :instancia")
           .param("instancia", instancia)
+          .update();
+    });
+  }
+
+  @Override
+  public void publicarEfemeroParaCliente(
+      ContaId conta, UUID sessaoId, UUID clienteId, Evento evento, Duration validade) {
+    String dados = json.writeValueAsString(evento.dados());
+    transacoes.executar(() -> {
+      travarConta(conta);
+      if (jdbc.sql("select geracao from stream_conta where conta_id = :conta for update")
+          .param("conta", conta.valor())
+          .query(Long.class)
+          .optional()
+          .isEmpty()) {
+        return;
+      }
+      jdbc.sql(
+              "insert into stream_efemero (stream_id, nome, dados, vence_em) select s.id, :nome,"
+                  + " cast(:dados as jsonb), clock_timestamp() + (:ttl * interval '1 millisecond')"
+                  + " from stream_sse s "
+                  + JOINS
+                  + "where s.conta_id = :conta and s.sessao_id = :sessao and s.cliente_id = :cliente"
+                  + " and not s.substituido and "
+                  + VALIDO
+                  + " order by s.ordem")
+          .param("nome", evento.nome())
+          .param("dados", dados)
+          .param("ttl", validade.toMillis())
+          .param("conta", conta.valor())
+          .param("sessao", sessaoId)
+          .param("cliente", clienteId)
           .update();
     });
   }

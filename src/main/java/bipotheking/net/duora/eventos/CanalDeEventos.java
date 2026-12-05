@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -178,6 +179,15 @@ public class CanalDeEventos {
   /** Publica em mailbox temporária dos streams existentes, sem {@code id} nem replay durável. */
   public void publicarEfemero(ContaId conta, Evento evento) {
     entrega.efemero(conta, evento);
+  }
+
+  /**
+   * Publica em mailbox temporária apenas nos streams do par {@code (sessaoId, clienteId)}, sem
+   * {@code id} nem replay durável.
+   */
+  public void publicarEfemeroParaCliente(
+      ContaId conta, UUID sessaoId, UUID clienteId, Evento evento) {
+    entrega.efemeroParaCliente(conta, sessaoId, clienteId, evento);
   }
 
   /** Se a conta tem algum stream válido em qualquer instância. */
