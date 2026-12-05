@@ -119,24 +119,51 @@ export function usePreferenciasDaConversa(id: string, eventos: Canal) {
   const ocultas = useListaDeConexoes(true, eventos, !indisponivel);
   const resumo = visiveis.data?.find((item) => item.id === id) ?? ocultas.data?.find((item) => item.id === id);
   const pedido = useRef<AbortController | null>(null);
-  const [ocupada, definirOcupada] = useState(false);
+  const contextoAtivo = useRef(false);
+  const [ocupacao, definirOcupacao] = useState<string | null>(null);
   const [erro, definirErro] = useState<string | null>(null);
   useEffect(() => {
+    contextoAtivo.current = true;
     const parar = cliente.getQueryCache().subscribe((evento) => {
       const chave: unknown = evento.query.queryKey;
-      if (evento.type === "removed" && Array.isArray(chave) && chave[0] === "conexoes") pedido.current?.abort();
+      // A lápide própria muda na revogação e sai na limpeza da sessão. GC de conteúdo não é esse corte.
+      if (
+        Array.isArray(chave) &&
+        chave.length === 3 &&
+        chave[0] === "conexoes" &&
+        chave[1] === "indisponiveis" &&
+        chave[2] === id &&
+        (evento.type === "removed" || (evento.type === "updated" && conexaoIndisponivel(cliente, id)))
+      ) {
+        contextoAtivo.current = false;
+        pedido.current?.abort();
+      }
     });
     return () => {
+      contextoAtivo.current = false;
       parar();
       pedido.current?.abort();
+      pedido.current = null;
     };
   }, [cliente, id]);
   async function alterar(campo: "oculta" | "avisos", valor: boolean): Promise<boolean> {
-    if (resumo === undefined || indisponivel || pedido.current !== null) return false;
+    const cicloAtivo = () => contextoAtivo.current;
+    if (
+      resumo === undefined ||
+      indisponivel ||
+      conexaoIndisponivel(cliente, id) ||
+      !cicloAtivo() ||
+      pedido.current !== null
+    )
+      return false;
     const controlador = new AbortController();
-    const podeConfirmar = () => !controlador.signal.aborted && !conexaoIndisponivel(cliente, id);
+    const podeConfirmar = () =>
+      pedido.current === controlador &&
+      cicloAtivo() &&
+      !controlador.signal.aborted &&
+      !conexaoIndisponivel(cliente, id);
     pedido.current = controlador;
-    definirOcupada(true);
+    definirOcupacao(id);
     definirErro(null);
     try {
       if (campo === "oculta") await ocultarConversa(id, valor, controlador.signal);
@@ -145,17 +172,19 @@ export function usePreferenciasDaConversa(id: string, eventos: Canal) {
       await cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
       return podeConfirmar();
     } catch (falha) {
-      if (!controlador.signal.aborted && !conexaoIndisponivel(cliente, id)) {
+      if (podeConfirmar()) {
         if (falha instanceof ErroHttp && falha.status === 404) invalidarConexao(cliente, id);
         else definirErro("Não foi possível alterar as opções da conversa. Tente de novo.");
       }
       return false;
     } finally {
-      pedido.current = null;
-      if (!controlador.signal.aborted) definirOcupada(false);
+      if (pedido.current === controlador) {
+        pedido.current = null;
+        if (cicloAtivo()) definirOcupacao(null);
+      }
     }
   }
-  return { resumo: indisponivel ? undefined : resumo, ocupada, erro, alterar };
+  return { resumo: indisponivel ? undefined : resumo, ocupada: ocupacao === id, erro, alterar };
 }
 
 export function useProximoPasso(id: string, eventos: Canal) {

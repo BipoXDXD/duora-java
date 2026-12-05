@@ -11,10 +11,208 @@ import {
 } from "../teste/conexao";
 import { ConexoesTela } from "./ConexoesTela";
 import { ConversaTela } from "./ConversaTela";
+import { esquecerASessao } from "../rotas/consultas";
+import { PreferenciasDaConversa } from "./PreferenciasDaConversa";
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("preferências privadas da conversa", () => {
+  it("trocaDeConexaoNaoDeixaRespostaAntigaLiberarPedidoMaisNovo", async () => {
+    const novaConexao = "33333333-3333-4333-8333-333333333333";
+    const avisos = new Map([
+      [CONEXAO_ID, true],
+      [novaConexao, true],
+    ]);
+    const pedidos: { sinal: AbortSignal | null | undefined; confirmar: () => void }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada, opcoes) => {
+      const url = urlDoPedido(entrada);
+      if (url.endsWith("/avisos"))
+        return new Promise<Response>((resolve) => {
+          const id = url.includes(novaConexao) ? novaConexao : CONEXAO_ID;
+          pedidos.push({
+            sinal: opcoes?.signal,
+            confirmar: () => {
+              avisos.set(id, false);
+              resolve(new Response(null, { status: 204 }));
+            },
+          });
+        });
+      return Promise.resolve(
+        jsonDaConexao(
+          url.endsWith("?ocultas=true")
+            ? []
+            : [...avisos].map(([id, ativos]) => ({
+                id,
+                apelido: "Lua",
+                fotoUrl: null,
+                naoLidas: 0,
+                ultimaMensagemEm: null,
+                ultimaMensagem: null,
+                oculta: false,
+                avisos: ativos,
+                lembrete: null,
+              })),
+        ),
+      );
+    });
+    const usuario = userEvent.setup();
+    const eventos = canalDaConexao();
+    const tela = render(<PreferenciasDaConversa id={CONEXAO_ID} eventos={eventos.canal} />, {
+      wrapper: ambienteDaConexao().wrapper,
+    });
+    await usuario.click(screen.getByRole("button", { name: "Opções da conversa" }));
+    const controle = await screen.findByRole("switch", { name: "Avisos desta conversa" });
+    await waitFor(() => {
+      expect(controle).not.toHaveAttribute("aria-disabled", "true");
+    });
+    await usuario.click(controle);
+    expect(pedidos).toHaveLength(1);
+    tela.rerender(<PreferenciasDaConversa id={novaConexao} eventos={eventos.canal} />);
+    expect(pedidos[0]?.sinal?.aborted).toBe(true);
+    expect(controle).not.toHaveAttribute("aria-disabled", "true");
+    await usuario.click(controle);
+    expect(pedidos).toHaveLength(2);
+    expect(controle).toHaveAttribute("aria-disabled", "true");
+    await act(() => Promise.resolve(pedidos[0]?.confirmar()));
+    expect(controle).toHaveAttribute("aria-disabled", "true");
+    expect(pedidos[1]?.sinal?.aborted).toBe(false);
+    await act(() => Promise.resolve(pedidos[1]?.confirmar()));
+    await waitFor(() => {
+      expect(controle).not.toBeChecked();
+      expect(controle).not.toHaveAttribute("aria-disabled", "true");
+    });
+  });
+
+  it("revogarXPreservaPreferenciaPendenteEmYEControlesContinuamReutilizaveis", async () => {
+    const outraConexao = "22222222-2222-4222-8222-222222222222";
+    const ambiente = ambienteDaConexao();
+    const eventos = canalDaConexao();
+    ambiente.cliente.setQueryDefaults(["conexoes", outraConexao, "sugestao-adiada"], { gcTime: Infinity });
+    ambiente.cliente.setQueryData(["conexoes", outraConexao, "sugestao-adiada", "terraco"], Date.now() + 86_400_000);
+    let avisos = true;
+    let confirmarPreferencia: (() => void) | undefined;
+    const sinais: (AbortSignal | null | undefined)[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada, opcoes) => {
+      const url = urlDoPedido(entrada);
+      if (url.endsWith("/perfil")) return Promise.resolve(jsonDaConexao(PERFIL_DA_CONEXAO));
+      if (url.endsWith("/proximo-passo"))
+        return Promise.resolve(jsonDaConexao({ cenarioSugerido: null, lembrete: null }));
+      if (url.includes("/mensagens")) return Promise.resolve(jsonDaConexao({ mensagens: [] }));
+      if (url.endsWith("/avisos")) {
+        sinais.push(opcoes?.signal);
+        if (sinais.length === 1)
+          return new Promise<Response>((resolve) => {
+            confirmarPreferencia = () => {
+              avisos = false;
+              resolve(new Response(null, { status: 204 }));
+            };
+          });
+        avisos = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return Promise.resolve(
+        jsonDaConexao(
+          url.endsWith("?ocultas=true")
+            ? []
+            : [
+                {
+                  id: CONEXAO_ID,
+                  apelido: "Lua",
+                  fotoUrl: null,
+                  naoLidas: 0,
+                  ultimaMensagemEm: null,
+                  ultimaMensagem: null,
+                  oculta: false,
+                  avisos,
+                  lembrete: null,
+                },
+              ],
+        ),
+      );
+    });
+    const usuario = userEvent.setup();
+    render(<ConversaTela conexaoId={CONEXAO_ID} canalEventos={eventos.canal} />, { wrapper: ambiente.wrapper });
+    await screen.findByText("Nenhuma mensagem ainda.");
+    await usuario.click(screen.getByRole("button", { name: "Opções da conversa" }));
+    const controle = await screen.findByRole("switch", { name: "Avisos desta conversa" });
+    await usuario.click(controle);
+    expect(controle).toHaveAttribute("aria-disabled", "true");
+    act(() => {
+      eventos.emitir("conexao.desfeita", { conexaoId: outraConexao });
+    });
+    expect(ambiente.cliente.getQueryData(["conexoes", outraConexao, "sugestao-adiada", "terraco"])).toBeUndefined();
+    expect(sinais[0]?.aborted).toBe(false);
+    await act(() => Promise.resolve(confirmarPreferencia?.()));
+    await waitFor(() => {
+      expect(controle).not.toBeChecked();
+      expect(controle).not.toHaveAttribute("aria-disabled", "true");
+    });
+    await usuario.click(controle);
+    await waitFor(() => {
+      expect(controle).toBeChecked();
+    });
+    expect(sinais).toHaveLength(2);
+    expect(sinais[1]?.aborted).toBe(false);
+    expect(screen.queryByRole("heading", { name: "Conexão indisponível" })).not.toBeInTheDocument();
+  });
+
+  it.each(["revogacao", "logout"])("preferenciaTardiaApos%sContinuaCanceladaSemRecriarDados", async (corte) => {
+    const ambiente = ambienteDaConexao();
+    const eventos = canalDaConexao();
+    let sinal: AbortSignal | null | undefined;
+    let confirmarPreferencia: ((resposta: Response) => void) | undefined;
+    let consultas = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada, opcoes) => {
+      const url = urlDoPedido(entrada);
+      if (url.endsWith("/perfil")) return Promise.resolve(jsonDaConexao(PERFIL_DA_CONEXAO));
+      if (url.endsWith("/proximo-passo"))
+        return Promise.resolve(jsonDaConexao({ cenarioSugerido: null, lembrete: null }));
+      if (url.includes("/mensagens")) return Promise.resolve(jsonDaConexao({ mensagens: [] }));
+      if (url.endsWith("/avisos")) {
+        sinal = opcoes?.signal;
+        return new Promise<Response>((resolve) => {
+          confirmarPreferencia = resolve;
+        });
+      }
+      consultas += 1;
+      return Promise.resolve(
+        jsonDaConexao(
+          url.endsWith("?ocultas=true")
+            ? []
+            : [
+                {
+                  id: CONEXAO_ID,
+                  apelido: "Lua",
+                  fotoUrl: null,
+                  naoLidas: 0,
+                  ultimaMensagemEm: null,
+                  ultimaMensagem: null,
+                  oculta: false,
+                  avisos: true,
+                  lembrete: null,
+                },
+              ],
+        ),
+      );
+    });
+    const usuario = userEvent.setup();
+    render(<ConversaTela conexaoId={CONEXAO_ID} canalEventos={eventos.canal} />, { wrapper: ambiente.wrapper });
+    await screen.findByText("Nenhuma mensagem ainda.");
+    await usuario.click(screen.getByRole("button", { name: "Opções da conversa" }));
+    await usuario.click(await screen.findByRole("switch", { name: "Avisos desta conversa" }));
+    act(() => {
+      if (corte === "revogacao") eventos.emitir("conexao.desfeita", { conexaoId: CONEXAO_ID });
+      else esquecerASessao(ambiente.cliente);
+    });
+    expect(sinal?.aborted).toBe(true);
+    const consultasAposCorte = consultas;
+    await act(() => Promise.resolve(confirmarPreferencia?.(new Response(null, { status: 204 }))));
+    expect(consultas).toBe(consultasAposCorte);
+    expect(ambiente.cliente.getQueryData(["conexoes", CONEXAO_ID, "mensagens"])).toBeUndefined();
+    for (const [, dados] of ambiente.cliente.getQueriesData<{ id: string }[]>({ queryKey: ["conexoes", "lista"] }))
+      expect(dados?.some((item) => item.id === CONEXAO_ID) ?? false).toBe(false);
+  });
+
   it("menuPreservaIndependenciaDeOcultarEAvisosERestauraFoco", async () => {
     let oculta = false;
     let avisos = true;
