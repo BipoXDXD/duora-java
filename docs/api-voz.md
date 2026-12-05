@@ -115,13 +115,13 @@ Aceita somente as chaves `clienteId`, `negociacao` e **exatamente uma** entre `d
 
 ---
 
-## Cotas compartilhadas (`cota_de_voz`)
+## Cotas compartilhadas (`voz_consumo_taxa`)
 
-Implementado em `CotasDeVozJpa` com `pg_advisory_xact_lock` por conta e relógio `clock_timestamp()` do PostgreSQL:
+Implementado em `CotasDeVozJpa` (`V106`) com `pg_advisory_xact_lock` por conta e relógio `clock_timestamp()` do PostgreSQL:
 
 | Regra | Limite | Janela | Operações contabilizadas |
 | --- | --- | --- | --- |
-| `VOZ_SINAL` | **60** requisições | **10 segundos** | abrir, aceitar, recusar, encerrar, batimento, retomar, microfone, autorizar e sinalizar |
+| `VOZ_SINAL` | **60** requisições | **10 segundos** | abrir, aceitar, recusar, encerrar, batimento, retomar, microfone e sinal |
 | `VOZ_CREDENCIAIS` | **20** requisições | **1 hora** | emissão de credenciais TURN (`POST .../credenciais`) |
 
 Excesso retorna **`429 Too Many Requests`** com código `LIMITE_DE_TAXA`.
