@@ -1,37 +1,40 @@
 # Etapa 6 — Conexões e chat: plano de implementação
 
+> **Precedência operacional (2026-12-04):** este plano é histórico, preservado como referência de requisitos. O [índice](2026-12-04-etapa-6-plano-operacional.md) e os planos de [núcleo N1–N6](2026-12-04-etapa-6-nucleo-operacional.md), [extensões E1–E5](2026-12-04-etapa-6-extensoes-operacional.md) e [voz V1–V8](2026-12-04-fundacao-voz-operacional.md), subordinados aos [contratos vigentes](2026-11-22-contratos-entre-etapas.md), são a fonte executável após revisão. Não executar estas Tasks ou suas levas literalmente. O [complemento JPA](2026-12-04-etapa-6-adaptacao-jpa.md) registra estudo, não uma sequência paralela J1–J7. Números, APIs e ordens antigas abaixo cedem aos planos operacionais; Q1–Q8 do [desenho atual](../specs/2026-12-04-etapa-6-conexoes-chat-e-voz-design.md) permanecem inalterados. Não houve implementação, gate ou autorização de produção nesta consolidação.
+
 > **Para agentes:** sub-skill obrigatória: superpowers:subagent-driven-development (recomendado) ou superpowers:executing-plans. Passos com checkbox (`- [ ]`). Implementadores usam `superpowers:test-driven-development` (ou `mattpocock-skills:tdd`) e fecham cada task com `superpowers:verification-before-completion`. O modelo da Conexão vem do `mattpocock-skills:domain-modeling` feito na Etapa 5 (Task 8); se esta etapa precisar mudar algo nele, repetir a skill antes da Task 1.
 
 **Objetivo:** quem se conectou no encontro vê a lista de conexões, o perfil completo com foto nítida, conversa num chat 1:1 persistente (com não lidas, push opcional e voz), e pode desfazer a conexão ou bloquear com efeito imediato nos dois lados.
 
 **Arquitetura:**
-- Tudo em `conexao/`, sobre a tabela `conexao` da Etapa 5. Mensagens e leituras ganham tabelas próprias, ordenadas pela **sequência do banco** (`seq`), que também é o cursor das páginas e das não lidas.
+- Tudo em `conexao/`, sobre a tabela `conexao` da Etapa 5. Mensagens e leituras ganham tabelas próprias por JPA/Hibernate; entidades/repositórios em `infra`, domínio puro e DTOs. A ordem usa `seq` com atribuição e confirmação serializadas por conversa no PostgreSQL até commit/rollback; sequência isolada não garante ordem de commit, e gaps legítimos não significam mensagem perdida.
 - Tempo real pelo SSE da Etapa 4 (`chat.conexao.*`, `conexao.*`), com eventos gravados na transação do efeito; o cliente busca o que perdeu por `?depois=<seq>` ao reconectar e deduplica por id.
 - **Observer** em `ConexaoDesfeita`: desfazer e bloquear publicam o mesmo evento; os ouvintes avisam os dois (na transação, evento durável) e encerram a chamada de voz (depois do commit). Assim quem foi bloqueado não sabe que foi.
 - A foto nítida passa a valer para conexões ativas no `AcessoAFotoPadrao` da Etapa 3.
-- A voz reaproveita a Etapa 7 no modo com toque: `conexao/VozEntreConexoes implements AutorizacaoDeVoz`.
+- A integração de voz depende da fundação da Etapa 7, **ainda ausente**; terá plano próprio depois do núcleo de conexões/chat, incluindo os dois contextos e a dependência de denúncia.
 - Push de mensagem e de chamada só pela outbox da Etapa 4.
 
-**Stack:** Java 25, Spring Boot 4.2.0, `JdbcClient`, PostgreSQL 18 + Flyway, Testcontainers, Bucket4j, `com.interaso:webpush` (Etapa 4), React 19 + TypeScript + Tailwind, TanStack Query, Vitest, Playwright Java 1.65.1.
+**Stack:** Java 25, Spring Boot 4.2.0, Spring Data JPA 4.2.0 + Hibernate 7.4.15.Final nos módulos novos (ADR 0012); legado `JdbcClient` preservado, um dono de escrita por tabela; PostgreSQL 18 + Flyway, Testcontainers, Bucket4j, `com.interaso:webpush` (Etapa 4), React 19 + TypeScript + Tailwind, TanStack Query, Vitest, Playwright Java 1.65.1. OSIV falso e `ddl-auto=validate`; sem alteração de versões por este plano.
 
 **Spec:** `docs/superpowers/specs/2026-11-21-duora-social-design.md` (decisões "Jornada", "Reencontro"; Escolhas "Foto", "Voz", "Links", "Sair, denunciar e bloquear"; Etapa 6). Contratos e princípios: `docs/superpowers/plans/2026-11-22-contratos-entre-etapas.md`. Planos: Etapas 2, 3, 4, 5, 7 e 9 (`docs/superpowers/plans/2026-11-22-etapa-*.md`).
 
 ## Restrições globais
 - Valem os contratos entre etapas (inclusive "Princípios de engenharia") e as restrições globais da Etapa 4.
-- Migrações: **V100–V119**. Usadas: V100 `mensagem_conexao`, V101 `leitura_conexao`, V102 `preferencia_conversa` e convite na conversa (Task 8). V103–V119 reservadas.
+- Trechos legados que dizem “Sem JPA”, instância única, mapas locais como autoridade ou modelo de agente antigo precisam ser conciliados com ADRs e orientações atuais antes da execução. O complemento JPA não reescreve toda a implementação ou os contratos transversais.
+- Reserva operacional vigente, ainda não aplicada: V100 mensagens, V101 leituras, V102 evidência textual/resolução de denúncia, V103 preferências, V104 claims/cadências/lembretes, V105 chamadas, V106 ocupação/cotas e V107 clipes; V108–V119 livres. Números divergentes nas Tasks históricas abaixo não autorizam migrations.
 - **Paridade (2026-11-22):** próximo passo depois do sim, lembrete gentil contra o sumiço, ocultar conversa e avisos por conversa (Tasks 8 e 9). Nada punitivo: sem limite de conversas, sem rebaixar ninguém, sem contagem de dias seguidos.
 - Erros por `ErroDeNegocio` com `CodigoConexao`; limites por `LimiteDeTaxa`.
 - Chat 1:1: texto de **1 a 1000** code points por `TextoDeUsuario`; links pelas regras da Etapa 5 (`Links.segmentar`, aviso de saída, `rel="noopener noreferrer nofollow ugc"`, sem prévia). Sem imagens no chat entre conexões.
 - Regra `chat-conexao`: 10 por `PT10S`, chave conta. `Idempotency-Key` aceito em `POST /api/conexoes/{id}/mensagens`.
-- Ordem das mensagens, páginas e não lidas: sempre pelo `seq`, nunca por instante.
+- Ordem das mensagens, páginas e não lidas: sempre pelo `seq`, nunca por instante; coordenação compartilhada por conversa até commit. Não exigir números consecutivos: rollback/outras conversas podem consumir valores. Recuperação crescente pagina até esgotar, sem pular mensagem confirmada ou avançar o cursor por evento isolado.
 - Foto nítida: só para a própria pessoa e conexões **ativas**; servida a terceiros com `Cache-Control: private, no-store`; permissão conferida a cada pedido.
 - Desfazer e bloquear valem **na hora** nos dois lados: conversa, perfil, foto nítida e chamada somem; a outra pessoa vê só "Esta conexão não está mais disponível.", igual nos dois casos.
 - Push: só para quem ativou e está sem stream SSE aberto na hora do despacho; corpo genérico, sem apelido nem trecho: "Você tem uma mensagem nova no Duora." e "Alguém está te chamando no Duora."; no máximo 1 push de mensagem por conexão e destino a cada 10 min.
 - Textos em pt-BR, voz ativa, gênero neutro. Estado vazio: "Você ainda não tem conexões. Elas aparecem aqui quando o sim é mútuo."
 
 ## Dependências assumidas
-- **Etapa 5:** `conexao.{Conexoes,Conexao,CodigoConexao}` (`criar`, `ativaEntre`, `ativasDe`, `ativaPorId(UUID, ContaId)`, `desfazer(UUID, ContaId)`), tabela `conexao` (V84); `moderacao.{Bloqueios,BloqueioRegistrado,ResolvedorDeContexto,ContextoResolvido,TipoDeContextoDenuncia}` com `CONEXAO` e `MENSAGEM_CONEXAO` aceitos na `denuncia`; `web.texto.{TextoDeUsuario,Links,Segmento}`, `encontro.SegmentoVisao` (mover para `web/texto/` se ainda estiver em `encontro/`, num commit de refatoração); `MensagemComLinks`, `AvisoDeSaida`, `AcoesDeSeguranca`.
-- **Etapa 7:** `voz.AutorizacaoDeVoz`, `voz.dominio.{ContextoDeVoz,TipoDeContexto}`, `Chamadas.encerrarDoContexto`, `useChamadaDeVoz`, `PainelDeVoz`, `VozPagina`, `Navegador.abrirComMidiaFalsa`.
+- **Etapa 5:** `conexao.{Conexoes,Conexao,CodigoConexao}` (`criar`, `ativaEntre`, `ativasDe`, `ativaPorId(UUID, ContaId)`, `desfazer(UUID, ContaId)`), tabela `conexao` (**V86**); `moderacao.{Bloqueios,BloqueioRegistrado,ResolvedorDeContexto,ContextoResolvido,TipoDeContextoDenuncia}` com `CONEXAO` e `MENSAGEM_CONEXAO` aceitos na `denuncia`; `web.texto.{TextoDeUsuario,Links,Segmento}`, `encontro.SegmentoVisao` (mover para `web/texto/` se ainda estiver em `encontro/`, num commit de refatoração); `MensagemComLinks`, `AvisoDeSaida`, `AcoesDeSeguranca`.
+- **Etapa 7 — dependência futura, não implementada:** `voz.AutorizacaoDeVoz`, `voz.dominio.{ContextoDeVoz,TipoDeContexto}`, `Chamadas.encerrarDoContexto`, `useChamadaDeVoz`, `PainelDeVoz`, `VozPagina`, `Navegador.abrirComMidiaFalsa`. Não iniciar a Task 4 supondo esses recursos prontos.
 - **Etapa 4:** `CanalDeEventos` (`publicar`, `conectada`), `useEvento`, `aoReconectar`; `Outbox`, `ManipuladorDeOutbox`, `Idempotencia`; `notificacao.{EnvioDePush,InscricoesDePush}`; `pareamento.VetosDePar`; `sala.EncontrosPrivadosController`.
 - **Etapa 3:** `Perfis.completo(ContaId) -> Optional<PerfilCompleto>` com `PerfilCompleto(ContaId conta, String apelido, int idade, Set<Intencao> intencao, String bio, Optional<String> fotoUrl)` (`fotoUrl` aponta para a nítida); `perfil.AcessoAFotoPadrao` e o controller de fotos (`GET /api/fotos/{fotoId}/{variante}`, hoje com `Cache-Control: private, max-age=300`).
 - **Etapa 2:** `ContaId`, `@ContaAtual`, `AoExcluirConta`, `LimiteDeTaxa`, `GeradorDeIds`, `BancoDeTeste`, `RelogioDeTeste`, `ContasDeTeste`, `Participantes.novoComConta`.
@@ -41,7 +44,7 @@
 - **P1. Sem confirmação de leitura para o outro.** As não lidas são só de quem recebe.
 - **P2. Conversa de conexão desfeita fica 30 dias**, invisível para os dois, só como contexto de denúncia; depois expira (`conversa-desfeita`, `P30D`). As mensagens de quem exclui a conta saem na hora.
 - **P3. Depois de desfeita, o convite privado entre as duas pessoas deixa de valer:** o veto `CONECTADOS` só libera o convite enquanto há conexão ativa.
-- **P4. Ao reconectar o SSE, o cliente busca `?depois=<maior seq>`** de cada conversa aberta e deduplica por id.
+- **P4. Ao reconectar o SSE, o cliente busca `?depois=<cursor confirmado>`** de cada conversa aberta, pagina em ordem crescente até esgotar e deduplica por id. Um evento isolado não avança esse cursor sobre mensagens confirmadas ainda não recuperadas; gaps legítimos de sequência são permitidos.
 
 ## Foco de revisão
 1. **Conta B pede conversa, perfil, foto nítida ou mensagens de uma conexão entre A e C:** 404 com corpo sem apelido, texto ou URL; banco intacto. Teste nas Tasks 1 e 2.
@@ -142,7 +145,7 @@
 **Interfaces:**
 - Produz:
   - `AvisoDeConversa.mensagemNova(ContaId destino, UUID conexaoId)` e `AvisoDeConversa.chamada(ContaId destino, UUID conexaoId)`: só registram `outbox.registrar("aviso-de-conversa", {destino, conexaoId, tipo})` na transação de quem chama.
-  - `ManipuladorDeAvisoDeConversa` (tipo `aviso-de-conversa`): no despacho, envia só se o destino tem inscrição e **não** está conectado ao SSE; mensagem com no máximo 1 push por (destino, conexão) a cada 10 min (mapa limitado a 10 000 chaves, com expiração); `url` `/conexoes/{conexaoId}`; textos fixos. Idempotente: reprocessar a mesma linha da outbox não manda outro push dentro da janela.
+  - `ManipuladorDeAvisoDeConversa` (tipo `aviso-de-conversa`): no despacho, envia só se o destino tem inscrição e **não** está conectado ao SSE compartilhado; mensagem com no máximo 1 push por (destino, conexão) a cada 10 min, com estado/claim atômico no PostgreSQL, seguro entre processadores e reinício; `url` `/conexoes/{conexaoId}`; textos fixos. Idempotente: reprocessar a mesma linha da outbox não duplica a intenção na janela. Revalidar conta/conexão, leitura, preferência e silêncio no despacho; não prometer entrega exatamente uma vez pelo provedor.
 
 - [ ] **Passo 1:** `AvisoDeConversaTest` (`EnvioDePush` falso): `conectadoNaoRecebePush`; `desconectadoComInscricaoRecebe`; `segundaMensagemEm10MinNaoRepete` (9:59 não, 10:00 sim); `corpoNaoTemApelidoNemTexto`; `chamadaSempreAvisaQuemEstaDesconectado`; `mensagemQueReverteuNaoGeraPush`; `reprocessarALinhaNaoDuplica`.
 - [ ] **Passo 2:** RED; implementar; verde. Commit `feat(notificacao): push opcional de mensagem nova e chamada pela outbox`.
@@ -156,7 +159,7 @@
 
 **Interfaces:**
 - Produz:
-  - `useConversa(conexaoId)`: páginas por `antes=<seq>` no TanStack Query; `useEvento('chat.conexao.mensagem')` com deduplicação por id; em `aoReconectar`, `?depois=<maior seq>` (P4); `POST /lidas` com o maior `seq` visível (IntersectionObserver); cada envio com `Idempotency-Key` (`crypto.randomUUID()`) reaproveitada nas novas tentativas.
+  - `useConversa(conexaoId)`: páginas por `antes=<seq>` no TanStack Query; `useEvento('chat.conexao.mensagem')` com deduplicação por id; em `aoReconectar`, `?depois=<cursor confirmado>` até esgotar todas as páginas (P4); `POST /lidas` com o maior `seq` visível (IntersectionObserver); cada envio com `Idempotency-Key` (`crypto.randomUUID()`) reaproveitada nas novas tentativas.
   - `ConexoesTela`: foto, apelido, trecho e não lidas (texto acessível "{n} mensagens não lidas"); estado vazio fixo.
   - `ConversaTela`: mensagens com links seguros, campo com `maxLength` 1000 e contador, "Ligar" (abre o `PainelDeVoz` com toque) e, no topo, "Ver perfil", "Desfazer conexão", "Denunciar" e "Bloquear" sempre visíveis. "Desfazer conexão" confirma no painel: "Desfazer a conexão com {apelido}? A conversa some para vocês dois."
   - Com `conexao.desfeita`, qualquer tela da conexão troca para "Esta conexão não está mais disponível." com "Voltar às conexões".
@@ -190,20 +193,21 @@
 **Arquivos:**
 - Criar: `src/main/resources/db/migration/V102__preferencia_e_convite_na_conversa.sql`
 - Criar: `conexao/dominio/{LembreteDeConversa,Lembrete}.java`, `conexao/{ProximoPasso,ConviteNaConversa,LembretesDeConversa,ManipuladorDeLembrete}.java`
-- Modificar: `conexao/{ChatDaConexao,MensagemDaConexaoVisao,ConexoesController,ConexaoResumo}.java`; `encontro/Encontros.java` (`entrarPrivadoPorId`); `frontend/src/conexao/{ConversaTela,ConexoesTela}.tsx`
+- Modificar: `conexao/{ChatDaConexao,MensagemDaConexaoVisao,ConexoesController,ConexaoResumo}.java`; na integração conciliada de J5 do complemento, criar `sala/ConvitesDeConexao.java` e estender `sala/{EncontrosPrivados,AberturaDeEncontro}.java` e `encontro/{PonteDeEncontros,Encontros}.java`; `frontend/src/conexao/{ConversaTela,ConexoesTela}.tsx`
 - Criar: `frontend/src/conexao/{ProximoPassoCartao,CartaoDeConvite,LembreteGentil}.tsx` + testes
 - Teste: `conexao/dominio/LembreteDeConversaTest.java`, `conexao/{ProximoPassoApiTest,LembretesDeConversaTest}.java`
 
 **Esquema (V102):**
 - `preferencia_conversa(conexao_id uuid not null references conexao(id) on delete cascade, conta_id uuid not null references conta(id) on delete cascade, oculta_em timestamptz, avisos boolean not null default true, lembrete_em timestamptz, primary key (conexao_id, conta_id))` (a Task 9 usa `oculta_em` e `avisos`).
 - `alter table mensagem_conexao add column tipo text not null default 'TEXTO' check (tipo in ('TEXTO','CONVITE'))`, `add column encontro_id uuid references encontro(id) on delete set null`, `alter column texto drop not null`, `add check ((tipo = 'TEXTO') = (texto is not null))`.
+- Criação de `CONVITE` exige encontro ativo e referência presente; a mensagem histórica preserva `CONVITE` com referência nula após remoção do encontro. CHECKs permitem esse estado de reconstituição sem texto; expirar/remover encontro não apaga o histórico nem permite aceite sem contexto vigente. A retenção Q6 permanece inalterada; ver J1/J5 do complemento.
 
 **Interfaces:**
-- Consome: `sala.HistoricoDeCenarios` e `CatalogoDeCenarios.sorteaveis()` (Etapa 4), `Encontros.abrirPrivado` (Etapa 5), `AvisoDeConversa`/outbox (Task 5), `Perfis.pausada` (Etapa 3).
+- Consome: `sala.HistoricoDeCenarios` e `CatalogoDeCenarios.sorteaveis()` (Etapa 4), `AvisoDeConversa`/outbox (Task 5), `Perfis.pausada` (Etapa 3). A abertura existente é `sala.AberturaDeEncontro.abrirPrivado(ContaId criador, String cenarioId) -> ConvitePrivado`, protegida pela fachada `sala.EncontrosPrivados`; a integração atômica usará a ponte **CRIAR** `sala.ConvitesDeConexao`, com assinaturas e políticas definidas em J5 do complemento. Não há `Encontros.abrirPrivado` público existente a chamar.
 - Produz:
   - `enum Lembrete { PRIMEIRA_MENSAGEM, SUA_VEZ }`; `LembreteDeConversa.pendencia(Instant conexaoCriadaEm, Optional<UltimaMensagem> ultima, ContaId eu, Instant agora) -> Optional<Lembrete>` (pura): sem mensagens e conexão com 24 h ou mais → `PRIMEIRA_MENSAGEM`; última do outro há 48 h ou mais → `SUA_VEZ`; resto → vazio. `record UltimaMensagem(ContaId autor, Instant em)`.
   - `GET /api/conexoes/{id}/proximo-passo` → `{ "cenarioSugerido": "<id>" | null, "lembrete": "PRIMEIRA_MENSAGEM" | "SUA_VEZ" | null }`; `cenarioSugerido` = o sorteável que nenhum dos dois jogou (empate pela ordem de `sorteaveis()`), ou `null`.
-  - `POST /api/conexoes/{id}/convites` `{ "cenario" }` → 201: abre um encontro privado do criador e grava, na mesma transação, uma mensagem `CONVITE` com o `encontroId` (evento `chat.conexao.mensagem` de sempre). `POST /api/conexoes/{id}/convites/{encontroId}/aceitar` → 200 com a `Visao`: só o outro da conexão ativa, só com o encontro aberto e sem convidado; usa `Encontros.entrarPrivadoPorId(String encontroId, ContaId convidado)` (criado por esta task em `encontro/`: mesmo efeito de `entrarPrivado`, sem token, exigindo conexão ativa entre criador e convidado). Encontro vencido ou usado → 404 `CONVITE_INVALIDO`.
+  - `POST /api/conexoes/{id}/convites` `{ "cenario" }` → 201: abre um encontro privado do criador e grava, na mesma transação, uma mensagem `CONVITE` com o `encontroId` (evento `chat.conexao.mensagem` de sempre). `POST /api/conexoes/{id}/convites/{encontroId}/aceitar` → 200 com a `Visao`: só o outro da conexão ativa, só com o encontro aberto e sem convidado; usa a ponte **CRIAR** `sala.ConvitesDeConexao.aceitarPorIdNaTransacao(String encontroId, ContaId criador, ContaId convidado) -> EncontroAberto` e a extensão correspondente da porta, conforme J5. A ponte preserva políticas/quotas da fachada, sem wrapper idempotente dentro da transação e sem usar o ID como credencial. Encontro removido, vencido, usado ou contexto revogado → 404 `CONVITE_INVALIDO`; a mensagem histórica continua reconstituível com referência nula quando removido.
   - `ConexaoResumo` ganha `lembrete` (`PRIMEIRA_MENSAGEM` | `SUA_VEZ` | `null`).
   - `LembretesDeConversa` (`@Scheduled(cron = "0 0 19 * * *", zone = "America/Sao_Paulo")`): para cada conta com inscrição de push, não pausada, com alguma conversa pendente não oculta, com `avisos` ligados e cujo `lembrete_em` é anterior ao início da pendência, registra **um** push por conta por dia pela outbox (`tipo` `lembrete-de-conversa`, corpo fixo `Uma conversa está esperando você no Duora.`, `url` `/conexoes`) e grava `lembrete_em` nas conversas cobertas. Uma pendência gera no máximo um lembrete.
   - Front:
@@ -212,7 +216,7 @@
     - `LembreteGentil`: `SUA_VEZ` → `{apelido} respondeu há {n} dias. Quer continuar? Se não quiser, tudo bem: você pode desfazer a conexão.`; `PRIMEIRA_MENSAGEM` → `Vocês se conectaram. Que tal dizer oi?`; na `ConexoesTela`, os selos `Sua vez` e `Diga oi`.
 - [ ] **Passo 1:** testes.
   - `LembreteDeConversaTest`: 23 h 59 sem mensagens → vazio; 24 h → `PRIMEIRA_MENSAGEM`; última minha há 5 dias → vazio; última do outro há 47 h 59 → vazio; 48 h → `SUA_VEZ`.
-  - `ProximoPassoApiTest`: `sugereCenarioQueNenhumJogou`; `semCenarioNovoSugereNull`; `convidarCriaEncontroEMensagemNaMesmaTransacao`; `outroAceitaEOsDoisEntram`; `quemConvidouNaoAceitaOProprio` (404); `conviteDeConexaoDesfeitaRecebe404`; `terceiroRecebe404`.
+  - `ProximoPassoApiTest`: `sugereCenarioQueNenhumJogou`; `semCenarioNovoSugereNull`; `convidarCriaEncontroEMensagemNaMesmaTransacao`; `outroAceitaEOsDoisEntram`; `quemConvidouNaoAceitaOProprio` (404); `conviteDeConexaoDesfeitaRecebe404`; `terceiroRecebe404`; `encontroExpiradoOuRemovidoNaoApagaMensagemNemPermiteAceite`. Provas de ponte, quotas e corridas com exclusão/revogação seguem o gate operacional J2/J5.
   - `LembretesDeConversaTest` (`EnvioDePush` falso): `umPushPorContaPorDia` (3 conversas pendentes → 1 push); `mesmaPendenciaNaoRelembra`; `conversaOcultaOuSemAvisosNaoConta`; `contaPausadaNaoRecebe`; `corpoNaoTemApelido`.
   - Vitest: `cartaoDeConviteEntra`; `agoraNaoEscondeOProximoPasso`; `lembreteOfereceDesfazerSemCulpa` (texto exato).
 - [ ] **Passo 2:** RED; implementar; verde. Commit `feat(conexao): próximo encontro sugerido e lembrete gentil contra o sumiço`.
@@ -235,6 +239,8 @@
 - [ ] **Passo 2:** RED; implementar; verde. Commit `feat(conexao): ocultar conversa e avisos por conversa`.
 
 ## Ordem e paralelismo
+**Ordem histórica a replanejar:** as levas abaixo não autorizam execução literal. Primeiro núcleo e contratos de concorrência/JPA; voz somente depois de sua fundação e plano próprios. Implementação futura usa 2–4 autores GPT 6.1 Sol/XHigh em áreas isoladas dentro da raiz original, com até três autores simultâneos nas quatro vagas totais, sem escrita concorrente do mesmo arquivo e um gate pesado local por vez. Aplicam-se preflight e coordenação dos gates atuais.
+
 - **Leva 1 (paralela):** Task 1 (lista e perfil), Task 4 (voz; só depende de `Conexoes` e da Etapa 7) e Task 5 (push; o manipulador e o teste, com os pontos de registro ligados depois).
 - **Leva 2:** Task 2 (depois da 1, mesmo controller); a Task 6 começa junto, contra as Interfaces das Tasks 1–4, com `fetch` e `canal` falsos.
 - **Leva 3:** Task 3 (depois da 2), o fim da Task 5 (registrar na outbox no chat e na chamada) e o fim da Task 6.
@@ -242,4 +248,4 @@
 - **Por último:** Task 7 (com os ITs das Tasks 8 e 9), revisão final (`superpowers:requesting-code-review`), merge, push e CI.
 
 ## Decisões do dono
-Nenhuma bloqueia a etapa. P1–P4 acima são escolhas de planejamento reversíveis.
+Q1–Q8 estão registradas no desenho atual, sem alteração de produto. Os contratos técnicos, a ordem global de locks e os três subplanos operacionais estão escritos e aguardam revisão antes da implementação. A execução preserva o método SDD já escolhido; fundação/segurança de voz pertencem ao plano próprio posterior ao núcleo e às extensões. P1–P4 e as levas acima são históricas.
