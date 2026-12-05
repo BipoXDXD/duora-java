@@ -1,7 +1,6 @@
 package bipotheking.net.duora.moderacao;
 
 import bipotheking.net.duora.chat.ImagensDoEncontro;
-import bipotheking.net.duora.conexao.RegistroDeDecisaoAutomatica;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
@@ -11,6 +10,8 @@ import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.GuardasDeContas;
 import bipotheking.net.duora.texto.TextoDeUsuario;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
@@ -46,6 +47,9 @@ public class Denuncias {
   private final GeradorDeIds geradorDeIds;
   private final Clock relogio;
   private final TransactionTemplate transacao;
+  private final GuardasDeContas guardas;
+  private final AberturaDeEncontro abertura;
+  private final ObjectProvider<GuardasDaModeracao> guardasDaModeracao;
 
   Denuncias(
       RepositorioDeDenuncias repositorio,
@@ -59,7 +63,10 @@ public class Denuncias {
       ApplicationEventPublisher eventos,
       GeradorDeIds geradorDeIds,
       Clock relogio,
-      TransactionTemplate transacao) {
+      TransactionTemplate transacao,
+      GuardasDeContas guardas,
+      AberturaDeEncontro abertura,
+      ObjectProvider<GuardasDaModeracao> guardasDaModeracao) {
     this.repositorio = repositorio;
     this.resolvedores =
         resolvedores.stream()
@@ -74,6 +81,9 @@ public class Denuncias {
     this.geradorDeIds = geradorDeIds;
     this.relogio = relogio;
     this.transacao = transacao;
+    this.guardas = guardas;
+    this.abertura = abertura;
+    this.guardasDaModeracao = guardasDaModeracao;
   }
 
   public UUID denunciar(
@@ -91,12 +101,20 @@ public class Denuncias {
     }
     return Objects.requireNonNull(
         transacao.execute(_ -> {
+          ContextoResolvido preliminar =
+              resolvedor
+                  .resolver(sessao.conta(), contexto.referencia())
+                  .orElseThrow(CodigoModeracao.CONTEXTO_INEXISTENTE::erro);
+          travarPar(sessao.conta(), preliminar.outro());
           sessoes.conferir(sessao);
           limiteDeTaxa.consumir(REGRA_LIMITE, sessao.conta().valor().toString());
           ContextoResolvido resolvido =
               resolvedor
                   .resolver(sessao.conta(), contexto.referencia())
                   .orElseThrow(CodigoModeracao.CONTEXTO_INEXISTENTE::erro);
+          if (!resolvido.outro().equals(preliminar.outro())) {
+            throw CodigoModeracao.CONTEXTO_INEXISTENTE.erro();
+          }
           NovaDenuncia nova =
               new NovaDenuncia(sessao.conta(), resolvido.outro(), motivo, detalhe, contexto);
           return persistirComEfeitos(nova, resolvido.encontroId());
@@ -109,10 +127,20 @@ public class Denuncias {
         Optional.ofNullable(resolvedores.get(nova.contexto().tipo()))
             .flatMap(r -> r.resolver(nova.denunciante(), nova.contexto().referencia()))
             .flatMap(ContextoResolvido::encontroId);
-    return Objects.requireNonNull(transacao.execute(_ -> persistirComEfeitos(nova, encontroId)));
+    return Objects.requireNonNull(
+        transacao.execute(_ -> {
+          travarPar(nova.denunciante(), nova.denunciado());
+          return persistirComEfeitos(nova, encontroId);
+        }));
+  }
+
+  private void travarPar(ContaId quem, ContaId alvo) {
+    guardas.travar(List.of(quem, alvo));
+    abertura.travarEstado();
   }
 
   private UUID persistirComEfeitos(NovaDenuncia nova, Optional<String> encontroId) {
+    guardasDaModeracao.getObject().travarPar(ParDeContas.de(nova.denunciante(), nova.denunciado()));
     UUID id = repositorio.registrarSeInexistente(geradorDeIds.novo(), nova, relogio.instant());
     vetos.vetar(ParDeContas.de(nova.denunciante(), nova.denunciado()), MotivoVeto.DENUNCIA);
     if (nova.contexto().tipo() == TipoDeContextoDenuncia.IMAGEM_ENCONTRO) {

@@ -13,12 +13,15 @@ import bipotheking.net.duora.encontro.ConsultaDeEncontros;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Envio;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.moderacao.RegistroDeDecisaoAutomatica;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
 import bipotheking.net.duora.perfil.PerfilPublico;
 import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
+import bipotheking.net.duora.sala.GuardasDeContas;
 import bipotheking.net.duora.web.Idempotencia;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,6 +58,8 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
   private final CanalDeEventos canal;
   private final Clock relogio;
   private final TransactionTemplate transacao;
+  private final GuardasDeContas guardas;
+  private final AberturaDeEncontro abertura;
 
   Decisoes(
       RepositorioDeDecisoes repositorio,
@@ -66,7 +71,9 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
       Idempotencia idempotencia,
       CanalDeEventos canal,
       Clock relogio,
-      TransactionTemplate transacao) {
+      TransactionTemplate transacao,
+      GuardasDeContas guardas,
+      AberturaDeEncontro abertura) {
     this.repositorio = repositorio;
     this.encontros = encontros;
     this.conexoes = conexoes;
@@ -77,6 +84,8 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
     this.canal = canal;
     this.relogio = relogio;
     this.transacao = transacao;
+    this.guardas = guardas;
+    this.abertura = abertura;
   }
 
   public RespostaRegistrada responder(
@@ -103,7 +112,7 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
     Objects.requireNonNull(quem, "quem");
     Objects.requireNonNull(resposta, "resposta");
     UUID encontroUuid = parseUuid(encontroId);
-    transacao.executeWithoutResult(_ -> aplicarResposta(encontroUuid, quem, resposta, false));
+    transacao.executeWithoutResult(_ -> aplicarResposta(encontroUuid, quem, resposta, false, null));
   }
 
   @Override
@@ -153,12 +162,22 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
   private RespostaRegistrada registrarResposta(
       SessaoAtiva sessao, UUID encontroUuid, Resposta resposta) {
     sessoes.conferir(sessao);
-    aplicarResposta(encontroUuid, sessao.conta(), resposta, false);
+    aplicarResposta(encontroUuid, sessao.conta(), resposta, false, sessao);
     return new RespostaRegistrada(true);
   }
 
   private void aplicarResposta(
-      UUID encontroUuid, ContaId quem, Resposta resposta, boolean automatica) {
+      UUID encontroUuid,
+      ContaId quem,
+      Resposta resposta,
+      boolean automatica,
+      @Nullable SessaoAtiva sessao) {
+    ConsultaDeEncontros.EncontroResumo preliminar = exigirParticipante(encontroUuid, quem);
+    guardas.travar(preliminar.participantes());
+    abertura.travarEstado();
+    if (sessao != null) {
+      sessoes.conferir(sessao);
+    }
     ConsultaDeEncontros.EncontroResumo resumo = exigirParticipante(encontroUuid, quem);
     repositorio.travarEncontro(encontroUuid);
     JanelaDeDecisao janela =
@@ -186,6 +205,10 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
       case CONEXAO -> {
         if (!janelaJaConcluida) {
           ParDeContas par = ParDeContas.de(contaA, contaB);
+          if (vetos.motivo(par).isPresent()) {
+            repositorio.concluirJanela(encontroUuid);
+            return;
+          }
           UUID conexaoId = conexoes.criar(par, encontroUuid.toString());
           vetos.vetar(par, MotivoVeto.CONECTADOS);
           repositorio.concluirJanela(encontroUuid);
