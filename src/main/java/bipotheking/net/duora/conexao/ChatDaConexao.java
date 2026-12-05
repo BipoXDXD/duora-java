@@ -12,6 +12,7 @@ import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.sala.GuardasDeContas;
 import bipotheking.net.duora.texto.TextoDeUsuario;
+import bipotheking.net.duora.web.CodigoWeb;
 import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
@@ -92,6 +93,38 @@ public class ChatDaConexao {
                   .porIdAutorizada(referencia.mensagemId(), referencia.conexaoId(), sessao.conta())
                   .orElseThrow(CodigoConexao.CONEXAO_INEXISTENTE::erro);
           return MensagemDaConexaoVisao.de(mensagem, sessao.conta());
+        }));
+  }
+
+  public List<MensagemDaConexaoVisao> listar(
+      UUID conexaoId,
+      SessaoAtiva sessao,
+      @Nullable Long antes,
+      @Nullable Long depois,
+      @Nullable Integer limite) {
+    Objects.requireNonNull(conexaoId, "conexaoId");
+    Objects.requireNonNull(sessao, "sessao");
+    if ((antes != null && depois != null)
+        || (antes != null && antes <= 0)
+        || (depois != null && depois < 0)) {
+      throw CodigoWeb.corpoInvalido();
+    }
+    int tamanho = limite == null ? depois == null ? 30 : 100 : limite;
+    if (tamanho < 1 || tamanho > (depois == null ? 50 : 100)) {
+      throw CodigoWeb.corpoInvalido();
+    }
+    return Objects.requireNonNull(
+        transacao.execute(_ -> {
+          sessoes.conferir(sessao);
+          List<MensagemDaConexao> pagina =
+              depois != null
+                  ? mensagens.depois(conexaoId, sessao.conta(), depois, tamanho)
+                  : antes != null
+                      ? mensagens.antes(conexaoId, sessao.conta(), antes, tamanho)
+                      : mensagens.ultimas(conexaoId, sessao.conta(), tamanho);
+          return pagina.stream()
+              .map(mensagem -> MensagemDaConexaoVisao.de(mensagem, sessao.conta()))
+              .toList();
         }));
   }
 

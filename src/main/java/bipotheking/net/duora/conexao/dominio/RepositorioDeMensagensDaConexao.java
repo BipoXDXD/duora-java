@@ -20,6 +20,9 @@ public interface RepositorioDeMensagensDaConexao {
 
   Optional<MensagemDaConexao> porIdAutorizada(UUID id, UUID conexaoId, ContaId participante);
 
+  /** Recusa conexão sem acesso, inclusive quando o histórico está vazio. */
+  List<MensagemDaConexao> ultimas(UUID conexaoId, ContaId participante, int limite);
+
   List<MensagemDaConexao> antes(
       UUID conexaoId, ContaId participante, long seqExclusivo, int limite);
 

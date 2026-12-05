@@ -1,8 +1,10 @@
 package bipotheking.net.duora.conexao.infra;
 
+import bipotheking.net.duora.conexao.CodigoConexao;
 import bipotheking.net.duora.conexao.LocalizacaoDeMensagemParaDenuncia;
 import bipotheking.net.duora.conexao.dominio.MensagemDaConexao;
 import bipotheking.net.duora.conexao.dominio.RepositorioDeMensagensDaConexao;
+import bipotheking.net.duora.conexao.dominio.TipoDeMensagemDaConexao;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.web.CodigoWeb;
@@ -16,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +50,10 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
         and :participante in (c.conta_menor,c.conta_maior)
         and (c.desfeita_em is null or c.desfeita_em >= :limite)
       """;
+
+  static final String SQL_ULTIMAS = sqlDaPagina("", "desc");
+  static final String SQL_ANTES = sqlDaPagina(" and fonte.seq < :cursor", "desc");
+  static final String SQL_DEPOIS = sqlDaPagina(" and fonte.seq > :cursor", "asc");
 
   private final EntityManager entityManager;
 
@@ -115,26 +122,22 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
 
   @Override
   @Transactional(readOnly = true)
+  public List<MensagemDaConexao> ultimas(UUID conexaoId, ContaId participante, int limite) {
+    return pagina(conexaoId, participante, null, limite, SQL_ULTIMAS);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public List<MensagemDaConexao> antes(
       UUID conexaoId, ContaId participante, long seqExclusivo, int limite) {
-    return pagina(
-        conexaoId,
-        participante,
-        seqExclusivo,
-        limite,
-        " and m.seq < :cursor order by m.seq desc limit :limite");
+    return pagina(conexaoId, participante, seqExclusivo, limite, SQL_ANTES);
   }
 
   @Override
   @Transactional(readOnly = true)
   public List<MensagemDaConexao> depois(
       UUID conexaoId, ContaId participante, long seqExclusivo, int limite) {
-    return pagina(
-        conexaoId,
-        participante,
-        seqExclusivo,
-        limite,
-        " and m.seq > :cursor order by m.seq asc limit :limite");
+    return pagina(conexaoId, participante, seqExclusivo, limite, SQL_DEPOIS);
   }
 
   @Override
@@ -201,19 +204,75 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
   }
 
   private List<MensagemDaConexao> pagina(
-      UUID conexaoId, ContaId participante, long cursor, int limite, String ordem) {
-    if (cursor < 0 || limite < 1 || limite > 100) {
+      UUID conexaoId, ContaId participante, @Nullable Long cursor, int limite, String sql) {
+    if ((cursor != null && cursor < 0) || limite < 1 || limite > 100) {
       throw new IllegalArgumentException("Cursor ou tamanho da página inválidos");
     }
-    return consulta(SELECAO_AUTORIZADA + ordem)
-        .setParameter("conexao", conexaoId)
-        .setParameter("participante", participante.valor())
-        .setParameter("cursor", cursor)
-        .setParameter("limite", limite)
-        .getResultList()
-        .stream()
-        .map(MensagemConexaoEntity::paraDominio)
+    NativeQuery<Object[]> consulta =
+        entityManager
+            .unwrap(Session.class)
+            .createNativeQuery(sql, Object[].class)
+            .addScalar("mensagem_id", UUID.class)
+            .addScalar("conexao_id", UUID.class)
+            .addScalar("seq", Long.class)
+            .addScalar("autor", UUID.class)
+            .addScalar("tipo", String.class)
+            .addScalar("texto", String.class)
+            .addScalar("encontro_id", UUID.class)
+            .addScalar("criada_em", Instant.class)
+            .addSynchronizedEntityClass(MensagemConexaoEntity.class)
+            .setParameter("conexao", conexaoId)
+            .setParameter("participante", participante.valor())
+            .setParameter("limite", limite);
+    if (cursor != null) {
+      consulta.setParameter("cursor", cursor);
+    }
+    List<Object[]> linhas = consulta.getResultList();
+    if (linhas.isEmpty()) {
+      throw CodigoConexao.CONEXAO_INEXISTENTE.erro();
+    }
+    // O LEFT JOIN preserva uma linha da conexão autorizada mesmo sem mensagens na página.
+    return linhas.stream()
+        .filter(linha -> linha[0] != null)
+        .map(linha ->
+            new MensagemDaConexao(
+                (UUID) linha[0],
+                (UUID) linha[1],
+                (Long) linha[2],
+                new ContaId((UUID) linha[3]),
+                TipoDeMensagemDaConexao.valueOf((String) linha[4]),
+                Optional.ofNullable((String) linha[5]),
+                Optional.ofNullable((UUID) linha[6]).map(UUID::toString),
+                (Instant) linha[7]))
         .toList();
+  }
+
+  private static String sqlDaPagina(String cursor, String ordem) {
+    return """
+    select m.id as mensagem_id, m.conexao_id as conexao_id, m.seq as seq, m.autor as autor,
+      m.tipo as tipo, m.texto as texto, m.encontro_id as encontro_id, m.criada_em as criada_em
+    from conexao c
+    join conta menor on menor.id = c.conta_menor and menor.estado = 'ATIVA'
+    join conta maior on maior.id = c.conta_maior and maior.estado = 'ATIVA'
+    left join lateral (
+      select fonte.id,fonte.conexao_id,fonte.seq,fonte.autor,fonte.tipo,fonte.texto,
+        fonte.encontro_id,fonte.criada_em
+      from mensagem_conexao fonte where fonte.conexao_id = c.id
+    """
+        + cursor
+        + " order by fonte.seq "
+        + ordem
+        + " limit :limite\n) m on true\n"
+        + """
+        where c.id = :conexao and :participante in (c.conta_menor,c.conta_maior)
+          and c.desfeita_em is null
+          and not exists (
+            select 1 from bloqueio b
+            where (b.quem = c.conta_menor and b.alvo = c.conta_maior)
+               or (b.quem = c.conta_maior and b.alvo = c.conta_menor))
+        order by m.seq
+        """
+        + ordem;
   }
 
   private NativeQuery<MensagemConexaoEntity> consulta(String sql) {
