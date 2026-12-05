@@ -33,6 +33,7 @@ import { ErroDaConta } from "./ErroDaConta";
 import { comContaAtiva, exigirConta } from "./guardas";
 import { CarregandoDaCasca, LARGURA_DE_LEITURA, LayoutDeConta } from "./LayoutDeConta";
 import { NaoEncontrada } from "./NaoEncontrada";
+import { marcarNavegacaoEntreDocumentos } from "./navegacaoNoDocumento";
 
 export interface ContextoDaCasca {
   clienteDeConsulta: QueryClient;
@@ -75,6 +76,7 @@ export interface DadosDoConvite {
 
 /** Loader que troca a navegação pelo roteador por uma carga nova do documento, no mesmo endereço. */
 function recarregarODocumento({ url }: LoaderFunctionArgs): never {
+  marcarNavegacaoEntreDocumentos(url.pathname);
   throw redirectDocument(url.pathname + url.search + url.hash);
 }
 

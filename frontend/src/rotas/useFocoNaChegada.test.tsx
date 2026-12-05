@@ -1,10 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { createMemoryRouter, Link, Outlet, RouterProvider, useNavigate, type InitialEntry } from "react-router";
-import { describe, expect, it } from "vitest";
-import { acompanharNavegacao } from "./navegacaoNoDocumento";
+import { afterEach, describe, expect, it } from "vitest";
+import { acompanharNavegacao, marcarNavegacaoEntreDocumentos } from "./navegacaoNoDocumento";
 import { useFocoNaChegada } from "./useFocoNaChegada";
+
+afterEach(() => {
+  sessionStorage.clear();
+});
 
 function Destino() {
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -85,5 +89,26 @@ describe("useFocoNaChegada", () => {
 
     await screen.findByRole("heading", { name: "Destino" });
     expect(botao).toHaveFocus();
+  });
+
+  it("chegadaPorRecargaDeDocumentoLevaOFocoAoTituloESomeNaRecargaSeguinte", async () => {
+    marcarNavegacaoEntreDocumentos("/destino");
+
+    renderizar("/destino");
+
+    expect(await screen.findByRole("heading", { name: "Destino" })).toHaveFocus();
+
+    cleanup();
+    renderizar("/destino");
+
+    expect(await screen.findByRole("heading", { name: "Destino" })).not.toHaveFocus();
+  });
+
+  it("chegadaPorRecargaEmOutroCaminhoNaoMexeNoFoco", async () => {
+    marcarNavegacaoEntreDocumentos("/outro");
+
+    renderizar("/destino");
+
+    expect(await screen.findByRole("heading", { name: "Destino" })).not.toHaveFocus();
   });
 });

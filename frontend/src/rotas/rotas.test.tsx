@@ -30,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 function rotasDaCasca(
@@ -611,6 +612,23 @@ describe("isolamento dos documentos de voz", () => {
       await roteador.navigate(conversaA);
 
       expect(recarregar).toHaveBeenCalledExactlyOnceWith(conversaA);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  it("entradaNaVozMarcaPathnameDeChegadaNoSessionStorage", async () => {
+    const filhas = isolarDocumentoDaVerificacao(
+      [{ path: "conexoes" }, { path: "conexoes/:id", lazy: chunkQueFalha }],
+      "/conexoes",
+    );
+    const { roteador, recarregar } = roteadorComJanela(filhas, "/conexoes");
+    try {
+      await roteador.navigate(`${conversaA}?aba=voz#topo`);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(`${conversaA}?aba=voz#topo`);
+      expect(sessionStorage.getItem("duora:chegada-por-recarga")).toBe(conversaA);
       expect(roteador.state.errors).toBeNull();
     } finally {
       roteador.dispose();
