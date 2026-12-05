@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactElement, type SubmitEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type SubmitEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { desfazerConexao } from "../api/conexoes";
 import { ErroHttp } from "../api/http";
@@ -23,6 +23,7 @@ import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
 import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { PainelDeVoz } from "../voz/PainelDeVoz";
+import { useChamadaDeVoz } from "../voz/useChamadaDeVoz";
 import { useConversa, usePerfilDaConexao } from "./useConversa";
 import { PreferenciasDaConversa } from "./PreferenciasDaConversa";
 import { ProximoPassoCartao } from "./ProximoPassoCartao";
@@ -115,6 +116,8 @@ function ConteudoDaConversa({
   const contadorId = useId();
   const erroId = useId();
   useFocoNaChegada(titulo);
+  const contextoVoz = useMemo(() => ({ tipo: "CONEXAO" as const, id }), [id]);
+  const voz = useChamadaDeVoz(contextoVoz, { canalEventos: eventos });
 
   const { mensagens, marcarLidas } = conversa;
   useEffect(() => {
@@ -194,9 +197,10 @@ function ConteudoDaConversa({
       <div className="mt-(--e-4) grid gap-(--e-4)">
         <PreferenciasDaConversa id={id} eventos={eventos} />
         <PainelDeVoz
-          contexto={{ tipo: "CONEXAO", id }}
+          contexto={contextoVoz}
           apelidoDoOutro={apelido ?? "esta pessoa"}
           canalEventos={eventos}
+          chamada={voz}
         />
         <Link to={`/conexoes/${encodeURIComponent(id)}/perfil`} className={LINK_DE_ACAO}>
           Ver perfil
@@ -205,6 +209,8 @@ function ConteudoDaConversa({
           contexto={{ tipo: "CONEXAO", id }}
           apelido={apelido ?? "esta pessoa"}
           confirmarSaida={false}
+          clipe={voz.clipe ?? undefined}
+          aoRegistrarDenuncia={voz.cortarLocalmente}
           aoSair={() => {
             void navegar("/conexoes");
           }}

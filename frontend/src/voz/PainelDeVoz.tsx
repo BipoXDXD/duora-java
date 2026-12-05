@@ -1,17 +1,31 @@
 import type { ReactElement } from "react";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
+import { AvisoDoClipe } from "./clipe/AvisoDoClipe";
 import type { ContextoDeVoz } from "./tipos";
-import { TEXTO_MIC_DESLIGADO, TEXTO_VOZ_INDISPONIVEL, useChamadaDeVoz } from "./useChamadaDeVoz";
+import {
+  type EstadoChamadaDeVoz,
+  TEXTO_MIC_DESLIGADO,
+  TEXTO_VOZ_INDISPONIVEL,
+  useChamadaDeVoz,
+} from "./useChamadaDeVoz";
 
 export interface PropsPainelDeVoz {
   contexto: ContextoDeVoz;
   apelidoDoOutro: string;
   canalEventos?: Canal;
+  chamada?: EstadoChamadaDeVoz;
 }
 
-export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPainelDeVoz): ReactElement {
-  const voz = useChamadaDeVoz(contexto, { canalEventos });
+function PainelDeVozComEstado({
+  contexto,
+  apelidoDoOutro,
+  voz,
+}: {
+  contexto: ContextoDeVoz;
+  apelidoDoOutro: string;
+  voz: EstadoChamadaDeVoz;
+}): ReactElement {
   const { visao } = voz;
 
   if (!voz.suportada) {
@@ -29,7 +43,7 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
       aria-label="Voz"
       className="grid gap-(--e-3) rounded-(--raio) border border-ceu-600/60 bg-noite-900 p-(--e-3)"
     >
-      {visao === null && (
+      {(visao === null || (visao.estado === "ATIVA" && visao.participacao === "AINDA_NAO_ENTROU")) && (
         <div className="flex flex-wrap items-center gap-(--e-3)">
           <button
             type="button"
@@ -103,7 +117,7 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
         </div>
       )}
 
-      {visao !== null && visao.estado === "ATIVA" && visao.participacao !== "OUTRO_APARELHO" && (
+      {visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA" && (
         <>
           <div className="flex flex-wrap items-center gap-(--e-3)">
             <button
@@ -126,7 +140,7 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
               {voz.outroSilenciado ? `Ouvir ${apelidoDoOutro}` : `Silenciar ${apelidoDoOutro}`}
             </button>
 
-            {voz.reproducaoBloqueada && (
+            {(voz.reproducaoBloqueada || voz.audioSuspenso) && (
               <button
                 type="button"
                 className={BOTAO_SECUNDARIO_SEM_MARGEM}
@@ -155,6 +169,8 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
         </>
       )}
 
+      <AvisoDoClipe />
+
       {voz.aviso !== null && (
         <p role="status" aria-live="polite" className={DICA}>
           {voz.aviso}
@@ -166,7 +182,7 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
           <p role="status" aria-live="polite" className="m-0 text-[0.875rem] text-coral">
             {voz.erro}
           </p>
-          {visao !== null && visao.estado === "ATIVA" && (
+          {visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA" && (
             <button
               type="button"
               className={BOTAO_SECUNDARIO_SEM_MARGEM}
@@ -182,4 +198,24 @@ export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos }: PropsPai
       )}
     </section>
   );
+}
+
+function PainelDeVozAutonomo({
+  contexto,
+  apelidoDoOutro,
+  canalEventos,
+}: {
+  contexto: ContextoDeVoz;
+  apelidoDoOutro: string;
+  canalEventos?: Canal;
+}): ReactElement {
+  const voz = useChamadaDeVoz(contexto, { canalEventos });
+  return <PainelDeVozComEstado contexto={contexto} apelidoDoOutro={apelidoDoOutro} voz={voz} />;
+}
+
+export function PainelDeVoz({ contexto, apelidoDoOutro, canalEventos, chamada }: PropsPainelDeVoz): ReactElement {
+  if (chamada !== undefined) {
+    return <PainelDeVozComEstado contexto={contexto} apelidoDoOutro={apelidoDoOutro} voz={chamada} />;
+  }
+  return <PainelDeVozAutonomo contexto={contexto} apelidoDoOutro={apelidoDoOutro} canalEventos={canalEventos} />;
 }

@@ -4,12 +4,15 @@ import { BOTAO_TEXTO } from "../componentes/estilos";
 import { SairDoEncontro } from "../encontro/SairDoEncontro";
 import { BloquearDialogo } from "./BloquearDialogo";
 import { DenunciarDialogo } from "./DenunciarDialogo";
+import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
 
 export interface PropsAcoesDeSeguranca {
   contexto: ContextoDenuncia;
   apelido: string;
   saindo?: boolean;
   confirmarSaida?: boolean;
+  clipe?: ClipeDeVoz;
+  aoRegistrarDenuncia?: () => void;
   aoSair: () => void;
   aoDenunciar?: () => void;
   aoBloquear?: () => void;
@@ -21,6 +24,8 @@ export function AcoesDeSeguranca({
   apelido,
   saindo = false,
   confirmarSaida = true,
+  clipe,
+  aoRegistrarDenuncia,
   aoSair,
   aoDenunciar,
   aoBloquear,
@@ -59,6 +64,8 @@ export function AcoesDeSeguranca({
       <DenunciarDialogo
         aberto={dialogoAberto === "DENUNCIA"}
         contexto={contexto}
+        clipe={clipe}
+        aoRegistrar={aoRegistrarDenuncia}
         aoConcluir={aoDenunciar}
         aoFechar={() => {
           definirDialogoAberto(null);

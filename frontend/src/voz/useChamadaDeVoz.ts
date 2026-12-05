@@ -14,6 +14,7 @@ import {
   retomarChamada,
   sinalizarChamada,
 } from "./api";
+import { criarClipeDeVoz, type ClipeDeVoz, type ClipeDeVozControlavel } from "./clipe/ClipeDeVoz";
 import { criarConexaoDeVoz } from "./ConexaoDeVoz";
 import type { ConexaoDeVoz, ContextoDeVoz, SinalDeVoz, VisaoDaChamada } from "./tipos";
 
@@ -44,6 +45,8 @@ export interface EstadoChamadaDeVoz {
   meuMicrofoneLigado: boolean;
   outroSilenciado: boolean;
   reproducaoBloqueada: boolean;
+  audioSuspenso: boolean;
+  clipe: ClipeDeVoz | null;
   erro: string | null;
   aviso: string | null;
   fluxoRemoto: MediaStream | null;
@@ -51,6 +54,7 @@ export interface EstadoChamadaDeVoz {
   aceitar: () => Promise<void>;
   recusar: () => Promise<void>;
   encerrar: () => Promise<void>;
+  cortarLocalmente: () => void;
   retomarAqui: () => Promise<void>;
   tentarDeNovo: () => Promise<void>;
   ligarMicrofone: () => Promise<void>;
@@ -88,6 +92,8 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const [meuMicrofoneLigado, definirMeuMicrofoneLigado] = useState(false);
   const [outroSilenciado, definirOutroSilenciado] = useState(false);
   const [reproducaoBloqueada, definirReproducaoBloqueada] = useState(false);
+  const [audioSuspenso, definirAudioSuspenso] = useState(false);
+  const [clipeAtivo, definirClipeAtivo] = useState<ClipeDeVoz | null>(null);
   const [erroEstado, definirErroEstado] = useState<EstadoPorContexto<string | null>>({
     chave: chaveContexto,
     valor: null,
@@ -125,6 +131,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const controladorRef = useRef<AbortController | null>(null);
   const visaoRef = useRef<VisaoDaChamada | null>(null);
   const conexaoRef = useRef<ConexaoDeVoz | null>(null);
+  const clipeRef = useRef<ClipeDeVozControlavel | null>(null);
   const negociacaoAtivaRef = useRef<number | null>(null);
   const chamadaAtivaRef = useRef<string | null>(null);
   const negociacaoIniciadaRef = useRef<{ chamadaId: string; negociacao: number } | null>(null);
@@ -159,6 +166,14 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     }
   }, [limparTimersNegociacao]);
 
+  const descartarClipe = useCallback(() => {
+    const atual = clipeRef.current;
+    clipeRef.current = null;
+    atual?.descartar();
+    definirClipeAtivo(null);
+    definirAudioSuspenso(false);
+  }, []);
+
   const fecharTransporte = useCallback(() => {
     const anterior = conexaoRef.current;
     conexaoRef.current = null;
@@ -166,13 +181,14 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     chamadaAtivaRef.current = null;
     sinaisPendentesRef.current = [];
     anterior?.fechar();
+    descartarClipe();
     definirConectando(false);
     definirConectada(false);
     definirMeuMicrofoneLigado(false);
     definirReproducaoBloqueada(false);
     definirFluxoRemoto(null);
     opcoesRef.current.aoMudarFluxoRemoto?.(null);
-  }, []);
+  }, [descartarClipe]);
 
   const encerrarLocalmente = useCallback(
     (notificar = true) => {
@@ -192,6 +208,22 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     },
     [definirAviso, definirVisao, fecharTransporte, limparTodosTimers],
   );
+
+  const ligarClipeAoFluxo = useCallback((fluxo: MediaStream, genAtivo: number) => {
+    if (clipeRef.current === null) {
+      const novoClipe = criarClipeDeVoz({
+        aoSuspender: (suspenso) => {
+          if (geracaoRef.current === genAtivo && clipeRef.current === novoClipe) {
+            definirAudioSuspenso(suspenso);
+          }
+        },
+      });
+      clipeRef.current = novoClipe;
+      definirClipeAtivo(novoClipe);
+    }
+    const alvoClipe = clipeRef.current;
+    void alvoClipe.ligar(fluxo);
+  }, []);
 
   const iniciarNegociacao = useCallback(
     (alvo: VisaoDaChamada, tentativa: number) => {
@@ -232,6 +264,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         aoMudarAudioRemoto: (fluxo) => {
           if (geracaoRef.current !== genAtivo) return;
           definirFluxoRemoto(fluxo);
+          ligarClipeAoFluxo(fluxo, genAtivo);
           opcoesRef.current.aoMudarFluxoRemoto?.(fluxo);
         },
         aoBloquearReproducao: (bloqueado) => {
@@ -239,7 +272,10 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
           definirReproducaoBloqueada(bloqueado);
         },
         aoOuvir: async () => {
-          await opcoesRef.current.aoOuvir?.();
+          await Promise.allSettled([
+            clipeRef.current?.resumir() ?? Promise.resolve(),
+            opcoesRef.current.aoOuvir?.() ?? Promise.resolve(),
+          ]);
         },
         aoMudarEstadoConexao: (estadoPc) => {
           if (geracaoRef.current !== genAtivo || tentativaFinalizada) return;
@@ -283,7 +319,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
           }
         });
     },
-    [definirAviso, definirErro, fecharTransporte, limparTimersNegociacao],
+    [definirAviso, definirErro, fecharTransporte, ligarClipeAoFluxo, limparTimersNegociacao],
   );
 
   useEffect(() => {
@@ -490,9 +526,6 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       if (!podeAssinar) return;
       const referencia = analisarReferenciaDaChamada(dados);
       if (referencia === null) return;
-      if (visaoRef.current !== null && visaoRef.current.chamadaId !== referencia.chamadaId) {
-        return;
-      }
       consultarChamada(referencia.chamadaId);
     },
     canalEventos,
@@ -596,6 +629,10 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     }
   }, [encerrarLocalmente]);
 
+  const cortarLocalmente = useCallback(() => {
+    encerrarLocalmente();
+  }, [encerrarLocalmente]);
+
   const retomarAqui = useCallback(async () => {
     const atual = visaoRef.current;
     const controlador = controladorRef.current;
@@ -679,7 +716,10 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     if (conexao !== null) {
       await conexao.ouvir();
     } else {
-      await opcoesRef.current.aoOuvir?.().catch(() => undefined);
+      await Promise.allSettled([
+        clipeRef.current?.resumir() ?? Promise.resolve(),
+        opcoesRef.current.aoOuvir?.() ?? Promise.resolve(),
+      ]);
     }
   }, []);
 
@@ -699,6 +739,8 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     meuMicrofoneLigado,
     outroSilenciado,
     reproducaoBloqueada,
+    audioSuspenso,
+    clipe: clipeAtivo,
     erro,
     aviso,
     fluxoRemoto,
@@ -706,6 +748,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     aceitar,
     recusar,
     encerrar,
+    cortarLocalmente,
     retomarAqui,
     tentarDeNovo,
     ligarMicrofone,

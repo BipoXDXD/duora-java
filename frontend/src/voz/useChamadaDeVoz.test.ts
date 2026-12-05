@@ -458,4 +458,41 @@ describe("useChamadaDeVoz", () => {
     expect(urls[1]).toBe(`/api/eventos?clienteId=${id}&ultimoId=99`);
     cancelar();
   });
+
+  it("novaReferenciaComOutroChamadaIdSubstituiEstadoAnterior", async () => {
+    const { canal, emitir } = criarCanalFalso();
+    const segundaChamada = "33333333-3333-4333-8333-333333333333";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((url) => {
+        const caminho = urlDoPedido(url);
+        if (caminho.startsWith("/api/voz/chamadas/atual")) {
+          return Promise.resolve(json(visao({ chamadaId: CHAMADA_ID, participacao: "AINDA_NAO_ENTROU" })));
+        }
+        if (caminho.startsWith(`/api/voz/chamadas/${segundaChamada}?`)) {
+          return Promise.resolve(json(visao({ chamadaId: segundaChamada, versao: 2, participacao: "PROPRIA" })));
+        }
+        if (caminho.endsWith("/credenciais")) {
+          return Promise.resolve(
+            json({ iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }], ttlSegundos: 600 }),
+          );
+        }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+
+    const { result } = renderHook(() => useChamadaDeVoz(CONTEXTO, { canalEventos: canal }));
+    await vi.waitFor(() => {
+      expect(result.current.visao?.chamadaId).toBe(CHAMADA_ID);
+    });
+
+    await act(async () => {
+      emitir("voz.chamada", { chamadaId: segundaChamada, versao: 2 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.visao?.chamadaId).toBe(segundaChamada);
+    expect(pcsCriadas).toHaveLength(1);
+  });
 });

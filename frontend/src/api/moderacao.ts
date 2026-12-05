@@ -26,14 +26,30 @@ export async function denunciar(pedido: {
   motivo: MotivoDenuncia;
   detalhe?: string;
   contexto: ContextoDenuncia;
+  sinal?: AbortSignal;
 }): Promise<DenunciaRegistrada> {
   const detalheLimpo = pedido.detalhe?.trim();
   const corpo =
     detalheLimpo && detalheLimpo.length > 0
       ? { motivo: pedido.motivo, detalhe: detalheLimpo, contexto: pedido.contexto }
       : { motivo: pedido.motivo, contexto: pedido.contexto };
-  const resposta = await requisitarHttp("POST", "/denuncias", { corpo });
+  const resposta = await requisitarHttp("POST", "/denuncias", { corpo, sinal: pedido.sinal });
   return lerResposta(EsquemaDenunciaRegistrada, resposta.status, resposta.dados);
+}
+
+export async function enviarClipe(
+  denunciaId: string,
+  audio: Blob,
+  consentimento: true,
+  sinal?: AbortSignal,
+): Promise<void> {
+  const formulario = new FormData();
+  formulario.append("audio", audio, "clipe.wav");
+  formulario.append("consentimento", String(consentimento));
+  await requisitarHttp("POST", `/denuncias/${encodeURIComponent(denunciaId)}/clipe`, {
+    formulario,
+    sinal,
+  });
 }
 
 export async function bloquear(contexto: ContextoDenuncia): Promise<void> {

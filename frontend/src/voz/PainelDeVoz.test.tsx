@@ -274,4 +274,73 @@ describe("PainelDeVoz", () => {
     render(<PainelDeVoz contexto={CONTEXTO} apelidoDoOutro="Lua" canalEventos={canal} />);
     expect(screen.getByText("A voz não está disponível neste navegador.")).toBeVisible();
   });
+
+  it("encontroAtivoComParticipacaoAindaNaoEntrouOfereceEntrarNaVozEAvisoDoClipe", async () => {
+    const usuario = userEvent.setup();
+    const { canal } = criarCanalFalso();
+    const contextoEncontro = { tipo: "ENCONTRO", id: "enc-1" } as const;
+    let entrou = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((url, opcoes) => {
+        const caminho = urlDoPedido(url);
+        if (caminho.startsWith("/api/voz/chamadas/atual")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                visaoAtiva({
+                  contexto: contextoEncontro,
+                  estado: "ATIVA",
+                  participacao: "AINDA_NAO_ENTROU",
+                }),
+              ),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            ),
+          );
+        }
+        if (caminho === "/api/voz/chamadas" && opcoes?.method === "POST") {
+          entrou = true;
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                visaoAtiva({
+                  contexto: contextoEncontro,
+                  estado: "ATIVA",
+                  participacao: "PROPRIA",
+                  negociacao: 2,
+                }),
+              ),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            ),
+          );
+        }
+        if (caminho.endsWith("/credenciais")) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
+                ttlSegundos: 600,
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            ),
+          );
+        }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+
+    render(<PainelDeVoz contexto={contextoEncontro} apelidoDoOutro="Lua" canalEventos={canal} />);
+
+    const botaoEntrar = await screen.findByRole("button", { name: "Entrar na voz" });
+    expect(screen.queryByRole("button", { name: "Ligar microfone" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Para sua segurança, seu aparelho guarda só os últimos 60 segundos do áudio que você recebe. Nada sai dele, a não ser que você denuncie e escolha enviar.",
+      ),
+    ).toBeVisible();
+
+    await usuario.click(botaoEntrar);
+    expect(entrou).toBe(true);
+    expect(await screen.findByRole("button", { name: "Ligar microfone" })).toBeVisible();
+  });
 });
