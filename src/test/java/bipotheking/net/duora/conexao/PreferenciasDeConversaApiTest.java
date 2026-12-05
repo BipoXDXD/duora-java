@@ -196,7 +196,10 @@ class PreferenciasDeConversaApiTest extends CenarioDeChatDaConexao {
 
   private void recusarMutacoes(UUID conexao, ContaDeTeste conta) throws Exception {
     for (ResultActions resposta :
-        List.of(ocultar(conexao, conta), mostrar(conexao, conta), avisos(conexao, conta, "{\"ativos\":false}"))) {
+        List.of(
+            ocultar(conexao, conta),
+            mostrar(conexao, conta),
+            avisos(conexao, conta, "{\"ativos\":false}"))) {
       resposta
           .andExpect(status().isNotFound())
           .andExpect(jsonPath("$.codigo").value("CONEXAO_INEXISTENTE"));
@@ -205,7 +208,9 @@ class PreferenciasDeConversaApiTest extends CenarioDeChatDaConexao {
 
   private ResultActions listar(ContaDeTeste conta, boolean ocultas) throws Exception {
     return mvc.perform(
-        get("/api/conexoes").queryParam("ocultas", Boolean.toString(ocultas)).cookie(cookie(conta)));
+        get("/api/conexoes")
+            .queryParam("ocultas", Boolean.toString(ocultas))
+            .cookie(cookie(conta)));
   }
 
   private ResultActions ocultar(UUID conexao, ContaDeTeste conta) throws Exception {

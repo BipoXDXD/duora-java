@@ -116,18 +116,18 @@ class LeituraEPreferenciasJpaTest extends BancoDeTeste {
     ContaId ana = contas.criarAtiva().id();
     UUID conexao = conectar(ana, contas.criarAtiva().id());
     transacao.executeWithoutResult(_ -> preferencias.ocultar(conexao, ana, true, INICIO));
-    transacao.executeWithoutResult(_ ->
-        preferencias.ocultar(conexao, ana, true, INICIO.plusSeconds(60)));
+    transacao.executeWithoutResult(
+        _ -> preferencias.ocultar(conexao, ana, true, INICIO.plusSeconds(60)));
     assertThat(estado(conexao, ana).get("versao")).isEqualTo(0L);
     assertThat(instanteDaPreferencia(conexao, ana, "oculta_em")).isEqualTo(INICIO);
 
     transacao.executeWithoutResult(_ -> preferencias.avisos(conexao, ana, false));
     transacao.executeWithoutResult(_ -> preferencias.avisos(conexao, ana, false));
     assertThat(estado(conexao, ana).get("versao")).isEqualTo(1L);
-    transacao.executeWithoutResult(_ ->
-        preferencias.ocultar(conexao, ana, false, INICIO.plusSeconds(120)));
-    transacao.executeWithoutResult(_ ->
-        preferencias.ocultar(conexao, ana, false, INICIO.plusSeconds(180)));
+    transacao.executeWithoutResult(
+        _ -> preferencias.ocultar(conexao, ana, false, INICIO.plusSeconds(120)));
+    transacao.executeWithoutResult(
+        _ -> preferencias.ocultar(conexao, ana, false, INICIO.plusSeconds(180)));
 
     Map<String, Object> estado = estado(conexao, ana);
     assertThat(estado.get("oculta_em")).isNull();
