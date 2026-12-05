@@ -10,11 +10,15 @@
 
 **Spec:** [desenho confirmado para planejamento, Q1–Q8](../specs/2026-12-04-etapa-6-conexoes-chat-e-voz-design.md); [contratos vigentes](2026-11-22-contratos-entre-etapas.md), [ADR 0012](../../adr/0012-jpa-e-hibernate-em-modulos-novos.md), [ADR 0010](../../adr/0010-estado-compartilhado-de-salas-e-streams.md) e [gates](../../gates-de-merge.md).
 
-## Estado de execução
+## Estado de execução e pausa solicitada
 
-O usuário aprovou a execução integral deste plano. Núcleo N1–N6 e extensões E1/E2 e frontend E3/E4 estão implementados e têm verificações focadas e revisão independente. O checkpoint N6 `912c7572` foi validado entre duas JVMs e em Chromium, Firefox e WebKit. O backend E3/E4 está integrado em `cf66c5f9`, com verificações focadas e revisão independente aprovadas; E5 foi integrado no checkpoint `7af1db4a`, com 14 testes entre JVMs e oito casos nos três navegadores aprovados; a revisão independente desse incremento ainda está pendente. V1 inicia a prova local de TURN; V2–V8 aguardam suas dependências.
+O usuário aprovou o plano integral e depois pediu pausa ao fechar o incremento em andamento, para continuar a coordenação no Claude ou Antigravity devido ao limite semanal. Não iniciar novas frentes durante essa pausa; conservar o escopo já aprovado para a retomada humana.
 
-As listas e declarações de ausência de execução abaixo registram a autoria original do planejamento. O acompanhamento atual, com comandos, recibos, achados e pendências por tarefa, fica em `.superpowers/sdd/execucao-etapa6/ledger.md`. Nenhuma verificação focada substitui a matriz integral, a revisão e os checks de CI do candidato final. Produção, TURN público e aparelho físico em 4G continuam fora desta execução local.
+N1–N6 e E1–E5 estão implementados, com verificações focadas e revisão independente aprovadas. E5 foi integrado em `7af1db4a`: 14 casos entre JVMs e oito casos em cada Chromium/Firefox/WebKit. F3 (`3272e4be`) corrigiu a ordem da sessão/decisão e revalidação de replay; 48 testes funcionais e 23 de arquitetura aprovados em comandos separados, revisão aprovada. V5a foi antecipada: política de microfone e isolamento documental (`239201ce` + fix `dec261c3`, integrado `e733b4c0`); P2 de prefixos codificados resolvido e re-review aprovada, 45 testes router e qualidade aprovados; 48 Java anteriores permanecem com fontes iguais. V5a não é a mídia de V5.
+
+V1 permanece separada na branch `codex/voz-a`, checkpoint `10eadc3c`, **PENDENTE**: spike local R5 aprovado em UDP/TCP, relay/energia e quatro recusas autenticadas; porém a fixture Compose de autenticação pelo adapter terminou a rodada final com 35/36 casos aprovados e uma falha em PREPARACAO. Não atribuir o PASS do spike ao adapter/aplicativo. V2–V8 não foram executadas, exceto a subentrega V5a.
+
+As listas e declarações de ausência de execução abaixo registram a autoria original do planejamento. Acompanhamento local: `.superpowers/sdd/execucao-etapa6/ledger.md`; retomada humana nos arquivos locais CONTINUACAO.md e docs/HANDOFF/retomada-duora.md. A matriz integral do candidato atual, revisão final, CI/PR/merge e validação operacional continuam pendentes. Produção/TURN público e aparelho físico em 4G permanecem fora desta execução local.
 
 ## Global Constraints
 
