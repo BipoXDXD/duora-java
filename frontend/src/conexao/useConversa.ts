@@ -2,17 +2,29 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   analisarConexaoDesfeita,
+  analisarLeituraDaConexao,
+  analisarPreferenciasDaConexao,
   analisarReferenciaDaConexao,
+  aceitarConviteDaConversa,
+  alterarAvisos,
   enviarMensagemDaConexao,
+  convidarNaConversa,
+  listarConexoes,
   listarMensagensDaConexao,
   marcarMensagensDaConexao,
   obterPerfilDaConexao,
+  obterProximoPasso,
+  obterConviteDaConexao,
+  ocultarConversa,
   type ConexaoResumo,
   type MensagemDaConexao,
 } from "../api/conexoes";
 import { ErroHttp, novaChaveDeIdempotencia } from "../api/http";
+import { analisarConexaoCriada } from "../api/decisao";
+import { pedirAssento } from "../api/encontros";
 import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
+import { limparRecusasDasSugestoes } from "./recusaDaSugestao";
 
 const VAZIAS: MensagemDaConexao[] = [];
 const chaveIndisponivel = (id: string) => ["conexoes", "indisponiveis", id];
@@ -24,6 +36,7 @@ export function conexaoIndisponivel(cliente: QueryClient, id: string): boolean {
 
 /** A lápide não contém dados privados e impede GETs tardios de recriarem qualquer cache do vínculo. */
 export function invalidarConexao(cliente: QueryClient, id: string): void {
+  limparRecusasDasSugestoes(id);
   cliente.setQueryData(chaveIndisponivel(id), true);
   void cliente.cancelQueries({ queryKey: ["conexoes", id] });
   cliente.removeQueries({ queryKey: ["conexoes", id] });
@@ -37,6 +50,168 @@ function useIndisponivel(id: string): boolean {
   return (
     useQuery({ queryKey: chaveIndisponivel(id), queryFn: () => false, enabled: false, gcTime: Infinity }).data === true
   );
+}
+
+/** Visíveis e ocultas usam o mesmo prefixo de invalidação, com resultados independentes. */
+export function useListaDeConexoes(ocultas: boolean, eventos: Canal = canal, habilitada = true) {
+  const cliente = useQueryClient();
+  const consulta = useQuery({
+    queryKey: ocultas ? ["conexoes", "lista", "ocultas"] : ["conexoes", "lista"],
+    enabled: habilitada,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const lista = await listarConexoes(signal, ocultas);
+      if (signal.aborted) throw new DOMException("Pedido cancelado", "AbortError");
+      return lista.filter((item) => item.oculta === ocultas && !conexaoIndisponivel(cliente, item.id));
+    },
+  });
+  const atualizar = () => {
+    if (habilitada) void consulta.refetch();
+  };
+  useAoReconectar(atualizar, eventos);
+  useEvento<unknown>(
+    "chat.conexao.mensagem",
+    (dados) => {
+      if (analisarReferenciaDaConexao(dados) !== null) atualizar();
+    },
+    eventos,
+  );
+  useEvento<unknown>(
+    "chat.conexao.lida",
+    (dados) => {
+      if (analisarLeituraDaConexao(dados) !== null) atualizar();
+    },
+    eventos,
+  );
+  useEvento<unknown>(
+    "conexao.preferencias",
+    (dados) => {
+      if (analisarPreferenciasDaConexao(dados) !== null) atualizar();
+    },
+    eventos,
+  );
+  useEvento<unknown>(
+    "conexao.criada",
+    (dados) => {
+      if (analisarConexaoCriada(dados) !== null) atualizar();
+    },
+    eventos,
+  );
+  useEvento<unknown>(
+    "conexao.desfeita",
+    (dados) => {
+      const referencia = analisarConexaoDesfeita(dados);
+      if (referencia !== null) {
+        invalidarConexao(cliente, referencia.conexaoId);
+        atualizar();
+      }
+    },
+    eventos,
+  );
+  return consulta;
+}
+
+export function usePreferenciasDaConversa(id: string, eventos: Canal) {
+  const cliente = useQueryClient();
+  const indisponivel = useIndisponivel(id);
+  const visiveis = useListaDeConexoes(false, eventos, !indisponivel);
+  const ocultas = useListaDeConexoes(true, eventos, !indisponivel);
+  const resumo = visiveis.data?.find((item) => item.id === id) ?? ocultas.data?.find((item) => item.id === id);
+  const pedido = useRef<AbortController | null>(null);
+  const [ocupada, definirOcupada] = useState(false);
+  const [erro, definirErro] = useState<string | null>(null);
+  useEffect(() => {
+    const parar = cliente.getQueryCache().subscribe((evento) => {
+      const chave: unknown = evento.query.queryKey;
+      if (evento.type === "removed" && Array.isArray(chave) && chave[0] === "conexoes") pedido.current?.abort();
+    });
+    return () => {
+      parar();
+      pedido.current?.abort();
+    };
+  }, [cliente, id]);
+  async function alterar(campo: "oculta" | "avisos", valor: boolean): Promise<boolean> {
+    if (resumo === undefined || indisponivel || pedido.current !== null) return false;
+    const controlador = new AbortController();
+    const podeConfirmar = () => !controlador.signal.aborted && !conexaoIndisponivel(cliente, id);
+    pedido.current = controlador;
+    definirOcupada(true);
+    definirErro(null);
+    try {
+      if (campo === "oculta") await ocultarConversa(id, valor, controlador.signal);
+      else await alterarAvisos(id, valor, controlador.signal);
+      if (!podeConfirmar()) return false;
+      await cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
+      return podeConfirmar();
+    } catch (falha) {
+      if (!controlador.signal.aborted && !conexaoIndisponivel(cliente, id)) {
+        if (falha instanceof ErroHttp && falha.status === 404) invalidarConexao(cliente, id);
+        else definirErro("Não foi possível alterar as opções da conversa. Tente de novo.");
+      }
+      return false;
+    } finally {
+      pedido.current = null;
+      if (!controlador.signal.aborted) definirOcupada(false);
+    }
+  }
+  return { resumo: indisponivel ? undefined : resumo, ocupada, erro, alterar };
+}
+
+export function useProximoPasso(id: string, eventos: Canal) {
+  const cliente = useQueryClient();
+  const indisponivel = useIndisponivel(id);
+  const consulta = useQuery({
+    queryKey: ["conexoes", id, "proximo-passo"],
+    enabled: !indisponivel,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const resultado = await obterProximoPasso(id, signal);
+      if (signal.aborted || conexaoIndisponivel(cliente, id)) throw new DOMException("Pedido cancelado", "AbortError");
+      return resultado;
+    },
+  });
+  useAoReconectar(() => {
+    if (!indisponivel) void consulta.refetch();
+  }, eventos);
+  useEvento<unknown>(
+    "chat.conexao.mensagem",
+    (dados) => {
+      if (!indisponivel && analisarReferenciaDaConexao(dados)?.conexaoId === id) void consulta.refetch();
+    },
+    eventos,
+  );
+  return consulta;
+}
+
+export function useConviteDaConexao(id: string, encontroId: string, eventos: Canal) {
+  const cliente = useQueryClient();
+  const indisponivel = useIndisponivel(id);
+  const consulta = useQuery({
+    queryKey: ["conexoes", id, "convites", encontroId],
+    enabled: !indisponivel,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        const resultado = await obterConviteDaConexao(id, encontroId, signal);
+        if (signal.aborted || conexaoIndisponivel(cliente, id))
+          throw new DOMException("Pedido cancelado", "AbortError");
+        return resultado;
+      } catch (erro) {
+        if (signal.aborted || conexaoIndisponivel(cliente, id))
+          throw new DOMException("Pedido cancelado", "AbortError");
+        // A vida do convite não determina a vida da conversa.
+        if (erro instanceof ErroHttp && erro.status === 404) return null;
+        throw erro;
+      }
+    },
+  });
+  useAoReconectar(() => {
+    if (!indisponivel) void consulta.refetch();
+  }, eventos);
+  return consulta;
 }
 
 /** Perfil e foto compartilham o mesmo corte que o histórico; não sobrevivem à última tela aberta. */
@@ -89,6 +264,8 @@ interface PedidosDaConversa {
   leituraPendente: number;
   marcando: boolean;
   intencao: { texto: string; chave: string } | null;
+  convite: { cenario: string; chave: string } | null;
+  aceites: Map<string, string>;
   recuperar: () => Promise<void>;
 }
 
@@ -161,6 +338,8 @@ export function useConversa(id: string, eventos: Canal = canal) {
       leituraPendente: 0,
       marcando: false,
       intencao: null,
+      convite: null,
+      aceites: new Map(),
       recuperar: async () => {
         if (!vigente(pedido)) return;
         if (pedido.executando) {
@@ -285,6 +464,47 @@ export function useConversa(id: string, eventos: Canal = canal) {
     }
   }
 
+  async function convidar(cenario: string): Promise<boolean> {
+    const pedido = pedidos.current;
+    if (pedido === null || !vigente(pedido) || pedido.enviando) return false;
+    if (pedido.convite?.cenario !== cenario) pedido.convite = { cenario, chave: novaChaveDeIdempotencia() };
+    pedido.enviando = true;
+    definirEnvio(id);
+    try {
+      const criada = await convidarNaConversa(id, cenario, pedido.convite.chave, pedido.controlador.signal);
+      if (!vigente(pedido)) return false;
+      incorporar(pedido, [criada]);
+      pedido.convite = null;
+      void cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
+      return true;
+    } catch (erro) {
+      if (vigente(pedido) && erro instanceof ErroHttp && erro.codigo === "CONEXAO_INEXISTENTE") revogar();
+      throw erro;
+    } finally {
+      pedido.enviando = false;
+      if (vigente(pedido)) definirEnvio(null);
+    }
+  }
+
+  async function aceitarConvite(encontroId: string): Promise<boolean> {
+    const pedido = pedidos.current;
+    if (pedido === null || !vigente(pedido) || pedido.enviando) return false;
+    const chave = pedido.aceites.get(encontroId) ?? novaChaveDeIdempotencia();
+    pedido.aceites.set(encontroId, chave);
+    pedido.enviando = true;
+    definirEnvio(id);
+    try {
+      const entrada = await aceitarConviteDaConversa(id, encontroId, chave, pedido.controlador.signal);
+      if (!vigente(pedido)) return false;
+      if (entrada.encontroId !== encontroId) throw new ErroHttp({ status: 200, codigo: "RESPOSTA_INVALIDA" });
+      await pedirAssento(entrada.encontroId);
+      return vigente(pedido);
+    } finally {
+      pedido.enviando = false;
+      if (vigente(pedido)) definirEnvio(null);
+    }
+  }
+
   const marcarLidas = useCallback(
     async (ate: number): Promise<void> => {
       const pedido = pedidos.current;
@@ -327,6 +547,8 @@ export function useConversa(id: string, eventos: Canal = canal) {
     },
     revogar,
     enviar,
+    convidar,
+    aceitarConvite,
     carregarAnteriores,
     marcarLidas,
     temAnteriores: historico.id === id && historico.temAnteriores,

@@ -19,6 +19,8 @@ import { textoDeEspera } from "../conta/textos";
 import { entrarNaFilaComPosicao } from "./entrarNaFila";
 import { textoDasHorasDePico } from "./liquidez";
 import { ENCONTRAR } from "./textos";
+import { LinkParaConexoes } from "../../conexao/LinkParaConexoes";
+import { canal, type Canal } from "../../eventos/canal";
 
 const ID_DO_PUBLICO = "encontrar-publico";
 const ID_DO_PRIVADO = "encontrar-privado";
@@ -76,7 +78,7 @@ function falhaDe(erro: Error): Falha {
  * à vista mesmo bloqueado (pausa ou perfil incompleto), indisponível e apontando para o que falta; o
  * privado continua aberto com a conta pausada. A recusa ao entrar na fila recebe o foco.
  */
-export function Encontrar(): ReactElement {
+export function Encontrar({ canalEventos = canal }: { canalEventos?: Canal }): ReactElement {
   const { perfil, fila, movimento, localizacao } = useLoaderData<DadosDoEncontrar>();
   const clienteDeConsulta = useQueryClient();
   const navegar = useNavigate();
@@ -209,9 +211,7 @@ export function Encontrar(): ReactElement {
       </section>
 
       <footer className="mt-(--e-8) flex flex-wrap gap-(--e-5)">
-        <Link to="/conexoes" className={LINK_DE_SAIDA}>
-          Minhas conexões
-        </Link>
+        <LinkParaConexoes eventos={canalEventos} />
         <Link to="/conta" className={LINK_DE_SAIDA}>
           {ENCONTRAR.minhaConta}
         </Link>

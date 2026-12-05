@@ -20,6 +20,10 @@ const CASCA_SUBMODULOS = { group: ["react-router/*", "@tanstack/*"], message: ME
 const CASCA_DE_CONEXOES = [
   "src/conexao/{ConexoesTela,ConversaTela,PerfilDaConexaoTela,useConversa}.{ts,tsx}",
   "src/conexao/{ConexoesTela,ConversaTela,PerfilDaConexaoTela,useConversa}.test.tsx",
+  "src/conexao/PreferenciasDaConversa.test.tsx",
+  "src/conexao/ProximoPassoCartao.tsx",
+  "src/conexao/LinkParaConexoes.tsx",
+  "src/conexao/ConvitesDaConversa.test.tsx",
   "src/teste/conexao.tsx",
 ];
 const DETECTOR_AMPLIFY = "src/telas/verificacao/DetectorAmplify.tsx";

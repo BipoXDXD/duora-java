@@ -16,6 +16,7 @@ import {
 } from "../api/perfil";
 import { obterVerificacao } from "../api/verificacao";
 import { obterDecisao } from "../api/decisao";
+import { limparRecusasDasSugestoes } from "../conexao/recusaDaSugestao";
 
 /** A conta da sessão (null quando anônimo). Quem abre ou fecha uma sessão invalida esta chave. */
 export const consultaDaConta = queryOptions({ queryKey: ["conta"], queryFn: obterConta });
@@ -69,6 +70,7 @@ export function consultaDoPerfilPublico(contaId: string): ConsultaDoPerfilPublic
  * da anterior.
  */
 export function esquecerASessao(cliente: QueryClient): void {
+  limparRecusasDasSugestoes();
   cliente.removeQueries({ queryKey: consultaDaConta.queryKey, exact: true });
   cliente.removeQueries({ queryKey: ["perfil"] });
   cliente.removeQueries({ queryKey: ["perfis"] });

@@ -6,7 +6,7 @@ import type { Conta } from "../../api/estadoDaConta";
 import { ErroHttp } from "../../api/http";
 import { BOTAO_PRIMARIO, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
-import { consultaDaConta } from "../../rotas/consultas";
+import { consultaDaConta, esquecerASessao } from "../../rotas/consultas";
 import { haConvitePendente } from "../../rotas/convitePendente";
 import { CONFIRMAR, textoDeEspera } from "./textos";
 
@@ -107,6 +107,7 @@ export function ConfirmarEntrada({
   const confirmacao = useMutation({
     mutationFn: async (tokenDoLink: string): Promise<Destino> => {
       const { cadastroConcluido } = await confirmarEntrada(tokenDoLink);
+      esquecerASessao(clienteDeConsulta);
       if (cadastroConcluido) {
         return destinoDaContaAtiva();
       }

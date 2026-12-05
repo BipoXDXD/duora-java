@@ -23,20 +23,35 @@ import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
 import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { useConversa, usePerfilDaConexao } from "./useConversa";
+import { PreferenciasDaConversa } from "./PreferenciasDaConversa";
+import { ProximoPassoCartao } from "./ProximoPassoCartao";
+import { CartaoDeConvite } from "./CartaoDeConvite";
 
 export function ConversaTela({
   conexaoId,
   canalEventos = canal,
+  navegarParaPagina = (url: string) => {
+    location.assign(url);
+  },
 }: {
   conexaoId?: string;
   canalEventos?: Canal;
+  navegarParaPagina?: (url: string) => void;
 }): ReactElement {
   const parametros = useParams();
   const id = conexaoId ?? parametros.id ?? "";
-  return <ConversaDaConexao key={id} id={id} eventos={canalEventos} />;
+  return <ConversaDaConexao key={id} id={id} eventos={canalEventos} navegarParaPagina={navegarParaPagina} />;
 }
 
-function ConversaDaConexao({ id, eventos }: { id: string; eventos: Canal }): ReactElement {
+function ConversaDaConexao({
+  id,
+  eventos,
+  navegarParaPagina,
+}: {
+  id: string;
+  eventos: Canal;
+  navegarParaPagina: (url: string) => void;
+}): ReactElement {
   const conversa = useConversa(id, eventos);
   const perfil = usePerfilDaConexao(id, eventos);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -58,17 +73,29 @@ function ConversaDaConexao({ id, eventos }: { id: string; eventos: Canal }): Rea
         </p>
       </>
     );
-  return <ConteudoDaConversa id={id} apelido={perfil.data?.apelido} conversa={conversa} />;
+  return (
+    <ConteudoDaConversa
+      id={id}
+      apelido={perfil.data?.apelido}
+      conversa={conversa}
+      eventos={eventos}
+      navegarParaPagina={navegarParaPagina}
+    />
+  );
 }
 
 function ConteudoDaConversa({
   id,
   apelido,
   conversa,
+  eventos,
+  navegarParaPagina,
 }: {
   id: string;
   apelido: string | undefined;
   conversa: ReturnType<typeof useConversa>;
+  eventos: Canal;
+  navegarParaPagina: (url: string) => void;
 }): ReactElement {
   const navegar = useNavigate();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -164,6 +191,7 @@ function ConteudoDaConversa({
         {apelido === undefined ? "Conversa" : `Conversa com ${apelido}`}
       </h1>
       <div className="mt-(--e-4) grid gap-(--e-4)">
+        <PreferenciasDaConversa id={id} eventos={eventos} />
         <Link to={`/conexoes/${encodeURIComponent(id)}/perfil`} className={LINK_DE_ACAO}>
           Ver perfil
         </Link>
@@ -194,6 +222,15 @@ function ConteudoDaConversa({
           Denúncia enviada.
         </p>
       )}
+      <ProximoPassoCartao
+        id={id}
+        eventos={eventos}
+        convidar={conversa.convidar}
+        ocupado={conversa.enviando}
+        aoFechar={() => {
+          campo.current?.focus();
+        }}
+      />
       {conversa.carregando && (
         <p role="status" className={`${DICA} mt-(--e-5)`}>
           Carregando mensagens…
@@ -225,9 +262,14 @@ function ConteudoDaConversa({
             {mensagem.tipo === "TEXTO" ? (
               <MensagemComLinks segmentos={mensagem.segmentos} aoClicarLink={definirLink} />
             ) : (
-              <p className={DICA}>
-                {mensagem.encontroId === null ? "Convite para um encontro indisponível." : "Convite para um encontro"}
-              </p>
+              <CartaoDeConvite
+                id={id}
+                mensagem={mensagem}
+                eventos={eventos}
+                aceitar={conversa.aceitarConvite}
+                ocupado={conversa.enviando}
+                navegarParaPagina={navegarParaPagina}
+              />
             )}
             {!mensagem.minha && (
               <button
