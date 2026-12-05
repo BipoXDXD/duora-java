@@ -439,7 +439,7 @@ class AcessibilidadeFocoIT {
   // ------------------------------------------------------------ apoio
 
   private static void semEventosSse(TerracoPagina pagina) {
-    pagina.page().route("**/api/eventos", Route::abort);
+    pagina.page().route("**/api/eventos*", Route::abort);
   }
 
   private static void bloquearConsultas(TerracoPagina pagina) {
