@@ -58,6 +58,38 @@ Docker Desktop aberto antes de rodar `./mvnw verify`, `./mvnw -Pe2e verify` ou
 - Em produção (`prod`), a conexão vem de `DUORA_DB_URL`, `DUORA_DB_USUARIO` e `DUORA_DB_SENHA`, sem
   valor padrão, e o compose fica desligado.
 
+## TURN local
+
+V1 está em checkpoint **PENDENTE**: o spike isolado passou, mas a autenticação real via adapter
+ainda depende da correção da fixture Compose. Consulte a evidência abaixo antes de integrar.
+
+A fundação TURN usa `coturn/coturn:4.19.2-r0` no profile Compose `voz`. O boot habitual
+continua subindo apenas o banco. O serviço publica 3478 TCP/UDP e 49160–49200 UDP somente no
+loopback; o adapter permanece desligado com `duora.turn.habilitado=false`.
+
+A base `infra/coturn/turnserver.conf` não contém segredo nem libera peers privados. A fixture de
+`CoturnTest` cria uma cópia privada e acrescenta somente os peers exatos do teste. Ela mantém o
+segredo em RAM e em arquivo 0600, dentro de diretório 0700, montado como somente leitura. O
+container executa com o UID/GID do dono e sem logs. O teste remove seus próprios recursos ao sair.
+Não acrescente exceções locais à base compartilhada.
+
+Para uma configuração local autorizada, use os caminhos de `.env.exemplo`; o arquivo completo do
+coturn deve ser privado e informar `static-auth-secret`. O Spring lê o mesmo segredo pelo arquivo
+privado `duora.turn.segredo` em `DUORA_TURN_SEGREDOS_DIR` (diretório terminado em `/`). Gere ao menos
+32 caracteres aleatórios e crie diretório 0700/arquivos 0600 desde o início. Informe somente
+caminhos e UID/GID ao processo; não coloque o segredo em variável de ambiente, argumento, Git ou
+log. Ativar TURN sem segredo válido impede o boot. O profile é explícito:
+
+```sh
+docker compose --profile voz up --detach --no-deps coturn
+```
+
+A emissão usa HMAC-SHA1/Base64, username `expiraUnix:nonce` e TTL de 600 segundos a partir do
+instante fornecido pelo chamador (PG no fluxo integrado). A expiração recusa novas alocações e não
+promete interromper mídia já autorizada. A [evidência local](docs/evidencias/voz/turn-spike.md)
+registra relay, áudio sintético e negativas UDP/TCP; TURN público, microfone real e 4G permanecem
+fora dessa prova.
+
 ## Front
 
 O front fica em `frontend/` (React 19, TypeScript, Tailwind e Vite). O `./mvnw` baixa Node e pnpm
