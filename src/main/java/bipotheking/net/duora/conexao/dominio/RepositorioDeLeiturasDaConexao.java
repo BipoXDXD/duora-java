@@ -16,4 +16,7 @@ public interface RepositorioDeLeiturasDaConexao {
    *     não positiva, ausente ou alheia à conversa/participação atual
    */
   boolean avancar(UUID conexaoId, ContaId conta, long ate, Instant agora);
+
+  /** Remove todos os marcos individuais de leitura pertencentes à conta excluída. */
+  int excluirDaConta(ContaId conta);
 }

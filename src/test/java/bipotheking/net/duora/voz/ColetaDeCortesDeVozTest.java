@@ -26,9 +26,7 @@ import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
 import java.sql.Connection;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -151,22 +149,17 @@ class ColetaDeCortesDeVozTest extends BancoDeTeste {
             sessao(ana),
             UUID.randomUUID());
 
-    // Insere intenção CHAMADA pendente associada à chamada viva (sem esperar V4).
-    UUID intencaoId = UUID.randomUUID();
-    Instant agora = Instant.now();
-    jdbc.sql(
-            """
-            insert into aviso_conversa_intencao
-              (id, destino, conexao_id, chamada_id, tipo, criada_em, limite_em)
-            values (:id, :destino, :conexao, :chamada, 'CHAMADA', :agora, :limite)
-            """)
-        .param("id", intencaoId)
-        .param("destino", bia.id().valor())
-        .param("conexao", conexaoAtiva)
-        .param("chamada", aberta.chamadaId())
-        .param("agora", agora.atOffset(ZoneOffset.UTC))
-        .param("limite", agora.plusSeconds(45).atOffset(ZoneOffset.UTC))
-        .update();
+    // Usa a intenção CHAMADA criada automaticamente por Chamadas.abrir (V4).
+    UUID intencaoId =
+        jdbc.sql(
+                """
+                select id from aviso_conversa_intencao
+                where destino = :destino and chamada_id = :chamada and tipo = 'CHAMADA'
+                """)
+            .param("destino", bia.id().valor())
+            .param("chamada", aberta.chamadaId())
+            .query(UUID.class)
+            .single();
 
     // Gatilho 1: no primeiro UPDATE em chamada_voz, todas as conexões da conta (inclusive a
     // histórica desfeita) já devem estar com row lock da própria transação.

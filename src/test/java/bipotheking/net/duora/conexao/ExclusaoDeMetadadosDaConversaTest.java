@@ -120,8 +120,17 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
     preferir(desfeita, ana);
     preferir(ativa, bia);
     preferir(independente, bia);
+    long seqAtiva = enviarERetornar(ativa, bia, "lida-ativa-01", "Oi").get("seq").asLong();
+    long seqDesfeita = enviarERetornar(desfeita, cara, "lida-desf-01", "Oi").get("seq").asLong();
+    long seqIndep = enviarERetornar(independente, bia, "lida-indep-01", "Oi").get("seq").asLong();
+    marcarLeitura(ativa, ana, seqAtiva);
+    marcarLeitura(desfeita, ana, seqDesfeita);
+    marcarLeitura(ativa, bia, seqAtiva);
+    marcarLeitura(independente, bia, seqIndep);
     assertThat(conexoes.desfazer(desfeita, ana.id())).isTrue();
     List<Map<String, Object>> daBia = preferenciasDa(bia.id());
+    List<Map<String, Object>> leiturasBia = leiturasDa(bia.id());
+    assertThat(leiturasDa(ana.id())).hasSize(2);
 
     mvc.perform(
             post("/api/conta/exclusao")
@@ -141,6 +150,8 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
         .isOne();
     assertThat(preferenciasDa(ana.id())).isEmpty();
     assertThat(preferenciasDa(bia.id())).isEqualTo(daBia);
+    assertThat(leiturasDa(ana.id())).isEmpty();
+    assertThat(leiturasDa(bia.id())).isEqualTo(leiturasBia);
     assertThat(
             jdbc.sql("select desfeita_em is null from conexao where id = :id")
                 .param("id", independente)
@@ -158,9 +169,14 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
     UUID conexao = conectar(ana, bia);
     preferir(conexao, ana);
     preferir(conexao, bia);
-    enviarERetornar(conexao, ana, "mensagem-antes-exclusao", "Olá");
+    long seqMensagem =
+        enviarERetornar(conexao, ana, "mensagem-antes-exclusao", "Olá").get("seq").asLong();
+    marcarLeitura(conexao, ana, seqMensagem);
+    marcarLeitura(conexao, bia, seqMensagem);
     List<Map<String, Object>> antes = preferenciasDa(ana.id());
     List<Map<String, Object>> daBia = preferenciasDa(bia.id());
+    List<Map<String, Object>> leiturasAntes = leiturasDa(ana.id());
+    List<Map<String, Object>> leiturasBia = leiturasDa(bia.id());
     List<Map<String, Object>> eventosAntes = eventos();
     var avisosAntes =
         jdbc.sql("select * from aviso_conversa_intencao order by id").query().listOfRows();
@@ -171,6 +187,9 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
             chamada -> {
               assertThat(preferenciasDa(ana.id()))
                   .as("o gancho limpou as preferências dentro da exclusão real")
+                  .isEmpty();
+              assertThat(leiturasDa(ana.id()))
+                  .as("o gancho limpou os marcos de leitura dentro da exclusão real")
                   .isEmpty();
               assertThat(estadoDaConta(ana.id()))
                   .as("a conta não vira lápide antes do CAS final")
@@ -203,6 +222,8 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
     assertThat(estadoDaConta(ana.id())).isEqualTo(estadoConcorrente);
     assertThat(preferenciasDa(ana.id())).isEqualTo(antes);
     assertThat(preferenciasDa(bia.id())).isEqualTo(daBia);
+    assertThat(leiturasDa(ana.id())).isEqualTo(leiturasAntes);
+    assertThat(leiturasDa(bia.id())).isEqualTo(leiturasBia);
     assertThat(contar("mensagem_conexao")).isOne();
     assertThat(
             jdbc.sql("select desfeita_em is null from conexao where id = :id")
@@ -232,9 +253,27 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
         .andExpect(status().isNoContent());
   }
 
+  private void marcarLeitura(UUID conexao, ContaDeTeste conta, long ate) throws Exception {
+    mvc.perform(
+            post("/api/conexoes/{id}/lidas", conexao)
+                .header(MesmaOrigem.CABECALHO, "1")
+                .cookie(cookie(conta))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("ate", ate))))
+        .andExpect(status().isNoContent());
+  }
+
   private List<Map<String, Object>> preferenciasDa(ContaId conta) {
     return jdbc.sql(
             "select conexao_id,oculta_em,avisos,lembrete_em,versao from preferencia_conversa where conta_id = :conta order by conexao_id")
+        .param("conta", conta.valor())
+        .query()
+        .listOfRows();
+  }
+
+  private List<Map<String, Object>> leiturasDa(ContaId conta) {
+    return jdbc.sql(
+            "select conexao_id,ultima_lida_seq,atualizada_em,versao from leitura_conexao where conta_id = :conta order by conexao_id")
         .param("conta", conta.valor())
         .query()
         .listOfRows();

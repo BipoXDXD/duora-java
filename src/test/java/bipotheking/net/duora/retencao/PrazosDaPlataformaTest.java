@@ -55,7 +55,9 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Localização (área de cerca de 5 km)", List.of("localizacoes-paradas")),
           entry("Avisos de tempo real (fila e encontro)", List.of("eventos-de-conta")),
           entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")),
-          entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")));
+          entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")),
+          entry("Chamada de voz e cotas", List.of("chamadas-de-voz", "cotas-de-voz")),
+          entry("Clipe de voz denunciado", List.of("clipes-de-voz")));
 
   /**
    * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a

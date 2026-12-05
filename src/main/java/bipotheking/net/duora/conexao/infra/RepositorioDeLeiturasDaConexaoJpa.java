@@ -75,4 +75,17 @@ class RepositorioDeLeiturasDaConexaoJpa implements RepositorioDeLeiturasDaConexa
     }
     return false;
   }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int excluirDaConta(ContaId conta) {
+    entidades.flush();
+    int apagadas =
+        entidades
+            .createNativeQuery("delete from leitura_conexao where conta_id = :conta")
+            .setParameter("conta", conta.valor())
+            .executeUpdate();
+    entidades.clear();
+    return apagadas;
+  }
 }
