@@ -97,6 +97,7 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
     Objects.requireNonNull(encontroId, "encontroId");
     Objects.requireNonNull(resposta, "resposta");
     UUID encontroUuid = parseUuid(encontroId);
+    sessoes.conferirSemTravar(sessao);
     String escopo = "decisao:" + encontroUuid + ":" + sessao.conta().valor();
     String impressao = Resumos.sha256Hex(resposta.name());
     return idempotencia.executar(
@@ -161,7 +162,6 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
 
   private RespostaRegistrada registrarResposta(
       SessaoAtiva sessao, UUID encontroUuid, Resposta resposta) {
-    sessoes.conferir(sessao);
     aplicarResposta(encontroUuid, sessao.conta(), resposta, false, sessao);
     return new RespostaRegistrada(true);
   }

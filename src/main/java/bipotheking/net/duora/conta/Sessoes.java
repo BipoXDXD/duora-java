@@ -88,12 +88,23 @@ public class Sessoes {
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public void conferir(SessaoAtiva contexto) {
+    exigirVigente(repositorio.travar(contexto.id(), contexto.conta()));
+  }
+
+  /**
+   * Autoriza uma leitura ou replay com a sessão atual, sem renovação ou lock de linha. A resposta
+   * pode concluir em voo após esta leitura; um efeito novo ainda deve chamar {@link #conferir}
+   * depois das guardas do contexto, na transação da escrita.
+   */
+  public void conferirSemTravar(SessaoAtiva contexto) {
+    exigirVigente(repositorio.porId(contexto.id(), contexto.conta()));
+  }
+
+  private void exigirVigente(Optional<SessaoGravada> leitura) {
     SessaoGravada atual =
-        repositorio
-            .travar(contexto.id(), contexto.conta())
-            .orElseThrow(
-                () -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar."));
-    // O lock pode ter esperado uma revogação ou renovação: leia o relógio só depois dele.
+        leitura.orElseThrow(
+            () -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar."));
+    // Havendo lock, ele pode ter esperado revogação/renovação: o relógio vem depois da leitura.
     if (!atual.expiraEm().isAfter(relogio.instant())) {
       throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
     }
