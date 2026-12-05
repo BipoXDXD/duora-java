@@ -71,7 +71,9 @@ function ConteudoDenuncia({
   return (
     <>
       <p id={idDoTexto} className="mt-(--e-2) mb-0 text-texto-2 leading-[1.5]">
-        A denúncia encerra o encontro na hora sem avisar a outra pessoa por que terminou.
+        {contexto.tipo === "CONEXAO" || contexto.tipo === "MENSAGEM_CONEXAO"
+          ? "A denúncia será registrada para análise. A outra pessoa não recebe o motivo nem os detalhes."
+          : "A denúncia encerra o encontro na hora sem avisar a outra pessoa por que terminou."}
       </p>
       <fieldset aria-labelledby={grupoMotivoId} className="mt-(--e-4) m-0 border-0 p-0">
         <legend id={grupoMotivoId} className="mb-(--e-2) font-semibold text-marfim">

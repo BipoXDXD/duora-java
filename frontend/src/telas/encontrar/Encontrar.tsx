@@ -208,7 +208,10 @@ export function Encontrar(): ReactElement {
         </Link>
       </section>
 
-      <footer className="mt-(--e-8)">
+      <footer className="mt-(--e-8) flex flex-wrap gap-(--e-5)">
+        <Link to="/conexoes" className={LINK_DE_SAIDA}>
+          Minhas conexões
+        </Link>
         <Link to="/conta" className={LINK_DE_SAIDA}>
           {ENCONTRAR.minhaConta}
         </Link>

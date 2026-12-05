@@ -74,6 +74,7 @@ export function esquecerASessao(cliente: QueryClient): void {
   cliente.removeQueries({ queryKey: ["perfis"] });
   cliente.removeQueries({ queryKey: ["fila"] });
   cliente.removeQueries({ queryKey: ["encontros"] });
+  cliente.removeQueries({ queryKey: ["conexoes"] });
 }
 
 // Encontros (Etapa 4).

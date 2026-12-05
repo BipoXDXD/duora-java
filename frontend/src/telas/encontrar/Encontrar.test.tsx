@@ -209,4 +209,9 @@ describe("Encontrar", () => {
 
     expect(screen.queryByText(/Horários com mais gente/)).toBeNull();
   });
+
+  it("abreConexoesPelaEncontrar", async () => {
+    renderizar();
+    expect(await screen.findByRole("link", { name: "Minhas conexões" })).toHaveAttribute("href", "/conexoes");
+  });
 });

@@ -164,9 +164,9 @@ describe("criarRotas", () => {
     const caminhos = caminhosDasRotas(raiz?.children ?? []);
 
     expect(caminhos.filter((caminho) => !caminho.includes(":"))).toEqual([...CAMINHOS_DA_CASCA]);
-    expect(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))).toEqual([
-      ...PREFIXOS_DA_CASCA,
-    ]);
+    expect([
+      ...new Set(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))),
+    ]).toEqual([...PREFIXOS_DA_CASCA]);
   });
 
   it("encontrarAnonimoVaiParaEntrar", async () => {
@@ -313,6 +313,38 @@ describe("criarRotas", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Ana" })).toBeInTheDocument();
     expect(fetchFalso.mock.calls.map(([entrada]) => entrada)).toContain("/api/perfis/conta-da-ana");
+  });
+
+  it("recarregarUrlDaConversaFunciona", async () => {
+    // O jsdom não fornece o transporte SSE; o canal continua real, sobre esta fonte sem rede.
+    vi.stubGlobal(
+      "EventSource",
+      class extends EventTarget {
+        readyState = 0;
+        close() {
+          this.readyState = 2;
+        }
+      },
+    );
+    responderAPI({
+      "/api/conta": contaNoEstado("ATIVA"),
+      "/api/conexoes/conexao-lua/perfil": {
+        apelido: "Lua",
+        idade: 28,
+        intencao: ["AMIZADE"],
+        bio: "",
+        fotoUrl: null,
+        pronomes: null,
+        orientacao: null,
+        verificado: true,
+      },
+      "/api/conexoes/conexao-lua/mensagens": { mensagens: [] },
+    });
+
+    abrirEm("/conexoes/conexao-lua");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conversa com Lua" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ver perfil" })).toHaveAttribute("href", "/conexoes/conexao-lua/perfil");
   });
 
   it("perfisComIdMalformadoMostraPerfilIndisponivel", async () => {

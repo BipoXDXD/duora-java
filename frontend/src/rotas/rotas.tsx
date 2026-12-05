@@ -283,6 +283,21 @@ export function criarRotas({
             lazy: async () => ({ Component: (await import("../telas/encontrar/DecisaoPagina")).DecisaoPagina }),
           },
           {
+            path: "conexoes",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/ConexoesTela")).ConexoesTela }),
+          },
+          {
+            path: "conexoes/:id",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/ConversaTela")).ConversaTela }),
+          },
+          {
+            path: "conexoes/:id/perfil",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/PerfilDaConexaoTela")).PerfilDaConexaoTela }),
+          },
+          {
             // Aberta também sem sessão: quem não pode usar o convite agora o leva guardado para
             // depois de entrar ou terminar o cadastro.
             path: "convite",
