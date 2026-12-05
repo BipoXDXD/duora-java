@@ -45,6 +45,23 @@ class ProximoPassoApiTest extends CenarioDeChatDaConexao {
   @MockitoSpyBean private CatalogoDeCenarios catalogo;
 
   @Test
+  void proximoPassoMostraLembreteRealAposVinteEQuatroHoras() throws Exception {
+    ContaDeTeste ana = pronta("Ana");
+    ContaDeTeste bia = pronta("Bia");
+    UUID conexao = conectar(ana, bia);
+    relogio.avancar(Duration.ofHours(24));
+    proximo(conexao, ana)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lembrete").value("PRIMEIRA_MENSAGEM"));
+    enviarERetornar(conexao, ana, "lembrete-primeira-0001", "Oi");
+    proximo(conexao, ana).andExpect(status().isOk()).andExpect(jsonPath("$.lembrete").isEmpty());
+    relogio.avancar(Duration.ofHours(48));
+    proximo(conexao, bia)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lembrete").value("SUA_VEZ"));
+  }
+
+  @Test
   void sugereCenarioQueNenhumJogou() throws Exception {
     ContaDeTeste ana = pronta("Ana");
     ContaDeTeste bia = pronta("Bia");
@@ -108,6 +125,17 @@ class ProximoPassoApiTest extends CenarioDeChatDaConexao {
     assertThat(convidar(conexao, ana, "e2-criar-0001")).isEqualTo(convite);
     assertThat(contar("encontro")).isOne();
     assertThat(contar("mensagem_conexao")).isOne();
+    assertThat(
+            jdbc.sql("select count(*) from outbox where tipo = 'aviso-de-conversa'")
+                .query(Long.class)
+                .single())
+        .isOne();
+    assertThat(
+            jdbc.sql("select carga::text from outbox where tipo = 'aviso-de-conversa'")
+                .query(String.class)
+                .single())
+        .contains("intencaoId")
+        .doesNotContain("cenario", "token", "texto");
     assertThat(
             jdbc.sql("select sum(usados) from uso_conta_nova where tipo='CONVITE'")
                 .query(Long.class)

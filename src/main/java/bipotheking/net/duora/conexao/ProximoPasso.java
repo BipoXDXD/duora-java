@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProximoPasso {
 
   private final Conexoes conexoes;
+  private final ConsultasDaConexao consultas;
   private final ConsultaDeContas contas;
   private final Bloqueios bloqueios;
   private final HistoricoDeCenarios historico;
@@ -29,6 +30,7 @@ public class ProximoPasso {
 
   ProximoPasso(
       Conexoes conexoes,
+      ConsultasDaConexao consultas,
       ConsultaDeContas contas,
       Bloqueios bloqueios,
       HistoricoDeCenarios historico,
@@ -36,6 +38,7 @@ public class ProximoPasso {
       Sessoes sessoes,
       TransactionTemplate transacao) {
     this.conexoes = conexoes;
+    this.consultas = consultas;
     this.contas = contas;
     this.bloqueios = bloqueios;
     this.historico = historico;
@@ -74,6 +77,7 @@ public class ProximoPasso {
             .filter(id -> !deA.contains(id) && !deB.contains(id))
             .findFirst()
             .orElse(null);
-    return new ProximoPassoVisao(cenario, null);
+    return new ProximoPassoVisao(
+        cenario, consultas.lembrete(conexaoId, participante).map(Enum::name).orElse(null));
   }
 }

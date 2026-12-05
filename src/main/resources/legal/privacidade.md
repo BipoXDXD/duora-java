@@ -17,7 +17,7 @@ escreva para <{{contato}}>.
 - **Aceites:** versão e data dos termos, desta política e do consentimento biométrico.
 - **Apelido, intenção, bio e pronomes opcionais:** apresentação nos encontros.
 - **Busca:** idade e raio escolhidos, para selecionar pessoas compatíveis.
-- **Foto:** reprocessada sem metadados, com moderação. Uma cópia vai à Amazon Web Services, nos Estados Unidos, para análise automática sem armazenamento. Sinalização ou indisponibilidade exige revisão humana. Só conexões veem a versão nítida; demais pessoas, borrada.
+- **Foto:** reprocessada sem metadados e moderada. A Amazon Web Services, nos Estados Unidos, recebe cópia para análise, sem armazená-la. Sinalização ou falha exige revisão humana. Conexões veem a versão nítida; demais pessoas, borrada.
 - **Gênero e quem quer conhecer:** dados sensíveis, com consentimento, só para pareamento, nunca exibidos. Desligar namoro ou apagar esses dados remove-os.
 - **Orientação:** opcional e sensível, com consentimento; não participa do pareamento e só conexões veem, se você permitir.
 - **Localização:** com consentimento, guardamos área de cerca de 5 km, descartando coordenadas exatas; exibimos faixas de distância.
@@ -26,13 +26,13 @@ escreva para <{{contato}}>.
 - **Repetição de pedidos:** resposta copiada evita efeitos duplicados; convite privado inclui encontro, código, cenário e vínculo técnico com a conta.
 - **Conexão:** identificadores de conta, sessão e conexão, validade e revogação controlam acesso. Mensagens temporárias não são reenviadas na reconexão.
 - **Chat, imagens, denúncias e bloqueios:** encontro e proteção das pessoas. Conversas entre conexões: texto persistente; avisos/repetições: referências com autorização atual. Voz passa ao vivo, sem gravação.
-- **Avisos no navegador:** opcionais; guardamos endereço de entrega e enviamos só aviso de pessoa compatível esperando, sem nome, foto ou distância.
+- **Avisos no navegador:** opcionais para compatibilidade, mensagem nova e lembrete. Guardamos endereço de entrega, sem enviar nome, foto ou texto da conversa.
 
 ## Verificação de idade
 
 - Selfie em vídeo: prova de vida e estimativa pela Amazon Web Services, nos Estados Unidos.
 - Na dúvida, pedimos fotos da frente e do verso do RG ou da CNH e uma selfie nova, que vão juntas para a Amazon Web Services, nos Estados Unidos, sem guardar as imagens.
-- A biometria é sensível, tratada com consentimento específico só para verificar idade, sem guardar ou reutilizar imagens. Registramos a versão do consentimento que você aceitou e quando.
+- Biometria sensível: consentimento específico só para verificar idade, sem guardar ou reutilizar imagens. Registramos a versão do consentimento que você aceitou e quando.
 - Ficam resultado, data e método. Menores de 18 anos são bloqueados. Contestação: <{{encarregado}}>.
 
 ## Por quanto tempo guardamos
@@ -44,6 +44,8 @@ escreva para <{{contato}}>.
 | Mensagens e imagens do chat do encontro | 30 dias após o fim do encontro |
 | Mensagens da conversa entre conexões | enquanto ativa; coleta após 30 dias desfeita. Excluir conta apaga mensagens próprias |
 | Evidência de mensagem denunciada | cópia independente restrita à moderação; 30 dias após resolução. Pendente não expira |
+| Metadados de avisos de conversa | 30 dias após envio ou descarte |
+| Preferências e controle de avisos | até exclusão; memória de lembrete até resolução. Cotas seguem o prazo dos avisos, contado do dia |
 | E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
 | Chaves de repetição de pedidos | chaves e respostas, inclusive convite e vínculo técnico da conta, elegíveis após 1 dia. Encerramento e exclusão não removem essa cópia |
 | Avisos de tempo real (fila e encontro) | elegíveis após 1 dia. Exclusão remove os da conta excluída, não os do outro destinatário |
@@ -107,8 +109,7 @@ recuperar o endereço.
 
 ## Cookies
 
-Usamos dois cookies essenciais: sessão e assento no terraço. Não usamos cookies de publicidade
-ou análise.
+Dois cookies essenciais: sessão e assento no terraço. Sem cookies de publicidade ou análise.
 
 ## Denúncia sem conta
 
@@ -120,7 +121,7 @@ O encarregado pelo tratamento de dados pessoais é {{nome-do-encarregado}}. Cont
 
 ## Seus direitos
 
-- O botão Excluir conta, em Minha conta, remove acesso, cadastro e perfil ativos, conteúdo das salas ligadas e suas conexões, mensagens de sua autoria e avisos quando a exclusão é confirmada. Evidências têm prazo próprio e acesso restrito; mensagens alheias seguem o prazo da conversa. Permanecem registros conforme estes prazos, incluindo marcas técnicas, acessos e respostas de repetição vinculadas à conta; não há eliminação imediata de todas as cópias.
+- Excluir conta, em Minha conta, remove acesso, cadastro e perfil ativos, conteúdo das salas ligadas, conexões, mensagens próprias e avisos ao confirmar. Evidências têm acesso restrito e prazo próprio; mensagens alheias seguem o prazo da conversa. Permanecem cópias conforme estes prazos, inclusive marcas técnicas, acessos e respostas de repetição vinculadas à conta; a exclusão não apaga imediatamente todas as cópias.
 - Para pedir acesso ou correção dos seus dados, escreva para <{{contato}}>.
 
 ## Alterações

@@ -14,6 +14,7 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.conta.ExclusaoDeConta;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
+import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -36,11 +37,75 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
 
   @Autowired private Conexoes conexoes;
   @Autowired private ExclusaoDeConta exclusao;
+  @Autowired private CoordenacaoDeAvisos avisos;
   @MockitoSpyBean private RepositorioDeContas repositorioDeContas;
 
   @AfterEach
   void restaurarRepositorio() {
     reset(repositorioDeContas);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void excluirAntesEDepoisDoClaimNaoRessuscitaETerceiroIndependentePermanece(boolean reivindicar)
+      throws Exception {
+    var ana = contas.criarAtiva();
+    var bia = contas.criarAtiva();
+    var cara = contas.criarAtiva();
+    UUID afetada = conectar(ana, bia);
+    UUID independente = conectar(bia, cara);
+    enviarERetornar(afetada, bia, "aviso-excluir-0001", "Oi");
+    enviarERetornar(independente, bia, "aviso-excluir-0002", "Oi");
+    jdbc.sql(
+            "update aviso_conversa_intencao set criada_em = clock_timestamp(),limite_em = clock_timestamp()+interval '1 hour'")
+        .update();
+    UUID id =
+        jdbc.sql("select id from aviso_conversa_intencao where destino = :destino")
+            .param("destino", ana.id().valor())
+            .query(UUID.class)
+            .single();
+    var reserva =
+        reivindicar
+            ? avisos.reivindicar(id).reserva()
+            : java.util.Optional.<CoordenacaoDeAvisos.ReservaDeAviso>empty();
+    exclusao.excluir(ana.id(), true);
+    assertThat(estadoDaConta(ana.id())).isEqualTo("EXCLUIDA");
+    assertThat(avisos.reivindicar(id).situacao())
+        .isEqualTo(CoordenacaoDeAvisos.SituacaoDoClaim.TERMINAL);
+    if (reserva.isPresent())
+      assertThat(
+              avisos.concluirTentativa(
+                  id,
+                  reserva.get().token(),
+                  UUID.randomUUID(),
+                  CoordenacaoDeAvisos.ResultadoDaTentativa.ENTREGUE))
+          .isFalse();
+    assertThat(
+            jdbc.sql("select count(*) from aviso_conversa_intencao where destino = :destino")
+                .param("destino", ana.id().valor())
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(
+            jdbc.sql("select count(*) from outbox where titular = :titular and carga is not null")
+                .param("titular", "push:" + ana.id().valor())
+                .query(Long.class)
+                .single())
+        .isZero();
+    assertThat(
+            jdbc.sql(
+                    "select count(*) from aviso_conversa_intencao where destino = :destino and conexao_id = :conexao")
+                .param("destino", cara.id().valor())
+                .param("conexao", independente)
+                .query(Long.class)
+                .single())
+        .isOne();
+    assertThat(
+            jdbc.sql("select count(*) from outbox where titular = :titular and carga is not null")
+                .param("titular", "push:" + cara.id().valor())
+                .query(Long.class)
+                .single())
+        .isOne();
   }
 
   @Test
@@ -97,6 +162,9 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
     List<Map<String, Object>> antes = preferenciasDa(ana.id());
     List<Map<String, Object>> daBia = preferenciasDa(bia.id());
     List<Map<String, Object>> eventosAntes = eventos();
+    var avisosAntes =
+        jdbc.sql("select * from aviso_conversa_intencao order by id").query().listOfRows();
+    var outboxAntes = jdbc.sql("select * from outbox order by id").query().listOfRows();
     CountDownLatch chegouAoCas = new CountDownLatch(1);
     CountDownLatch prosseguir = new CountDownLatch(1);
     doAnswer(
@@ -143,6 +211,10 @@ class ExclusaoDeMetadadosDaConversaTest extends CenarioDeChatDaConexao {
                 .single())
         .isTrue();
     assertThat(eventos()).isEqualTo(eventosAntes);
+    assertThat(jdbc.sql("select * from aviso_conversa_intencao order by id").query().listOfRows())
+        .isEqualTo(avisosAntes);
+    assertThat(jdbc.sql("select * from outbox order by id").query().listOfRows())
+        .isEqualTo(outboxAntes);
   }
 
   private void preferir(UUID conexao, ContaDeTeste conta) throws Exception {

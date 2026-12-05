@@ -8,6 +8,7 @@ import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Envio;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.notificacao.AvisoDeConversa;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.sala.GuardasDeContas;
@@ -31,6 +32,7 @@ public class ChatDaConexao {
   private final RepositorioDeMensagensDaConexao mensagens;
   private final RepositorioDeLeiturasDaConexao leituras;
   private final Conexoes conexoes;
+  private final AvisoDeConversa avisos;
   private final GuardasDeContas guardas;
   private final Sessoes sessoes;
   private final LimiteDeTaxa limite;
@@ -44,6 +46,7 @@ public class ChatDaConexao {
       RepositorioDeMensagensDaConexao mensagens,
       RepositorioDeLeiturasDaConexao leituras,
       Conexoes conexoes,
+      AvisoDeConversa avisos,
       GuardasDeContas guardas,
       Sessoes sessoes,
       LimiteDeTaxa limite,
@@ -55,6 +58,7 @@ public class ChatDaConexao {
     this.mensagens = mensagens;
     this.leituras = leituras;
     this.conexoes = conexoes;
+    this.avisos = avisos;
     this.guardas = guardas;
     this.sessoes = sessoes;
     this.limite = limite;
@@ -161,6 +165,8 @@ public class ChatDaConexao {
     limite.consumir("chat-conexao", sessao.conta().valor().toString());
     MensagemDaConexao salva =
         mensagens.inserirTexto(ids.novo(), conexaoId, sessao.conta(), texto, relogio.instant());
+    avisos.mensagemNova(
+        atual.par().outro(sessao.conta()).valor(), conexaoId, salva.id(), salva.criadaEm());
     Evento evento =
         new Evento(
             "chat.conexao.mensagem",

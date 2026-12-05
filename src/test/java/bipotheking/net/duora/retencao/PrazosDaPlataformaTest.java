@@ -38,7 +38,12 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
       Map.ofEntries(
           entry("Link de entrada", List.of("links-de-entrada")),
           entry("Sessão", List.of("sessoes-expiradas")),
-          entry("Mensagens e imagens do chat", List.of("chat-do-encontro", "imagens-do-encontro")),
+          entry(
+              "Mensagens e imagens do chat do encontro",
+              List.of("chat-do-encontro", "imagens-do-encontro")),
+          entry("Mensagens da conversa entre conexões", List.of("conversa-desfeita")),
+          entry("Evidência de mensagem denunciada", List.of("evidencias-de-denuncia")),
+          entry("Metadados de avisos de conversa", List.of("avisos-de-conversa")),
           entry("E-mails e avisos na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
           entry("Chaves de repetição de pedidos", List.of("chaves-de-idempotencia")),
           entry("Registros de acesso (IP, porta e horário)", List.of("registros-de-acesso")),
@@ -66,6 +71,7 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           "Ajustes de busca (idade e distância)",
           "Gênero e quem você quer conhecer",
           "Orientação",
+          "Preferências e controle de avisos",
           "Pares que não voltam a se encontrar",
           "Cenários que você já jogou",
           "Lugar na fila de espera");

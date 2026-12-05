@@ -3,6 +3,9 @@ package bipotheking.net.duora.conexao.infra;
 import bipotheking.net.duora.conexao.ConexaoResumo;
 import bipotheking.net.duora.conexao.ConsultasDaConexao;
 import bipotheking.net.duora.conexao.PerfilDaConexao;
+import bipotheking.net.duora.conexao.dominio.Lembrete;
+import bipotheking.net.duora.conexao.dominio.LembreteDeConversa;
+import bipotheking.net.duora.conexao.dominio.UltimaMensagem;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.perfil.ConexaoParaFoto;
 import bipotheking.net.duora.perfil.FotoId;
@@ -57,7 +60,8 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         coalesce(n.total, 0) as nao_lidas, u.criada_em as ultima_em,
         case when u.tipo = 'CONVITE' then 'Convite para um encontro'
              else left(u.texto, 80) end as ultima,
-        preferencia.oculta_em is not null as oculta, coalesce(preferencia.avisos, true) as avisos
+        preferencia.oculta_em is not null as oculta, coalesce(preferencia.avisos, true) as avisos,
+        c.criada_em as conexao_criada_em,u.autor as ultima_autor
       from conexao c
       """
           + CONTAS_E_ACL
@@ -72,7 +76,7 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
             on preferencia.conexao_id = c.id and preferencia.conta_id = :conta
           left join leitura_conexao l on l.conexao_id = c.id and l.conta_id = :conta
           left join lateral (
-            select m.seq, m.criada_em, m.tipo, m.texto from mensagem_conexao m
+            select m.seq, m.criada_em, m.tipo, m.texto,m.autor from mensagem_conexao m
             where m.conexao_id = c.id order by m.seq desc limit 1
           ) u on true
           left join lateral (
@@ -141,6 +145,8 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         .addScalar("ultima", String.class)
         .addScalar("oculta", Boolean.class)
         .addScalar("avisos", Boolean.class)
+        .addScalar("conexao_criada_em", Instant.class)
+        .addScalar("ultima_autor", UUID.class)
         .setParameter("conta", conta.valor())
         .getResultList()
         .stream()
@@ -154,8 +160,55 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
                 (String) linha[5],
                 (Boolean) linha[6],
                 (Boolean) linha[7],
-                null))
+                new LembreteDeConversa()
+                    .pendencia(
+                        (Instant) linha[8],
+                        linha[9] == null
+                            ? Optional.empty()
+                            : Optional.of(
+                                new UltimaMensagem(
+                                    new ContaId((UUID) linha[9]), (Instant) linha[4])),
+                        conta,
+                        relogio.instant())
+                    .map(Enum::name)
+                    .orElse(null)))
         .toList();
+  }
+
+  @Override
+  public Optional<Lembrete> lembrete(UUID conexaoId, ContaId participante) {
+    return entidades
+        .unwrap(Session.class)
+        .createNativeQuery(
+            """
+            select c.criada_em as conexao_criada,ultima.autor as autor,ultima.criada_em as ultima_em
+            from conexao c
+            """
+                + CONTAS_E_ACL
+                + """
+                left join lateral(select m.autor,m.criada_em from mensagem_conexao m
+                  where m.conexao_id = c.id order by m.seq desc limit 1) ultima on true
+                where c.id = :conexao and
+                """
+                + PARTICIPACAO,
+            Object[].class)
+        .addScalar("conexao_criada", Instant.class)
+        .addScalar("autor", UUID.class)
+        .addScalar("ultima_em", Instant.class)
+        .setParameter("conexao", conexaoId)
+        .setParameter("conta", participante.valor())
+        .getResultList()
+        .stream()
+        .findFirst()
+        .flatMap(l ->
+            new LembreteDeConversa()
+                .pendencia(
+                    (Instant) l[0],
+                    l[1] == null
+                        ? Optional.empty()
+                        : Optional.of(new UltimaMensagem(new ContaId((UUID) l[1]), (Instant) l[2])),
+                    participante,
+                    relogio.instant()));
   }
 
   @Override

@@ -9,6 +9,7 @@ import bipotheking.net.duora.encontro.ConsultaDeEncontros;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Envio;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.notificacao.AvisoDeConversa;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.nucleo.Resumos;
@@ -39,6 +40,7 @@ public class ConviteNaConversa {
   private final Sessoes sessoes;
   private final Idempotencia idempotencia;
   private final ChatDaConexao chat;
+  private final AvisoDeConversa avisos;
   private final CanalDeEventos eventos;
   private final GeradorDeIds ids;
   private final Clock relogio;
@@ -54,6 +56,7 @@ public class ConviteNaConversa {
       Sessoes sessoes,
       Idempotencia idempotencia,
       ChatDaConexao chat,
+      AvisoDeConversa avisos,
       CanalDeEventos eventos,
       GeradorDeIds ids,
       Clock relogio,
@@ -67,6 +70,7 @@ public class ConviteNaConversa {
     this.sessoes = sessoes;
     this.idempotencia = idempotencia;
     this.chat = chat;
+    this.avisos = avisos;
     this.eventos = eventos;
     this.ids = ids;
     this.relogio = relogio;
@@ -122,6 +126,8 @@ public class ConviteNaConversa {
     MensagemDaConexao salva =
         mensagens.inserirConvite(
             ids.novo(), id, sessao.conta(), convite.encontroId(), relogio.instant());
+    avisos.mensagemNova(
+        atual.par().outro(sessao.conta()).valor(), id, salva.id(), salva.criadaEm());
     Evento evento =
         new Evento(
             "chat.conexao.mensagem",

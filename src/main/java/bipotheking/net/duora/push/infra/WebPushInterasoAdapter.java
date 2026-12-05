@@ -1,5 +1,6 @@
 package bipotheking.net.duora.push.infra;
 
+import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.EnderecoDePush;
 import bipotheking.net.duora.push.EnvioDePush;
 import bipotheking.net.duora.push.InscricaoDePush;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,16 +64,22 @@ final class WebPushInterasoAdapter implements EnvioDePush, AutoCloseable {
 
   @Override
   public ResultadoDoEnvio enviar(InscricaoDePush inscricao, TipoDePush tipo) {
+    return enviar(inscricao, new ConteudoDePush(tipo, Optional.empty()));
+  }
+
+  @Override
+  public ResultadoDoEnvio enviar(InscricaoDePush inscricao, ConteudoDePush conteudo) {
+    TipoDePush tipo = conteudo.tipo();
     try {
       URI endpoint = validador.apply(inscricao.endpoint().toString());
       byte[] corpo =
           webPush.getBody(
-              payload(tipo), decodificar(inscricao.p256dh()), decodificar(inscricao.auth()));
+              payload(conteudo), decodificar(inscricao.p256dh()), decodificar(inscricao.auth()));
       Map<String, String> cabecalhos =
           webPush.getHeaders(endpoint.toString(), TTL_SEGUNDOS, tipo.tag(), WebPush.Urgency.Normal);
       HttpRequest.Builder pedido =
           HttpRequest.newBuilder(endpoint)
-              .timeout(REQUISICAO)
+              .timeout(tipo == TipoDePush.COMPATIVEL ? REQUISICAO : Duration.ofSeconds(5))
               .POST(HttpRequest.BodyPublishers.ofByteArray(corpo));
       cabecalhos.forEach(pedido::header);
       int status = http.send(pedido.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
@@ -107,8 +115,10 @@ final class WebPushInterasoAdapter implements EnvioDePush, AutoCloseable {
     }
   }
 
-  private static byte[] payload(TipoDePush tipo) {
-    return ("{\"tipo\":\"" + tipo.valor() + "\"}").getBytes(StandardCharsets.UTF_8);
+  private static byte[] payload(ConteudoDePush conteudo) {
+    String conexao = conteudo.conexaoId().map(id -> ",\"conexaoId\":\"" + id + "\"").orElse("");
+    return ("{\"tipo\":\"" + conteudo.tipo().valor() + "\"" + conexao + "}")
+        .getBytes(StandardCharsets.UTF_8);
   }
 
   private static byte[] decodificar(String base64Url) {

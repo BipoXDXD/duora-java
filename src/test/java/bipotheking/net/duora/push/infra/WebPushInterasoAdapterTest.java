@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.push.CodigoPush;
+import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.InscricaoDePush;
 import bipotheking.net.duora.push.ResultadoDoEnvio;
 import bipotheking.net.duora.push.TipoDePush;
@@ -31,6 +32,7 @@ import java.security.spec.ECPublicKeySpec;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -153,6 +155,43 @@ class WebPushInterasoAdapterTest {
     String claro = new String(decifrar(corpo.get()), StandardCharsets.UTF_8);
 
     assertThat(claro).isEqualTo("{\"tipo\":\"compativel\"}");
+  }
+
+  @Test
+  void mensagemCifradaLevaSomenteTipoEReferencia() throws GeneralSecurityException {
+    UUID conexao = UUID.fromString("d767fe03-df08-4b20-8af8-b10b2d107749");
+    assertThat(
+            adapter.enviar(
+                inscricao(URI.create("http://" + HOST + ":" + porta() + "/push")),
+                new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(conexao))))
+        .isEqualTo(ResultadoDoEnvio.ENTREGUE);
+    assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
+        .isEqualTo(
+            "{\"tipo\":\"mensagem\",\"conexaoId\":\"d767fe03-df08-4b20-8af8-b10b2d107749\"}");
+  }
+
+  @Test
+  void lembreteCifradoNaoLevaConversaNemConteudoPrivado() throws GeneralSecurityException {
+    assertThat(
+            adapter.enviar(
+                inscricao(URI.create("http://" + HOST + ":" + porta() + "/push")),
+                new ConteudoDePush(TipoDePush.LEMBRETE, Optional.empty())))
+        .isEqualTo(ResultadoDoEnvio.ENTREGUE);
+    assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
+        .isEqualTo("{\"tipo\":\"lembrete\"}");
+  }
+
+  @Test
+  void mensagemTemTimeoutDeCincoSegundos() {
+    try (ServidorHttpLento lento = ServidorHttpLento.iniciar(Duration.ofSeconds(15))) {
+      long inicio = System.nanoTime();
+      var resultado =
+          adapter.enviar(
+              inscricao(lento.uri()),
+              new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(UUID.randomUUID())));
+      assertThat(resultado).isEqualTo(ResultadoDoEnvio.FALHOU);
+      assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(7));
+    }
   }
 
   @Test
