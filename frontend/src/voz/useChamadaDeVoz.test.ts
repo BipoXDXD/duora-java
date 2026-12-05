@@ -495,4 +495,101 @@ describe("useChamadaDeVoz", () => {
     expect(result.current.visao?.chamadaId).toBe(segundaChamada);
     expect(pcsCriadas).toHaveLength(1);
   });
+
+  it("recusarLiberaOcupadoParaProximaChamada", async () => {
+    const { canal, emitir } = criarCanalFalso();
+    const segundaChamada = "44444444-4444-4444-8444-444444444444";
+    let etapa = 1;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((url, init) => {
+        const caminho = urlDoPedido(url);
+        if (caminho.startsWith("/api/voz/chamadas/atual")) {
+          return Promise.resolve(
+            json(
+              visao({
+                chamadaId: CHAMADA_ID,
+                estado: "TOCANDO",
+                educado: true,
+                participacao: "AINDA_NAO_ENTROU",
+              }),
+            ),
+          );
+        }
+        if (caminho.endsWith("/recusar") && init?.method === "POST") {
+          etapa = 2;
+          return Promise.resolve(
+            json(
+              visao({
+                chamadaId: CHAMADA_ID,
+                estado: "RECUSADA",
+                educado: true,
+                versao: 1,
+                participacao: "AINDA_NAO_ENTROU",
+              }),
+            ),
+          );
+        }
+        if (caminho.startsWith(`/api/voz/chamadas/${segundaChamada}?`) && etapa === 2) {
+          return Promise.resolve(
+            json(
+              visao({
+                chamadaId: segundaChamada,
+                estado: "TOCANDO",
+                educado: true,
+                participacao: "AINDA_NAO_ENTROU",
+              }),
+            ),
+          );
+        }
+        if (caminho.endsWith("/aceitar") && init?.method === "POST") {
+          return Promise.resolve(
+            json(
+              visao({
+                chamadaId: segundaChamada,
+                estado: "ATIVA",
+                educado: true,
+                versao: 1,
+                negociacao: 1,
+                participacao: "PROPRIA",
+              }),
+            ),
+          );
+        }
+        if (caminho.endsWith("/credenciais")) {
+          return Promise.resolve(json({ iceServers: [], ttlSegundos: 600 }));
+        }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+
+    const { result } = renderHook(() => useChamadaDeVoz(CONTEXTO, { canalEventos: canal }));
+    await vi.waitFor(() => {
+      expect(result.current.visao?.estado).toBe("TOCANDO");
+    });
+
+    await act(async () => {
+      await result.current.recusar();
+    });
+
+    expect(result.current.visao).toBeNull();
+    expect(result.current.ocupado).toBe(false);
+
+    await act(async () => {
+      emitir("voz.chamada", { chamadaId: segundaChamada, versao: 0 });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await vi.waitFor(() => {
+      expect(result.current.visao?.chamadaId).toBe(segundaChamada);
+    });
+    expect(result.current.ocupado).toBe(false);
+
+    await act(async () => {
+      await result.current.aceitar();
+    });
+    expect(result.current.visao?.estado).toBe("ATIVA");
+    expect(result.current.ocupado).toBe(false);
+  });
 });

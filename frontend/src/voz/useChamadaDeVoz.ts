@@ -200,6 +200,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       negociacaoIniciadaRef.current = null;
       const haviaChamada = visaoRef.current !== null;
       visaoRef.current = null;
+      definirOcupado(false);
       definirVisao(null);
       definirAviso(null);
       if (notificar && haviaChamada) {
