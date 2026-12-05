@@ -136,6 +136,7 @@ final class VozPagina {
               selectedPairId,
               localType: localCand ? localCand.candidateType : null,
               remoteType: remoteCand ? remoteCand.candidateType : null,
+              relayProtocol: (localCand && localCand.relayProtocol) || (remoteCand && remoteCand.relayProtocol) || null,
               packetsReceived,
               bytesReceived,
               totalAudioEnergy,
@@ -199,6 +200,14 @@ final class VozPagina {
             primeira.packetsReceived(), primeira.bytesReceived(), primeira.totalAudioEnergy()),
         new AmostraDeEstatisticas(
             segunda.packetsReceived(), segunda.bytesReceived(), segunda.totalAudioEnergy()));
+  }
+
+  @Nullable String protocoloRelay() {
+    @SuppressWarnings("unchecked")
+    Map<String, Object> mapa =
+        (Map<String, Object>)
+            Objects.requireNonNull(page.evaluate("() => window.__duoraVozAmostra()"));
+    return (String) mapa.get("relayProtocol");
   }
 
   boolean audioLocalSilenciado() {

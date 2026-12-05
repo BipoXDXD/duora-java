@@ -1,5 +1,6 @@
 package bipotheking.net.duora.e2e;
 
+import static bipotheking.net.duora.e2e.Axe.assertSemViolacoes;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -133,6 +134,7 @@ class ClipeDeVozIT extends ContaE2eBase {
                     .setName("Enviar os últimos 60 segundos do áudio que recebi")
                     .setExact(true));
     await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(caixa2).isVisible());
+    assertSemViolacoes(tabBia2.page(), "voz: denuncia com consentimento de clipe");
     caixa2.check();
     assertThat(caixa2).isChecked();
 

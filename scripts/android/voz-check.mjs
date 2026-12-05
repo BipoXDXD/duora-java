@@ -32,6 +32,16 @@ const TIMEOUT_MIDIA_MS = 20000;
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (msg) => console.log(`==> ${msg}`);
 
+/** Aguarda até {@code timeoutMs} pelo aparecimento de um arquivo auxiliar sem falhar se ausente. */
+export async function esperarArquivo(caminho, { timeoutMs = 15000, intervaloMs = 200, existe = existsSync } = {}) {
+  const limite = Date.now() + timeoutMs;
+  while (Date.now() < limite) {
+    if (existe(caminho)) return true;
+    await esperar(intervaloMs);
+  }
+  return existe(caminho);
+}
+
 /** Ordem dos passos executados em uma rodada completa de voz no emulador. */
 export const PASSOS = Object.freeze([
   'validarSessao',
@@ -146,6 +156,7 @@ export function scriptSondaWebRtc() {
     Envoltorio.prototype = Orig.prototype;
     Object.setPrototypeOf(Envoltorio, Orig);
     window.RTCPeerConnection = Envoltorio;
+    window.__duoraVozConectada = () => conexoes.some((c) => c.connectionState === 'connected' && c.signalingState === 'stable');
     window.__duoraVozAmostrar = async () => {
       const pc = [...conexoes].reverse().find((c) => c.connectionState !== 'closed');
       if (!pc) return null;
@@ -376,17 +387,32 @@ const EXECUTORES = {
     }
     await esperarCondicao(
       cdp,
-      "[...document.querySelectorAll('button')].some((b) => ['Ligar microfone', 'Desligar microfone'].includes((b.textContent ?? '').trim()))",
-      'chamada ativa no aparelho',
+      "Boolean(window.__duoraVozConectada?.()) && [...document.querySelectorAll('button')].some((b) => ['Ligar microfone', 'Desligar microfone'].includes((b.textContent ?? '').trim()))",
+      'chamada ativa e conectada no aparelho',
     );
-    const ligouMic = await clicarBotaoPorTexto(cdp, ['Ligar microfone']);
-    if (ligouMic) {
-      await concederMicrofoneSePromptAparecer(adb);
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const jaLigado = await avaliar(
+        cdp,
+        "[...document.querySelectorAll('button')].some((b) => (b.textContent ?? '').trim() === 'Desligar microfone')",
+      );
+      if (jaLigado) break;
+      const ligouMic = await clicarBotaoPorTexto(cdp, ['Ligar microfone']);
+      if (ligouMic) {
+        await concederMicrofoneSePromptAparecer(adb);
+      }
+      await esperar(500);
     }
+    await esperarCondicao(
+      cdp,
+      "[...document.querySelectorAll('button')].some((b) => (b.textContent ?? '').trim() === 'Desligar microfone')",
+      'microfone ligado no aparelho',
+      10000,
+    );
   },
   async garantirReproducao({ cdp }) {
     await esperar(1000);
     await clicarBotaoPorTexto(cdp, ['Ouvir áudio']);
+    await esperar(300);
   },
   async coletarEstatisticas({ cdp, args, resultado }) {
     await esperarCondicao(
@@ -400,7 +426,7 @@ const EXECUTORES = {
     const amostra2 = await avaliar(cdp, 'window.__duoraVozAmostrar()');
     const resumoAndroid = extrairResumoEstatisticas(amostra1, amostra2, { exigirEnergia: true });
     resultado.android = resumoAndroid;
-    if (args['desktop-resumo'] && existsSync(args['desktop-resumo'])) {
+    if (args['desktop-resumo'] && await esperarArquivo(args['desktop-resumo'])) {
       const desktopBruto = JSON.parse(readFileSync(args['desktop-resumo'], 'utf8'));
       resultado.desktop = desktopBruto;
     }

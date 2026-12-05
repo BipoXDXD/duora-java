@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  PASSOS, cookiesParaCdp, extrairResumoEstatisticas, passosDaRodada, prepararChromeVoz,
+  PASSOS, cookiesParaCdp, esperarArquivo, extrairResumoEstatisticas, passosDaRodada, prepararChromeVoz,
   sanitizarRelatorio, scriptSondaWebRtc, validarArquivoSessao0600,
 } from './voz-check.mjs';
 import { Falha } from './pwa-check.mjs';
@@ -169,5 +169,24 @@ test('scriptSondaWebRtcNaoSerializaSdpOuCandidato', () => {
   const src = scriptSondaWebRtc();
   assert.match(src, /selectedCandidatePairId/);
   assert.match(src, /totalAudioEnergy/);
+  assert.match(src, /__duoraVozConectada/);
   assert.doesNotMatch(src, /localDescription|remoteDescription|credential/);
+});
+
+test('esperarArquivoAguardaResumoDesktopAntesDeTimeout', async () => {
+  let chamadas = 0;
+  const apareceu = await esperarArquivo('/tmp/resumo.json', {
+    timeoutMs: 200,
+    intervaloMs: 5,
+    existe: () => ++chamadas >= 3,
+  });
+  assert.equal(apareceu, true);
+  assert.equal(chamadas, 3);
+
+  const expirou = await esperarArquivo('/tmp/ausente.json', {
+    timeoutMs: 20,
+    intervaloMs: 5,
+    existe: () => false,
+  });
+  assert.equal(expirou, false);
 });
