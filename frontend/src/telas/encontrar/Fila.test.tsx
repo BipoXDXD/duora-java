@@ -282,7 +282,9 @@ describe("Fila", () => {
     expect(
       await within(status()).findByText("O encontro não começou a tempo e você saiu da fila."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Você não está mais na fila.")).toHaveFocus();
+    await vi.waitFor(() => {
+      expect(screen.getByText("Você não está mais na fila.")).toHaveFocus();
+    });
     expect(screen.getByRole("button", { name: "Entrar na fila de novo" })).toBeInTheDocument();
   });
 
