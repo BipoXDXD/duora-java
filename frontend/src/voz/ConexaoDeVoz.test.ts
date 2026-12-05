@@ -71,11 +71,14 @@ class PeerConnectionFalsa {
   readonly transceivers: Array<{
     mid: string | null;
     direction: RTCRtpTransceiverDirection;
+    receiver?: { track: { kind: string } | null };
     sender: {
       track: TrackFalsa | null;
       replaceTrack: ReturnType<typeof vi.fn<(track: MediaStreamTrack | null) => Promise<void>>>;
     };
   }> = [];
+
+  readonly getTransceivers = vi.fn(() => this.transceivers as unknown as RTCRtpTransceiver[]);
 
   readonly addTransceiver = vi.fn((_kind: string, init?: RTCRtpTransceiverInit) => {
     const sender = {
@@ -345,6 +348,95 @@ describe("ConexaoDeVoz", () => {
 
     conexao.silenciarOutro(false);
     expect(audio.muted).toBe(false);
+    conexao.fechar();
+  });
+
+  it("educadoAdotaTransceiverDaOfertaSemDuplicar", async () => {
+    const pc = new PeerConnectionFalsa();
+    const trackRemota = new TrackFalsa("remota-educado");
+    const trackLocal = new TrackFalsa("local-educado");
+    const transceiverRemoto = {
+      mid: "0",
+      direction: "recvonly" as RTCRtpTransceiverDirection,
+      receiver: { track: { kind: "audio" } },
+      sender: {
+        track: null as TrackFalsa | null,
+        replaceTrack: vi.fn((track: MediaStreamTrack | null) => {
+          transceiverRemoto.sender.track = track as unknown as TrackFalsa | null;
+          return Promise.resolve();
+        }),
+      },
+    };
+    pc.setRemoteDescription.mockImplementationOnce((desc: RTCSessionDescriptionInit) => {
+      pc.remoteDescription = desc;
+      pc.signalingState = "have-remote-offer";
+      pc.transceivers.push(transceiverRemoto);
+      pc.ontrack?.({
+        track: trackRemota as unknown as MediaStreamTrack,
+        transceiver: transceiverRemoto as unknown as RTCRtpTransceiver,
+        streams: [],
+      } as unknown as RTCTrackEvent);
+      return Promise.resolve();
+    });
+
+    const conexao = await criarConexaoDeVoz(visaoBase({ educado: true }), {
+      obterCredenciais: () => Promise.resolve(CREDENCIAIS),
+      enviarSinal: () => Promise.resolve(),
+      criarPeerConnection: () => pc as unknown as RTCPeerConnection,
+      pedirMicrofone: () => Promise.resolve(new MediaStreamFalso([trackLocal]) as unknown as MediaStream),
+      criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+    });
+
+    expect(pc.addTransceiver).not.toHaveBeenCalled();
+
+    await conexao.receberSinal({
+      descricao: { type: "offer", sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n" },
+    });
+
+    expect(transceiverRemoto.direction).toBe("sendrecv");
+    expect(pc.addTransceiver).not.toHaveBeenCalled();
+
+    await conexao.ligarMicrofone();
+    expect(pc.addTransceiver).not.toHaveBeenCalled();
+    expect(transceiverRemoto.sender.replaceTrack).toHaveBeenCalledWith(trackLocal);
+
+    conexao.fechar();
+  });
+
+  it("ouvirComPlayPendenteLiberaBotaoEReexibeSeRejeitarDepois", async () => {
+    const pc = new PeerConnectionFalsa();
+    const trackRemota = new TrackFalsa("remota-pendente");
+    const aoBloquearReproducao = vi.fn<(bloqueado: boolean) => void>();
+    let rejeitarPlayTardio!: (erro: Error) => void;
+    const audio = criarElementoAudioFalso();
+    audio.play.mockRejectedValueOnce(new DOMException("Autoplay bloqueado", "NotAllowedError")).mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejeitarPlayTardio = reject;
+        }),
+    );
+
+    const conexao = await criarConexaoDeVoz(visaoBase(), {
+      obterCredenciais: () => Promise.resolve(CREDENCIAIS),
+      enviarSinal: () => Promise.resolve(),
+      criarPeerConnection: () => pc as unknown as RTCPeerConnection,
+      criarElementoAudio: () => audio as unknown as HTMLAudioElement,
+      aoBloquearReproducao,
+    });
+
+    pc.ontrack?.({ track: trackRemota as unknown as MediaStreamTrack, streams: [] } as unknown as RTCTrackEvent);
+    await vi.waitFor(() => {
+      expect(aoBloquearReproducao).toHaveBeenCalledWith(true);
+    });
+
+    await conexao.ouvir();
+    expect(aoBloquearReproducao).toHaveBeenLastCalledWith(false);
+
+    rejeitarPlayTardio(new DOMException("Falha tardia", "NotAllowedError"));
+    await vi.waitFor(() => {
+      expect(aoBloquearReproducao).toHaveBeenLastCalledWith(true);
+    });
+
     conexao.fechar();
   });
 

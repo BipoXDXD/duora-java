@@ -76,17 +76,53 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
     audio.srcObject = fluxoRemoto;
   }
 
-  const transceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+  let transceiver: RTCRtpTransceiver | null = visao.educado
+    ? null
+    : pc.addTransceiver("audio", { direction: "sendrecv" });
   const enfileirar = serializarPorFila();
+
+  function adotarTransceiver(candidato: RTCRtpTransceiver | null | undefined): void {
+    if (transceiver !== null || candidato === null || candidato === undefined) {
+      return;
+    }
+    if (candidato.direction !== "sendrecv") {
+      candidato.direction = "sendrecv";
+    }
+    transceiver = candidato;
+  }
 
   async function tentarReproduzir(comGesto: boolean): Promise<void> {
     if (estaFechada()) return;
     let bloqueado = false;
     if (audio !== null && fluxoRemoto.getTracks().length > 0) {
-      try {
-        await audio.play();
-      } catch {
-        bloqueado = true;
+      if (comGesto) {
+        const promessaPlay = audio.play();
+        void promessaPlay.catch(() => {
+          if (!estaFechada()) {
+            opcoes.aoBloquearReproducao?.(true);
+          }
+        });
+        let timerId: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            promessaPlay,
+            new Promise<void>((resolve) => {
+              timerId = setTimeout(resolve, 50);
+            }),
+          ]);
+        } catch {
+          bloqueado = true;
+        } finally {
+          if (timerId !== undefined) {
+            clearTimeout(timerId);
+          }
+        }
+      } else {
+        try {
+          await audio.play();
+        } catch {
+          bloqueado = true;
+        }
       }
     }
     if (comGesto && opcoes.aoOuvir !== undefined) {
@@ -103,6 +139,7 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
 
   pc.ontrack = (evento) => {
     if (estado.fechada) return;
+    adotarTransceiver(evento.transceiver);
     const track = evento.track;
     const jaExiste = fluxoRemoto.getTracks().some((t) => t.id === track.id);
     if (!jaExiste) {
@@ -182,6 +219,9 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
         }
         if (estaFechada()) return;
         if (descricao.type === "offer") {
+          if (transceiver === null && typeof pc.getTransceivers === "function") {
+            adotarTransceiver(pc.getTransceivers().find((t) => t.receiver.track.kind === "audio"));
+          }
           await pc.setLocalDescription();
           const local = pc.localDescription;
           if (estaFechada() || local === null) return;
@@ -227,8 +267,12 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
       throw new Error("Nenhuma faixa de áudio disponível.");
     }
 
+    if (transceiver === null) {
+      transceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+    }
+    const alvoTransceiver = transceiver;
     try {
-      await transceiver.sender.replaceTrack(track);
+      await alvoTransceiver.sender.replaceTrack(track);
     } catch (erro) {
       track.stop();
       throw erro;
@@ -236,7 +280,7 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
 
     if (estaFechada() || geracao !== estado.geracaoCaptura) {
       track.stop();
-      await transceiver.sender.replaceTrack(null).catch(() => undefined);
+      await alvoTransceiver.sender.replaceTrack(null).catch(() => undefined);
       return;
     }
     estado.trackLocal = track;
@@ -247,7 +291,9 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
     const atual = estado.trackLocal;
     estado.trackLocal = null;
     atual?.stop();
-    await transceiver.sender.replaceTrack(null).catch(() => undefined);
+    if (transceiver !== null) {
+      await transceiver.sender.replaceTrack(null).catch(() => undefined);
+    }
   }
 
   async function ouvir(): Promise<void> {
@@ -269,7 +315,9 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
     const atual = estado.trackLocal;
     estado.trackLocal = null;
     atual?.stop();
-    void transceiver.sender.replaceTrack(null).catch(() => undefined);
+    if (transceiver !== null) {
+      void transceiver.sender.replaceTrack(null).catch(() => undefined);
+    }
     for (const track of fluxoRemoto.getTracks()) {
       track.stop();
     }
