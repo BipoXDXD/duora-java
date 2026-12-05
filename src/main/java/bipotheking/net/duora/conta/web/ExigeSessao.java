@@ -3,6 +3,7 @@ package bipotheking.net.duora.conta.web;
 import bipotheking.net.duora.conta.CodigoSessao;
 import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.EstadoConta;
+import bipotheking.net.duora.conta.ExigenciaAdicionalDeSessao;
 import bipotheking.net.duora.conta.RotasPublicas;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
@@ -31,13 +32,27 @@ class ExigeSessao implements HandlerInterceptor {
   static final String ATRIBUTO_CONTA = ExigeSessao.class.getName() + ".conta";
   static final String ATRIBUTO_SESSAO = ExigeSessao.class.getName() + ".sessao";
   private static final String NAO_AUTENTICADO = "Entre para continuar.";
+  private static final PathPattern PREFIXO_ADMIN =
+      PathPatternParser.defaultInstance.parse("/api/admin/**");
 
   private final List<PathPattern> publicas =
       RotasPublicas.PADROES.stream().map(PathPatternParser.defaultInstance::parse).toList();
   private final SessaoDaRequisicao sessaoDaRequisicao;
+  private final List<ExigenciaCompilada> exigenciasAdicionais;
 
-  ExigeSessao(SessaoDaRequisicao sessaoDaRequisicao) {
+  ExigeSessao(
+      SessaoDaRequisicao sessaoDaRequisicao,
+      List<ExigenciaAdicionalDeSessao> exigenciasAdicionais) {
     this.sessaoDaRequisicao = sessaoDaRequisicao;
+    this.exigenciasAdicionais =
+        exigenciasAdicionais.stream()
+            .map(exigencia ->
+                new ExigenciaCompilada(
+                    exigencia,
+                    exigencia.padroesProtegidos().stream()
+                        .map(PathPatternParser.defaultInstance::parse)
+                        .toList()))
+            .toList();
   }
 
   /**
@@ -52,6 +67,14 @@ class ExigeSessao implements HandlerInterceptor {
     if (request.getDispatcherType() == DispatcherType.ASYNC || publica(request)) {
       return true;
     }
+    PathContainer caminho =
+        ServletRequestPathUtils.getParsedRequestPath(request).pathWithinApplication();
+    boolean adminCoberta =
+        exigenciasAdicionais.stream().anyMatch(e -> e.casa(caminho) && e.cobreAdmin());
+    if (PREFIXO_ADMIN.matches(caminho) && !adminCoberta) {
+      // Falha fechada: ausência do provider administrativo nunca libera /api/admin/**.
+      throw new ErroDeNegocio(CodigoWeb.ORIGEM_RECUSADA, "Acesso negado.");
+    }
     SessaoAtiva sessao =
         sessaoDaRequisicao
             .ler(request, response)
@@ -62,6 +85,11 @@ class ExigeSessao implements HandlerInterceptor {
     }
     if (!estado.cadastroConcluido() && exigeCadastroConcluido(handler)) {
       throw recusa(CodigoSessao.CADASTRO_INCOMPLETO);
+    }
+    for (ExigenciaCompilada exigencia : exigenciasAdicionais) {
+      if (exigencia.casa(caminho)) {
+        exigencia.exigencia().exigir(sessao);
+      }
     }
     request.setAttribute(ATRIBUTO_CONTA, sessao.conta());
     request.setAttribute(ATRIBUTO_SESSAO, sessao);
@@ -93,5 +121,16 @@ class ExigeSessao implements HandlerInterceptor {
 
   static ErroDeNegocio recusa(CodigoSessao codigo) {
     return new ErroDeNegocio(codigo, codigo.mensagem());
+  }
+
+  private record ExigenciaCompilada(
+      ExigenciaAdicionalDeSessao exigencia, List<PathPattern> padroes) {
+    boolean casa(PathContainer caminho) {
+      return padroes.stream().anyMatch(padrao -> padrao.matches(caminho));
+    }
+
+    boolean cobreAdmin() {
+      return exigencia.padroesProtegidos().contains("/api/admin/**");
+    }
   }
 }
