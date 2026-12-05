@@ -54,6 +54,9 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
   static final String SQL_ULTIMAS = sqlDaPagina("", "desc");
   static final String SQL_ANTES = sqlDaPagina(" and fonte.seq < :cursor", "desc");
   static final String SQL_DEPOIS = sqlDaPagina(" and fonte.seq > :cursor", "asc");
+  static final String SQL_POR_ENCONTRO =
+      SELECAO_AUTORIZADA
+          + " and m.tipo='CONVITE' and m.encontro_id=:encontro order by m.seq desc limit 1";
 
   private final EntityManager entityManager;
 
@@ -114,6 +117,26 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
         .setParameter("conexao", conexaoId)
         .setParameter("participante", participante.valor())
         .setParameter("mensagem", id)
+        .getResultList()
+        .stream()
+        .findFirst()
+        .map(MensagemConexaoEntity::paraDominio);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<MensagemDaConexao> porEncontroAutorizada(
+      UUID conexaoId, String encontroId, ContaId participante) {
+    UUID encontro;
+    try {
+      encontro = UUID.fromString(encontroId);
+    } catch (IllegalArgumentException _) {
+      return Optional.empty();
+    }
+    return consulta(SQL_POR_ENCONTRO)
+        .setParameter("conexao", conexaoId)
+        .setParameter("participante", participante.valor())
+        .setParameter("encontro", encontro)
         .getResultList()
         .stream()
         .findFirst()

@@ -20,6 +20,10 @@ public interface RepositorioDeMensagensDaConexao {
 
   Optional<MensagemDaConexao> porIdAutorizada(UUID id, UUID conexaoId, ContaId participante);
 
+  /** Vínculo CONVITE autorizado atualmente; o autor é o criador esperado, nunca uma credencial. */
+  Optional<MensagemDaConexao> porEncontroAutorizada(
+      UUID conexaoId, String encontroId, ContaId participante);
+
   /** Recusa conexão sem acesso, inclusive quando o histórico está vazio. */
   List<MensagemDaConexao> ultimas(UUID conexaoId, ContaId participante, int limite);
 

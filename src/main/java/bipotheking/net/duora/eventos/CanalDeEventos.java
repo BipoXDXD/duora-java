@@ -34,8 +34,8 @@ public class CanalDeEventos {
 
   /**
    * A ordem do {@code uuid} no PostgreSQL: os bytes sem sinal, da esquerda para a direita. Na
-   * exclusão a união dos destinatários de todos os ganchos é travada uma vez, depois dos efeitos e
-   * do CAS da conta.
+   * coleta a união dos destinatários é travada uma vez, depois dos efeitos; na exclusão isso inclui
+   * todos os ganchos e o CAS final da conta.
    */
   private static final Comparator<ContaId> ORDEM_DO_BANCO =
       Comparator.<ContaId, Long>comparing(
@@ -63,7 +63,7 @@ public class CanalDeEventos {
     if (envios.isEmpty()) {
       return;
     }
-    Optional<ColetaDaExclusao> coleta = coletaAtual();
+    Optional<ColetaDaTransacao> coleta = coletaAtual();
     if (coleta.isPresent()) {
       coleta.get().adicionar(envios, relogio.instant());
       return;
@@ -80,22 +80,30 @@ public class CanalDeEventos {
         });
   }
 
-  /** Ativado antes dos ganchos que publicam; a coleta pertence à sincronização desta transação. */
-  void reunirNaExclusao(ContaId conta) {
-    ColetaDaExclusao coleta =
-        coletaAtual()
-            .orElseGet(() -> {
-              ColetaDaExclusao nova = new ColetaDaExclusao();
-              TransactionSynchronizationManager.registerSynchronization(nova);
-              return nova;
-            });
-    coleta.excluidas.add(conta);
+  /** Reúne publicações desta transação e trava a união de destinatários somente no beforeCommit. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void reunirNaTransacao() {
+    iniciarColeta();
   }
 
-  private Optional<ColetaDaExclusao> coletaAtual() {
+  /** Ativado antes dos ganchos; reaproveita a coleta e exclui os avisos da própria conta. */
+  void reunirNaExclusao(ContaId conta) {
+    iniciarColeta().excluidas.add(conta);
+  }
+
+  private ColetaDaTransacao iniciarColeta() {
+    return coletaAtual()
+        .orElseGet(() -> {
+          ColetaDaTransacao nova = new ColetaDaTransacao();
+          TransactionSynchronizationManager.registerSynchronization(nova);
+          return nova;
+        });
+  }
+
+  private Optional<ColetaDaTransacao> coletaAtual() {
     return TransactionSynchronizationManager.getSynchronizations().stream()
-        .filter(ColetaDaExclusao.class::isInstance)
-        .map(ColetaDaExclusao.class::cast)
+        .filter(ColetaDaTransacao.class::isInstance)
+        .map(ColetaDaTransacao.class::cast)
         .filter(coleta -> coleta.canal() == this)
         .findFirst();
   }
@@ -111,9 +119,9 @@ public class CanalDeEventos {
 
   /**
    * A lista de sincronizações é suspensa/restaurada pelo TransactionManager em REQUIRES_NEW; não há
-   * ThreadLocal próprio que possa misturar a transação interna com a exclusão externa.
+   * ThreadLocal próprio que possa misturar a transação interna com a coleta externa.
    */
-  private final class ColetaDaExclusao implements TransactionSynchronization {
+  private final class ColetaDaTransacao implements TransactionSynchronization {
 
     private final Set<ContaId> excluidas = new HashSet<>();
     private final List<Publicacao> pendentes = new ArrayList<>();
@@ -126,7 +134,7 @@ public class CanalDeEventos {
 
     void adicionar(List<Envio> envios, Instant agora) {
       if (encerrada) {
-        throw new IllegalStateException("Publicação após o fechamento dos avisos da exclusão");
+        throw new IllegalStateException("Publicação após o fechamento da coleta da transação");
       }
       envios.forEach(envio -> pendentes.add(new Publicacao(envio, agora)));
     }

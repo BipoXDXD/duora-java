@@ -245,36 +245,51 @@ class Encontros {
 
   Privada criarPrivada(
       ContaId conta, Apelido apelido, Optional<FotoId> fotoEleita, Cenario cenario) {
-    Objects.requireNonNull(fotoEleita);
     return executar(agora -> {
       varrer(agora);
-      exigirSemEncontro(conta, agora);
-      prepararCota(true, agora);
-      String id = geradorDeIds.novo().toString();
-      Convite convite = Convite.novo();
-      RetratoGravado retrato =
-          new RetratoGravado(
-              "AGUARDANDO_CONVIDADO",
-              Estado.inicial(),
-              Map.of(
-                  Assento.A,
-                  new ParticipanteGravado(Assento.A, conta, apelido.valor(), fotoEleita)),
-              Optional.empty(),
-              Set.of(),
-              Optional.of(new AguardandoConvidado(agora)),
-              false);
-      encontrosRepo.inserir(
-          id,
-          Origem.PRIVADO,
-          cenario.id(),
-          Optional.of(convite.resumo()),
-          Optional.of(convite.valor()),
-          retrato,
-          agora,
-          Optional.empty());
-      registrarCriacao(id, "PRIVADA");
-      return new Privada(id, convite);
+      return criarPrivadaProtegida(conta, apelido, fotoEleita, cenario, agora);
     });
+  }
+
+  void prepararPrivadosNaTransacao() {
+    exigirTransacaoProtegida();
+    varrer(tempo.agora());
+  }
+
+  Privada criarPrivadaNaTransacao(
+      ContaId conta, Apelido apelido, Optional<FotoId> fotoEleita, Cenario cenario) {
+    exigirTransacaoProtegida();
+    return criarPrivadaProtegida(conta, apelido, fotoEleita, cenario, tempo.agora());
+  }
+
+  private Privada criarPrivadaProtegida(
+      ContaId conta, Apelido apelido, Optional<FotoId> fotoEleita, Cenario cenario, Instant agora) {
+    Objects.requireNonNull(fotoEleita);
+    exigirSemEncontroProtegido(conta, agora);
+    exigirCotaDeContas();
+    String id = geradorDeIds.novo().toString();
+    Convite convite = Convite.novo();
+    RetratoGravado retrato =
+        new RetratoGravado(
+            "AGUARDANDO_CONVIDADO",
+            Estado.inicial(),
+            Map.of(
+                Assento.A, new ParticipanteGravado(Assento.A, conta, apelido.valor(), fotoEleita)),
+            Optional.empty(),
+            Set.of(),
+            Optional.of(new AguardandoConvidado(agora)),
+            false);
+    encontrosRepo.inserir(
+        id,
+        Origem.PRIVADO,
+        cenario.id(),
+        Optional.of(convite.resumo()),
+        Optional.of(convite.valor()),
+        retrato,
+        agora,
+        Optional.empty());
+    registrarCriacao(id, "PRIVADA");
+    return new Privada(id, convite);
   }
 
   Entrada entrar(@Nullable String convite, Apelido apelido) {
@@ -296,48 +311,97 @@ class Encontros {
 
   EntradaPrivada entrarPrivado(
       String convite, ContaId convidado, Apelido apelido, Optional<FotoId> fotoConvidado) {
-    Objects.requireNonNull(fotoConvidado);
     return executar(agora -> {
       varrer(agora);
       EncontroGravado gravado =
           encontrosRepo
               .porConvite(Segredos.resumo(convite))
               .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
-      if (gravado.origem() != Origem.PRIVADO
-          || gravado.retrato().participantes().containsKey(Assento.B)
-          || !agora.isBefore(gravado.abertoEm().plus(limitesDoEncontro.conviteSemConvidado()))) {
-        throw CodigoSala.CONVITE_INVALIDO.erro();
-      }
-      exigirSemEncontro(convidado, agora);
-      ParticipanteGravado pA =
-          Optional.ofNullable(gravado.retrato().participantes().get(Assento.A))
-              .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
-      Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
-      Map<Assento, ParticipanteGravado> participantes = new EnumMap<>(Assento.class);
-      participantes.put(Assento.A, pA);
-      participantes.put(
-          Assento.B, new ParticipanteGravado(Assento.B, convidado, apelido.valor(), fotoConvidado));
-      boolean aPresente = chegou(gravado, presencas, Assento.A);
-      String fase = aPresente ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
-      Set<Assento> presentes = aPresente ? Set.of(Assento.A) : Set.of();
-      RetratoGravado atualizado =
-          new RetratoGravado(
-              fase,
-              gravado.retrato().jogo(),
-              participantes,
-              gravado.retrato().pedidoDeEncerrar(),
-              gravado.retrato().consentimentoDeImagens(),
-              Optional.of(new AguardandoPresenca(agora, presentes)),
-              false);
-      encontrosRepo.aceitarConvidado(
-          gravado.id(),
-          gravado.versao(),
-          atualizado,
-          convidado,
-          agora.plus(limitesDoEncontro.duracao()));
-      Cenario cenario = cenario(gravado.cenarioId());
-      return new EntradaPrivada(gravado.id(), pA.conta(), cenario);
+      return aceitarPrivadoProtegido(gravado, convidado, apelido, fotoConvidado, agora);
     });
+  }
+
+  EntradaPrivada entrarPrivadoPorId(
+      String id,
+      ContaId criador,
+      ContaId convidado,
+      Apelido apelido,
+      Optional<FotoId> fotoConvidado) {
+    exigirTransacaoProtegida();
+    EncontroGravado gravado =
+        encontrosRepo
+            .porId(id)
+            .filter(g -> criadoPor(g, criador))
+            .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+    if (criador.equals(convidado)) {
+      throw CodigoSala.CONVITE_INVALIDO.erro();
+    }
+    return aceitarPrivadoProtegido(gravado, convidado, apelido, fotoConvidado, tempo.agora());
+  }
+
+  Optional<AberturaDeEncontro.ConvitePorId> convitePorId(String id, ContaId criador) {
+    Instant agora = tempo.agora();
+    return encontrosRepo
+        .porId(id)
+        .filter(g -> criadoPor(g, criador))
+        .map(g -> new AberturaDeEncontro.ConvitePorId(g.cenarioId(), conviteDisponivel(g, agora)));
+  }
+
+  private static boolean criadoPor(EncontroGravado gravado, ContaId criador) {
+    ParticipanteGravado a = gravado.retrato().participantes().get(Assento.A);
+    return gravado.origem() == Origem.PRIVADO && a != null && a.conta().equals(criador);
+  }
+
+  private boolean conviteDisponivel(EncontroGravado gravado, Instant agora) {
+    return gravado.origem() == Origem.PRIVADO
+        && gravado.encerradoEm().isEmpty()
+        && gravado.conviteResumo().isPresent()
+        && ("AGUARDANDO_CONVIDADO".equals(gravado.retrato().faseDoEncontro())
+            || "AGUARDANDO_CONVIDADO:A".equals(gravado.retrato().faseDoEncontro()))
+        && gravado.retrato().faseNativa().map(AguardandoConvidado.class::isInstance).orElse(true)
+        && !gravado.retrato().participantes().containsKey(Assento.B)
+        && agora.isBefore(gravado.abertoEm().plus(limitesDoEncontro.conviteSemConvidado()));
+  }
+
+  private EntradaPrivada aceitarPrivadoProtegido(
+      EncontroGravado gravado,
+      ContaId convidado,
+      Apelido apelido,
+      Optional<FotoId> fotoConvidado,
+      Instant agora) {
+    Objects.requireNonNull(fotoConvidado);
+    if (!conviteDisponivel(gravado, agora)) {
+      throw CodigoSala.CONVITE_INVALIDO.erro();
+    }
+    exigirSemEncontroProtegido(convidado, agora);
+    ParticipanteGravado pA =
+        Optional.ofNullable(gravado.retrato().participantes().get(Assento.A))
+            .orElseThrow(CodigoSala.CONVITE_INVALIDO::erro);
+    Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+    Map<Assento, ParticipanteGravado> participantes = new EnumMap<>(Assento.class);
+    participantes.put(Assento.A, pA);
+    participantes.put(
+        Assento.B, new ParticipanteGravado(Assento.B, convidado, apelido.valor(), fotoConvidado));
+    boolean aPresente = chegou(gravado, presencas, Assento.A);
+    String fase = aPresente ? "AGUARDANDO_PRESENCA:A" : "AGUARDANDO_PRESENCA";
+    Set<Assento> presentes = aPresente ? Set.of(Assento.A) : Set.of();
+    RetratoGravado atualizado =
+        new RetratoGravado(
+            fase,
+            gravado.retrato().jogo(),
+            participantes,
+            gravado.retrato().pedidoDeEncerrar(),
+            gravado.retrato().consentimentoDeImagens(),
+            Optional.of(new AguardandoPresenca(agora, presentes)),
+            false);
+    encontrosRepo.aceitarConvidado(
+        gravado.id(),
+        gravado.versao(),
+        atualizado,
+        convidado,
+        agora.plus(limitesDoEncontro.duracao()));
+    Cenario cenario = cenario(gravado.cenarioId());
+    return new EntradaPrivada(gravado.id(), pA.conta(), cenario);
   }
 
   Optional<ContaId> criadorDoConvite(String convite) {
@@ -995,10 +1059,7 @@ class Encontros {
   private void prepararCota(boolean deContas, Instant agora) {
     varrer(agora);
     if (deContas) {
-      if (encontrosRepo.abertos().size() >= limites.maximoTotal()) {
-        throw new ErroApi(
-            Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
-      }
+      exigirCotaDeContas();
       return;
     }
     List<Registro> tipo = repositorio.todas().stream().filter(r -> !r.deContas()).toList();
@@ -1012,6 +1073,33 @@ class Encontros {
     if (tipo.size() >= limites.maximoTotal()
         || tipo.stream().filter(r -> r.encerradaEm() == null).count() >= limites.maximoSalas()) {
       throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+    }
+  }
+
+  private void exigirCotaDeContas() {
+    if (encontrosRepo.abertos().size() >= limites.maximoTotal()) {
+      throw new ErroApi(Codigo.LIMITE_SALAS, "Há terraços demais abertos agora. Tente mais tarde.");
+    }
+  }
+
+  private void exigirSemEncontroProtegido(ContaId conta, Instant agora) {
+    Optional<EncontroGravado> atual = encontrosRepo.ativoDe(conta);
+    if (atual.isEmpty()) {
+      return;
+    }
+    EncontroGravado gravado = atual.orElseThrow();
+    Map<Assento, Presenca> presencas = encontrosRepo.presencas(gravado.id());
+    Encerrado fim = prazoVencido(gravado, presencas, agora);
+    if (fim == null) {
+      throw CodigoSala.JA_EM_ENCONTRO.erro();
+    }
+    restaurarV80(gravado, presencas, agora, true).expirar(fim);
+  }
+
+  private static void exigirTransacaoProtegida() {
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+      throw new org.springframework.transaction.IllegalTransactionStateException(
+          "Efeito privado sem transação");
     }
   }
 

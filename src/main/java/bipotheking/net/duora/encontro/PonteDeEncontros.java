@@ -76,6 +76,20 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
     return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
   }
 
+  @Override
+  public void prepararPrivadosNaTransacao() {
+    salas.prepararPrivadosNaTransacao();
+  }
+
+  @Override
+  public ConvitePrivado abrirPrivadoNaTransacao(ContaId criador, String cenarioId) {
+    Cenario cenario = cenario(cenarioId);
+    ParticipantePublico dados = participante(criador);
+    Encontros.Privada privada =
+        salas.criarPrivadaNaTransacao(criador, dados.apelido(), dados.fotoEleita(), cenario);
+    return new ConvitePrivado(privada.id(), privada.convite().valor(), cenario.id());
+  }
+
   /**
    * A entrada participa da transação corrente; rollback SQL restaura o convite e a reserva.
    *
@@ -89,6 +103,20 @@ class PonteDeEncontros implements AberturaDeEncontro, OcupacaoDeEncontros {
     Encontros.EntradaPrivada entrada =
         salas.entrarPrivado(convite, convidado, dados.apelido(), dados.fotoEleita());
     return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
+  }
+
+  @Override
+  public EncontroAberto entrarPrivadoPorId(String encontroId, ContaId criador, ContaId convidado) {
+    ParticipantePublico dados = participante(convidado);
+    Encontros.EntradaPrivada entrada =
+        salas.entrarPrivadoPorId(
+            encontroId, criador, convidado, dados.apelido(), dados.fotoEleita());
+    return new EncontroAberto(entrada.id(), entrada.cenario().id(), entrada.criador(), convidado);
+  }
+
+  @Override
+  public Optional<ConvitePorId> convitePorId(String encontroId, ContaId criador) {
+    return salas.convitePorId(encontroId, criador);
   }
 
   @Override
