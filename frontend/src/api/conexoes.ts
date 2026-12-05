@@ -23,6 +23,7 @@ const Mensagem = v.strictObject({
   criadaEm: v.string(),
 });
 const Historico = v.strictObject({ mensagens: v.array(Mensagem) });
+const Lembrete = v.nullable(v.picklist(["PRIMEIRA_MENSAGEM", "SUA_VEZ"]));
 const Resumo = v.strictObject({
   id: v.string(),
   apelido: v.string(),
@@ -32,7 +33,7 @@ const Resumo = v.strictObject({
   ultimaMensagem: v.nullable(v.string()),
   oculta: v.boolean(),
   avisos: v.boolean(),
-  lembrete: v.nullable(v.string()),
+  lembrete: Lembrete,
 });
 const Perfil = v.strictObject({
   apelido: v.string(),
@@ -51,7 +52,7 @@ const Preferencias = v.strictObject({ conexaoId: v.pipe(v.string(), v.uuid()) })
 const Cenario = v.pipe(v.string(), v.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/));
 const ProximoPasso = v.strictObject({
   cenarioSugerido: v.nullable(Cenario),
-  lembrete: v.nullable(v.picklist(["PRIMEIRA_MENSAGEM", "SUA_VEZ"])),
+  lembrete: Lembrete,
 });
 const Convite = v.strictObject({ cenario: Cenario, disponivel: v.boolean() });
 const Entrada = v.strictObject({ encontroId: v.pipe(v.string(), v.uuid()), cenario: Cenario });

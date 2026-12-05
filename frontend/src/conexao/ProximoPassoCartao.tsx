@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
-import { useProximoPasso } from "./useConversa";
+import { useProximoPasso, useResumoDaConexaoEmCache } from "./useConversa";
+import { LembreteGentil } from "./LembreteGentil";
 import { guardarRecusaDaSugestao, lerRecusaDaSugestao } from "./recusaDaSugestao";
 
 /** A recusa persiste apenas referências e prazo; conteúdo privado permanece no cache da sessão. */
@@ -21,6 +22,7 @@ export function ProximoPassoCartao({
 }): ReactElement | null {
   const cliente = useQueryClient();
   const consulta = useProximoPasso(id, eventos);
+  const resumo = useResumoDaConexaoEmCache(id);
   const cenario = consulta.data?.cenarioSugerido;
   const [agora, definirAgora] = useState(() => Date.now());
   const prazo = useQuery({
@@ -50,7 +52,15 @@ export function ProximoPassoCartao({
       clearTimeout(temporizador);
     };
   }, [prazo.data]);
-  if (cenario === undefined || cenario === null || enviada || prazo.data > agora) return null;
+  const lembrete = (
+    <LembreteGentil
+      lembrete={resumo === undefined ? (consulta.data?.lembrete ?? null) : resumo.lembrete}
+      apelido={resumo?.apelido}
+      ultimaMensagemEm={resumo?.ultimaMensagemEm}
+      agora={agora}
+    />
+  );
+  if (cenario === undefined || cenario === null || enviada || prazo.data > agora) return lembrete;
   async function enviar() {
     if (cenario === undefined || cenario === null || enviando.current || ocupado) return;
     enviando.current = true;
@@ -67,41 +77,44 @@ export function ProximoPassoCartao({
     }
   }
   return (
-    <div className="mt-(--e-5) grid gap-(--e-3) p-(--e-4) rounded-(--raio) border border-ceu-600">
-      <p className={DICA}>Que tal um segundo encontro no {cenario}?</p>
-      <div className="flex flex-wrap gap-(--e-3)">
-        <button
-          type="button"
-          className={BOTAO_PRIMARIO}
-          aria-disabled={ocupado || undefined}
-          onClick={() => {
-            void enviar();
-          }}
-        >
-          Convidar
-        </button>
-        <button
-          type="button"
-          className={BOTAO_SECUNDARIO_SEM_MARGEM}
-          aria-disabled={ocupado || undefined}
-          onClick={() => {
-            if (!ocupado) {
-              cliente.setQueryData(
-                ["conexoes", id, "sugestao-adiada", cenario],
-                guardarRecusaDaSugestao(id, cenario, Date.now()),
-              );
-              aoFechar();
-            }
-          }}
-        >
-          Agora não
-        </button>
+    <>
+      {lembrete}
+      <div className="mt-(--e-5) grid gap-(--e-3) p-(--e-4) rounded-(--raio) border border-ceu-600">
+        <p className={DICA}>Que tal um segundo encontro no {cenario}?</p>
+        <div className="flex flex-wrap gap-(--e-3)">
+          <button
+            type="button"
+            className={BOTAO_PRIMARIO}
+            aria-disabled={ocupado || undefined}
+            onClick={() => {
+              void enviar();
+            }}
+          >
+            Convidar
+          </button>
+          <button
+            type="button"
+            className={BOTAO_SECUNDARIO_SEM_MARGEM}
+            aria-disabled={ocupado || undefined}
+            onClick={() => {
+              if (!ocupado) {
+                cliente.setQueryData(
+                  ["conexoes", id, "sugestao-adiada", cenario],
+                  guardarRecusaDaSugestao(id, cenario, Date.now()),
+                );
+                aoFechar();
+              }
+            }}
+          >
+            Agora não
+          </button>
+        </div>
+        {erro !== null && (
+          <p role="alert" className={DICA}>
+            {erro}
+          </p>
+        )}
       </div>
-      {erro !== null && (
-        <p role="alert" className={DICA}>
-          {erro}
-        </p>
-      )}
-    </div>
+    </>
   );
 }

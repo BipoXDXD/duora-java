@@ -52,20 +52,31 @@ function useIndisponivel(id: string): boolean {
   );
 }
 
-/** Visíveis e ocultas usam o mesmo prefixo de invalidação, com resultados independentes. */
-export function useListaDeConexoes(ocultas: boolean, eventos: Canal = canal, habilitada = true) {
-  const cliente = useQueryClient();
-  const consulta = useQuery({
+function opcoesDaListaDeConexoes(cliente: QueryClient, ocultas: boolean) {
+  return {
     queryKey: ocultas ? ["conexoes", "lista", "ocultas"] : ["conexoes", "lista"],
-    enabled: habilitada,
     gcTime: 0,
     retry: false,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const lista = await listarConexoes(signal, ocultas);
       if (signal.aborted) throw new DOMException("Pedido cancelado", "AbortError");
       return lista.filter((item) => item.oculta === ocultas && !conexaoIndisponivel(cliente, item.id));
     },
-  });
+  };
+}
+
+/** Leitura dos metadados já autorizados; não inicia GET ou assinatura de eventos adicional. */
+export function useResumoDaConexaoEmCache(id: string): ConexaoResumo | undefined {
+  const cliente = useQueryClient();
+  const visiveis = useQuery({ ...opcoesDaListaDeConexoes(cliente, false), enabled: false });
+  const ocultas = useQuery({ ...opcoesDaListaDeConexoes(cliente, true), enabled: false });
+  return visiveis.data?.find((item) => item.id === id) ?? ocultas.data?.find((item) => item.id === id);
+}
+
+/** Visíveis e ocultas usam o mesmo prefixo de invalidação, com resultados independentes. */
+export function useListaDeConexoes(ocultas: boolean, eventos: Canal = canal, habilitada = true) {
+  const cliente = useQueryClient();
+  const consulta = useQuery({ ...opcoesDaListaDeConexoes(cliente, ocultas), enabled: habilitada });
   const atualizar = () => {
     if (habilitada) void consulta.refetch();
   };
@@ -464,6 +475,7 @@ export function useConversa(id: string, eventos: Canal = canal) {
       incorporar(pedido, [criada]);
       pedido.intencao = null;
       void cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
+      void cliente.invalidateQueries({ queryKey: ["conexoes", id, "proximo-passo"] });
       return true;
     } catch (erro) {
       registrarFalha(pedido, erro);
@@ -505,6 +517,7 @@ export function useConversa(id: string, eventos: Canal = canal) {
       incorporar(pedido, [criada]);
       pedido.convite = null;
       void cliente.invalidateQueries({ queryKey: ["conexoes", "lista"] });
+      void cliente.invalidateQueries({ queryKey: ["conexoes", id, "proximo-passo"] });
       return true;
     } catch (erro) {
       if (vigente(pedido) && erro instanceof ErroHttp && erro.codigo === "CONEXAO_INEXISTENTE") revogar();

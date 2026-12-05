@@ -106,6 +106,9 @@ function ListaDeConexoes({ itens }: { itens: ConexaoResumo[] }): ReactElement | 
             <div className="grid min-w-0 gap-(--e-1)">
               <span className="font-titulo font-semibold text-[1.25rem] [overflow-wrap:anywhere]">{item.apelido}</span>
               <span className="text-texto-2 break-words">{item.ultimaMensagem ?? "Comece a conversa."}</span>
+              {item.lembrete !== null && (
+                <span className="text-verde-agua">{item.lembrete === "SUA_VEZ" ? "Sua vez" : "Diga oi"}</span>
+              )}
               {item.naoLidas > 0 && (
                 <span className="text-ambar">
                   {item.naoLidas === 1 ? "1 não lida" : `${String(item.naoLidas)} não lidas`}
