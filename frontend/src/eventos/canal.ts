@@ -3,6 +3,7 @@
 // assina, dentro da casca (o valibot não entra no JS inicial). Nenhum caminho daqui loga os dados.
 
 import type { Relogio } from "../geo/obterPosicao";
+import { clienteDoDocumento } from "./clienteDoDocumento";
 
 export type EstadoDaConexao = "conectando" | "conectado" | "reconectando" | "substituido";
 
@@ -23,6 +24,7 @@ export interface DependenciasDoCanal {
   relogio?: Relogio;
   documento?: Documento;
   janela?: Janela;
+  clienteId?: string;
 }
 
 export interface Canal {
@@ -168,7 +170,15 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
   }
 
   function abrir(): void {
-    const url = ultimoId === null ? URL_DOS_EVENTOS : `${URL_DOS_EVENTOS}?ultimoId=${encodeURIComponent(ultimoId)}`;
+    const parametros = new URLSearchParams();
+    if (deps.clienteId !== undefined && deps.clienteId !== "") {
+      parametros.set("clienteId", deps.clienteId);
+    }
+    if (ultimoId !== null) {
+      parametros.set("ultimoId", ultimoId);
+    }
+    const consulta = parametros.toString();
+    const url = consulta === "" ? URL_DOS_EVENTOS : `${URL_DOS_EVENTOS}?${consulta}`;
     const nova = abrirFonte(url);
     fonte = nova;
     nova.addEventListener("open", aoAbrir);
@@ -317,4 +327,4 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
 }
 
 /** O canal da aba. */
-export const canal: Canal = criarCanal();
+export const canal: Canal = criarCanal({ clienteId: clienteDoDocumento() });

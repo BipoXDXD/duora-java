@@ -12,6 +12,7 @@ import { Topo } from "../componentes/Topo";
 import { BOTAO_TEXTO } from "../componentes/estilos";
 import { canal, type Canal } from "../eventos/canal";
 import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
+import { PainelDeVoz } from "../voz/PainelDeVoz";
 import { marcasDaCena, visaoDaCena, visaoDaTela } from "../useSessao";
 import { useAlturaDoParEAviso } from "../useAlturaDoParEAviso";
 import { useFocoDaTelaCheia } from "../useFocoDaTelaCheia";
@@ -95,6 +96,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
 
   const visao = visaoDaTela(estado);
   const visaoDaCenaAtual = visaoDaCena(estado);
+  const encontroId = visao?.encontro?.id ?? visao?.encontroId ?? null;
 
   if (visao === null) {
     return (
@@ -163,6 +165,16 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
           }}
           aoAvisar={avisar}
         />
+
+        {encontroId !== null && encontroId !== "" && (
+          <div className="border-b border-ceu-600/40 bg-noite-900 px-(--e-5) py-(--e-2) celular:px-(--e-4)">
+            <PainelDeVoz
+              contexto={{ tipo: "ENCONTRO", id: encontroId }}
+              apelidoDoOutro={visao.parceiro?.nome ?? "esta pessoa"}
+              canalEventos={canalEventos}
+            />
+          </div>
+        )}
 
         <div
           className="hidden max-[640px]:flex items-center gap-(--e-3) border-b border-ceu-600/40 bg-noite-900 px-(--e-4) py-(--e-2)"

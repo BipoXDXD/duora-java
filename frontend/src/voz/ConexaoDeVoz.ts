@@ -1,0 +1,297 @@
+// Conexão WebRTC 1:1 somente áudio com captura voluntária e perfect negotiation.
+
+import { obterCredenciaisTurn, sinalizarChamada } from "./api";
+import type { ConexaoDeVoz, OpcoesConexaoDeVoz, SinalDeVoz, VisaoDaChamada } from "./tipos";
+
+function criarFluxoVazio(): MediaStream {
+  return new MediaStream();
+}
+
+function criarAudioPadrao(): HTMLAudioElement | null {
+  if (typeof Audio !== "undefined") {
+    return new Audio();
+  }
+  if (typeof document !== "undefined") {
+    return document.createElement("audio");
+  }
+  return null;
+}
+
+function serializarPorFila(): <T>(tarefa: () => Promise<T>) => Promise<T> {
+  let cauda: Promise<unknown> = Promise.resolve();
+  return <T>(tarefa: () => Promise<T>): Promise<T> => {
+    const execucao = cauda.then(tarefa, tarefa);
+    cauda = execucao.then(
+      () => undefined,
+      () => undefined,
+    );
+    return execucao;
+  };
+}
+
+function obterGetUserMedia(): (() => Promise<MediaStream>) | null {
+  if (typeof navigator === "undefined") return null;
+  const dispositivos = navigator.mediaDevices as MediaDevices | undefined;
+  if (dispositivos === undefined || typeof dispositivos.getUserMedia !== "function") {
+    return null;
+  }
+  return () => dispositivos.getUserMedia({ audio: true });
+}
+
+export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesConexaoDeVoz = {}): Promise<ConexaoDeVoz> {
+  const fabricaPc =
+    opcoes.criarPeerConnection ??
+    (typeof RTCPeerConnection !== "undefined" ? (config: RTCConfiguration) => new RTCPeerConnection(config) : null);
+  if (fabricaPc === null) {
+    throw new Error("WebRTC indisponível neste navegador.");
+  }
+
+  const estado = {
+    fechada: false,
+    silenciado: false,
+    makingOffer: false,
+    ignoreOffer: false,
+    isSettingRemoteAnswerPending: false,
+    geracaoCaptura: 0,
+    trackLocal: null as MediaStreamTrack | null,
+  };
+
+  const obterCredenciais = opcoes.obterCredenciais ?? (() => obterCredenciaisTurn(visao.chamadaId, visao.negociacao));
+  const enviarSinal =
+    opcoes.enviarSinal ?? ((sinal: SinalDeVoz) => sinalizarChamada(visao.chamadaId, visao.negociacao, sinal));
+
+  const estaFechada = (): boolean => estado.fechada;
+
+  const credenciais = await obterCredenciais();
+  if (estaFechada()) {
+    throw new Error("Conexão encerrada antes de abrir transporte.");
+  }
+
+  const pc = fabricaPc({ iceServers: credenciais.iceServers });
+  const fluxoRemoto = criarFluxoVazio();
+  const audio = opcoes.criarElementoAudio ? opcoes.criarElementoAudio() : criarAudioPadrao();
+  if (audio !== null) {
+    audio.autoplay = true;
+    audio.muted = estado.silenciado;
+    audio.srcObject = fluxoRemoto;
+  }
+
+  const transceiver = pc.addTransceiver("audio", { direction: "sendrecv" });
+  const enfileirar = serializarPorFila();
+
+  async function tentarReproduzir(comGesto: boolean): Promise<void> {
+    if (estaFechada()) return;
+    let bloqueado = false;
+    if (audio !== null && fluxoRemoto.getTracks().length > 0) {
+      try {
+        await audio.play();
+      } catch {
+        bloqueado = true;
+      }
+    }
+    if (comGesto && opcoes.aoOuvir !== undefined) {
+      void opcoes.aoOuvir().catch(() => {
+        if (!estaFechada()) {
+          opcoes.aoBloquearReproducao?.(true);
+        }
+      });
+    }
+    if (!estaFechada()) {
+      opcoes.aoBloquearReproducao?.(bloqueado);
+    }
+  }
+
+  pc.ontrack = (evento) => {
+    if (estado.fechada) return;
+    const track = evento.track;
+    const jaExiste = fluxoRemoto.getTracks().some((t) => t.id === track.id);
+    if (!jaExiste) {
+      fluxoRemoto.addTrack(track);
+    }
+    if (audio !== null && audio.srcObject !== fluxoRemoto) {
+      audio.srcObject = fluxoRemoto;
+    }
+    opcoes.aoMudarAudioRemoto?.(fluxoRemoto);
+    void tentarReproduzir(false);
+  };
+
+  pc.onicecandidate = (evento) => {
+    if (estado.fechada) return;
+    const candidato = evento.candidate ? evento.candidate.toJSON() : null;
+    void enviarSinal({ candidato }).catch((erro: unknown) => {
+      if (!estado.fechada) {
+        opcoes.aoFalhar?.(erro);
+      }
+    });
+  };
+
+  pc.onnegotiationneeded = () => {
+    void enfileirar(async () => {
+      if (estaFechada()) return;
+      try {
+        estado.makingOffer = true;
+        await pc.setLocalDescription();
+        const local = pc.localDescription;
+        if (estaFechada() || local === null) return;
+        const tipo = local.type;
+        if (tipo !== "offer" && tipo !== "answer") return;
+        await enviarSinal({
+          descricao: { type: tipo, sdp: local.sdp },
+        });
+      } catch (erro) {
+        if (!estaFechada()) {
+          opcoes.aoFalhar?.(erro);
+        }
+      } finally {
+        estado.makingOffer = false;
+      }
+    });
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (!estado.fechada) {
+      opcoes.aoMudarEstadoConexao?.(pc.connectionState);
+    }
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (estado.fechada) return;
+    if (pc.iceConnectionState === "failed") {
+      opcoes.aoMudarEstadoConexao?.("failed");
+    } else if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+      opcoes.aoMudarEstadoConexao?.("connected");
+    }
+  };
+
+  async function receberSinal(sinal: SinalDeVoz): Promise<void> {
+    await enfileirar(async () => {
+      if (estado.fechada) return;
+      if ("descricao" in sinal && sinal.descricao !== undefined) {
+        const descricao = sinal.descricao;
+        const prontoParaOferta =
+          !estado.makingOffer && (pc.signalingState === "stable" || estado.isSettingRemoteAnswerPending);
+        const colisao = descricao.type === "offer" && !prontoParaOferta;
+        estado.ignoreOffer = !visao.educado && colisao;
+        if (estado.ignoreOffer) {
+          return;
+        }
+        estado.isSettingRemoteAnswerPending = descricao.type === "answer";
+        try {
+          await pc.setRemoteDescription(descricao);
+        } finally {
+          estado.isSettingRemoteAnswerPending = false;
+        }
+        if (estaFechada()) return;
+        if (descricao.type === "offer") {
+          await pc.setLocalDescription();
+          const local = pc.localDescription;
+          if (estaFechada() || local === null) return;
+          const tipo = local.type;
+          if (tipo !== "offer" && tipo !== "answer") return;
+          await enviarSinal({
+            descricao: { type: tipo, sdp: local.sdp },
+          });
+        }
+      } else if ("candidato" in sinal) {
+        try {
+          await pc.addIceCandidate(sinal.candidato ?? null);
+        } catch (erro) {
+          if (!estado.ignoreOffer && !estaFechada()) {
+            throw erro;
+          }
+        }
+      }
+    });
+  }
+
+  async function ligarMicrofone(): Promise<void> {
+    if (estaFechada()) return;
+    const pedir = opcoes.pedirMicrofone ?? obterGetUserMedia();
+    if (pedir === null) {
+      throw new DOMException("Microfone indisponível neste navegador.", "NotSupportedError");
+    }
+
+    const geracao = ++estado.geracaoCaptura;
+    const stream = await pedir();
+    if (estaFechada() || geracao !== estado.geracaoCaptura) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      return;
+    }
+
+    const [track] = stream.getAudioTracks();
+    if (track === undefined) {
+      for (const item of stream.getTracks()) {
+        item.stop();
+      }
+      throw new Error("Nenhuma faixa de áudio disponível.");
+    }
+
+    try {
+      await transceiver.sender.replaceTrack(track);
+    } catch (erro) {
+      track.stop();
+      throw erro;
+    }
+
+    if (estaFechada() || geracao !== estado.geracaoCaptura) {
+      track.stop();
+      await transceiver.sender.replaceTrack(null).catch(() => undefined);
+      return;
+    }
+    estado.trackLocal = track;
+  }
+
+  async function desligarMicrofone(): Promise<void> {
+    estado.geracaoCaptura += 1;
+    const atual = estado.trackLocal;
+    estado.trackLocal = null;
+    atual?.stop();
+    await transceiver.sender.replaceTrack(null).catch(() => undefined);
+  }
+
+  async function ouvir(): Promise<void> {
+    if (estado.fechada) return;
+    await tentarReproduzir(true);
+  }
+
+  function silenciarOutro(valor: boolean): void {
+    estado.silenciado = valor;
+    if (audio !== null) {
+      audio.muted = valor;
+    }
+  }
+
+  function fechar(): void {
+    if (estado.fechada) return;
+    estado.fechada = true;
+    estado.geracaoCaptura += 1;
+    const atual = estado.trackLocal;
+    estado.trackLocal = null;
+    atual?.stop();
+    void transceiver.sender.replaceTrack(null).catch(() => undefined);
+    for (const track of fluxoRemoto.getTracks()) {
+      track.stop();
+    }
+    if (audio !== null) {
+      audio.pause();
+      audio.srcObject = null;
+    }
+    pc.ontrack = null;
+    pc.onicecandidate = null;
+    pc.onnegotiationneeded = null;
+    pc.onconnectionstatechange = null;
+    pc.oniceconnectionstatechange = null;
+    pc.close();
+  }
+
+  return {
+    fluxoRemoto,
+    ligarMicrofone,
+    desligarMicrofone,
+    ouvir,
+    receberSinal,
+    silenciarOutro,
+    fechar,
+  };
+}

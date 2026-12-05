@@ -22,6 +22,7 @@ import { canal, type Canal } from "../eventos/canal";
 import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
 import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
+import { PainelDeVoz } from "../voz/PainelDeVoz";
 import { useConversa, usePerfilDaConexao } from "./useConversa";
 import { PreferenciasDaConversa } from "./PreferenciasDaConversa";
 import { ProximoPassoCartao } from "./ProximoPassoCartao";
@@ -192,6 +193,11 @@ function ConteudoDaConversa({
       </h1>
       <div className="mt-(--e-4) grid gap-(--e-4)">
         <PreferenciasDaConversa id={id} eventos={eventos} />
+        <PainelDeVoz
+          contexto={{ tipo: "CONEXAO", id }}
+          apelidoDoOutro={apelido ?? "esta pessoa"}
+          canalEventos={eventos}
+        />
         <Link to={`/conexoes/${encodeURIComponent(id)}/perfil`} className={LINK_DE_ACAO}>
           Ver perfil
         </Link>
