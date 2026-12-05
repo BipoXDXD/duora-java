@@ -53,6 +53,8 @@ jobs:
       # baixada antes deixa o tempo do download fora dos testes.
       - name: Baixar a imagem do Postgres 18
         run: docker pull postgres:18
+      - name: Baixar a imagem do Coturn (testes TURN)
+        run: docker pull coturn/coturn:4.19.2-r0
       # Todo contexto Spring exige libvips >= 8.15 (ProcessadorDeImagemVips); o 24.04 traz o 8.15.1.
       - name: Instalar o libvips (processamento de fotos)
         run: |
@@ -301,6 +303,8 @@ jobs:
       # baixada antes deixa o tempo do download fora dos testes.
       - name: Baixar a imagem do Postgres 18
         run: docker pull postgres:18
+      - name: Baixar a imagem do Coturn (testes TURN)
+        run: docker pull coturn/coturn:4.19.2-r0
       # Todo contexto Spring exige libvips >= 8.15 (ProcessadorDeImagemVips); o 24.04 traz o 8.15.1.
       - name: Instalar o libvips (processamento de fotos)
         run: |
