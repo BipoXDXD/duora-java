@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -144,6 +144,34 @@ describe("DialogoDeConfirmacao", () => {
     await act(() => new Promise((resolver) => setTimeout(resolver, 0)));
 
     expect(screen.getByText("Feito.")).toHaveFocus();
+  });
+
+  it("closeDaAberturaAnteriorNaoCancelaDialogoReaberto", () => {
+    vi.useFakeTimers();
+    try {
+      const aoConfirmar = vi.fn<() => void>();
+      render(<Cenario aoConfirmar={aoConfirmar} />);
+      const origem = screen.getByRole("button", { name: "Abrir" });
+      origem.focus();
+      fireEvent.click(origem);
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      // O navegador já devolveu o foco ao invocador; o close da primeira abertura ainda está na fila.
+      origem.focus();
+      fireEvent.click(origem);
+      expect(screen.getByRole("dialog", { name: "Excluir sua conta?" })).toBeVisible();
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+
+      const reaberto = screen.getByRole("dialog", { name: "Excluir sua conta?" });
+      expect(within(reaberto).getByRole("button", { name: "Cancelar" })).toHaveFocus();
+      fireEvent.click(within(reaberto).getByRole("button", { name: "Excluir conta" }));
+      expect(aoConfirmar).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("acaoChamaAoConfirmar", async () => {
