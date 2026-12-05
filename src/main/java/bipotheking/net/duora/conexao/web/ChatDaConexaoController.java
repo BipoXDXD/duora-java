@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Texto persistente e resolução de referências das mensagens de uma conexão ativa. */
+/** Texto persistente, referências e marco individual de uma conexão ativa. */
 @RestController
-@RequestMapping("/api/conexoes/{id}/mensagens")
+@RequestMapping("/api/conexoes/{id}")
 class ChatDaConexaoController {
 
   private final ChatDaConexao chat;
@@ -35,7 +35,9 @@ class ChatDaConexaoController {
     }
   }
 
-  @PostMapping
+  record LeituraJson(long ate) {}
+
+  @PostMapping("/mensagens")
   @ResponseStatus(HttpStatus.CREATED)
   MensagemDaConexaoVisao enviar(
       @PathVariable UUID id,
@@ -45,9 +47,16 @@ class ChatDaConexaoController {
     return chat.enviar(id, sessao, corpo.texto(), chave);
   }
 
-  @GetMapping("/{mensagemId}")
+  @GetMapping("/mensagens/{mensagemId}")
   MensagemDaConexaoVisao resolver(
       @PathVariable UUID id, @PathVariable UUID mensagemId, @ContaAtual SessaoAtiva sessao) {
     return chat.resolver(new ReferenciaDeMensagemDaConexao(id, mensagemId), sessao);
+  }
+
+  @PostMapping("/lidas")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void marcarLidas(
+      @PathVariable UUID id, @ContaAtual SessaoAtiva sessao, @RequestBody LeituraJson corpo) {
+    chat.marcarLidas(id, sessao, corpo.ate());
   }
 }

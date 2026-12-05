@@ -1,6 +1,7 @@
 package bipotheking.net.duora.conexao;
 
 import bipotheking.net.duora.conexao.dominio.MensagemDaConexao;
+import bipotheking.net.duora.conexao.dominio.RepositorioDeLeiturasDaConexao;
 import bipotheking.net.duora.conexao.dominio.RepositorioDeMensagensDaConexao;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
@@ -27,6 +28,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ChatDaConexao {
 
   private final RepositorioDeMensagensDaConexao mensagens;
+  private final RepositorioDeLeiturasDaConexao leituras;
   private final Conexoes conexoes;
   private final GuardasDeContas guardas;
   private final Sessoes sessoes;
@@ -39,6 +41,7 @@ public class ChatDaConexao {
 
   ChatDaConexao(
       RepositorioDeMensagensDaConexao mensagens,
+      RepositorioDeLeiturasDaConexao leituras,
       Conexoes conexoes,
       GuardasDeContas guardas,
       Sessoes sessoes,
@@ -49,6 +52,7 @@ public class ChatDaConexao {
       Clock relogio,
       TransactionTemplate transacao) {
     this.mensagens = mensagens;
+    this.leituras = leituras;
     this.conexoes = conexoes;
     this.guardas = guardas;
     this.sessoes = sessoes;
@@ -89,6 +93,27 @@ public class ChatDaConexao {
                   .orElseThrow(CodigoConexao.CONEXAO_INEXISTENTE::erro);
           return MensagemDaConexaoVisao.de(mensagem, sessao.conta());
         }));
+  }
+
+  public void marcarLidas(UUID conexaoId, SessaoAtiva sessao, long ate) {
+    Objects.requireNonNull(conexaoId, "conexaoId");
+    Objects.requireNonNull(sessao, "sessao");
+    transacao.executeWithoutResult(status -> {
+      Conexao preliminar =
+          conexoes
+              .ativaPorId(conexaoId, sessao.conta())
+              .orElseThrow(CodigoConexao.CONEXAO_INEXISTENTE::erro);
+      guardas.travar(List.of(preliminar.par().menor(), preliminar.par().maior()));
+      conexoes.exigirAtivaParaAtualizar(conexaoId, sessao.conta());
+      sessoes.conferir(sessao);
+      if (leituras.avancar(conexaoId, sessao.conta(), ate, relogio.instant())) {
+        eventos.publicar(
+            List.of(
+                new Envio(
+                    sessao.conta(),
+                    new Evento("chat.conexao.lida", Map.of("conexaoId", conexaoId, "ate", ate)))));
+      }
+    });
   }
 
   private ReferenciaDeMensagemDaConexao enviarNaTransacao(
