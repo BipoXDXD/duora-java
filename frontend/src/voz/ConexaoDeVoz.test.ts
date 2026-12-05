@@ -440,6 +440,112 @@ describe("ConexaoDeVoz", () => {
     conexao.fechar();
   });
 
+  it("falhaTransitoriaDuranteTrickleIceNaoEmiteFailedSeRecuperarAntesDe1500ms", async () => {
+    vi.useFakeTimers();
+    try {
+      const pc = new PeerConnectionFalsa();
+      const estados: string[] = [];
+
+      const conexao = await criarConexaoDeVoz(visaoBase(), {
+        obterCredenciais: () => Promise.resolve(CREDENCIAIS),
+        enviarSinal: () => Promise.resolve(),
+        criarPeerConnection: () => pc as unknown as RTCPeerConnection,
+        criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+        aoMudarEstadoConexao: (estado) => {
+          estados.push(estado);
+        },
+      });
+
+      pc.connectionState = "failed";
+      pc.iceConnectionState = "failed";
+      pc.onconnectionstatechange?.();
+      pc.oniceconnectionstatechange?.();
+
+      vi.advanceTimersByTime(1000);
+      expect(estados).not.toContain("failed");
+
+      pc.iceConnectionState = "checking";
+      pc.oniceconnectionstatechange?.();
+      pc.connectionState = "connecting";
+      pc.onconnectionstatechange?.();
+      pc.iceConnectionState = "connected";
+      pc.oniceconnectionstatechange?.();
+      pc.connectionState = "connected";
+      pc.onconnectionstatechange?.();
+
+      vi.advanceTimersByTime(2000);
+      expect(estados).not.toContain("failed");
+      expect(estados).toContain("connected");
+
+      conexao.fechar();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falhaPersistenteEmiteFailedUmaUnicaVezApos1500ms", async () => {
+    vi.useFakeTimers();
+    try {
+      const pc = new PeerConnectionFalsa();
+      const estados: string[] = [];
+
+      const conexao = await criarConexaoDeVoz(visaoBase(), {
+        obterCredenciais: () => Promise.resolve(CREDENCIAIS),
+        enviarSinal: () => Promise.resolve(),
+        criarPeerConnection: () => pc as unknown as RTCPeerConnection,
+        criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+        aoMudarEstadoConexao: (estado) => {
+          estados.push(estado);
+        },
+      });
+
+      pc.connectionState = "failed";
+      pc.iceConnectionState = "failed";
+      pc.onconnectionstatechange?.();
+      pc.oniceconnectionstatechange?.();
+
+      vi.advanceTimersByTime(1499);
+      expect(estados.filter((e) => e === "failed")).toHaveLength(0);
+
+      vi.advanceTimersByTime(1);
+      expect(estados.filter((e) => e === "failed")).toHaveLength(1);
+
+      conexao.fechar();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fecharAntesDe1500msCancelaFalhaPendente", async () => {
+    vi.useFakeTimers();
+    try {
+      const pc = new PeerConnectionFalsa();
+      const estados: string[] = [];
+
+      const conexao = await criarConexaoDeVoz(visaoBase(), {
+        obterCredenciais: () => Promise.resolve(CREDENCIAIS),
+        enviarSinal: () => Promise.resolve(),
+        criarPeerConnection: () => pc as unknown as RTCPeerConnection,
+        criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+        aoMudarEstadoConexao: (estado) => {
+          estados.push(estado);
+        },
+      });
+
+      pc.connectionState = "failed";
+      pc.iceConnectionState = "failed";
+      pc.onconnectionstatechange?.();
+
+      vi.advanceTimersByTime(500);
+      conexao.fechar();
+      vi.advanceTimersByTime(2000);
+
+      expect(estados).not.toContain("failed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("analisarSinalRecebidoRejeitaMistoEAceitaCandidatoNulo", () => {
     expect(
       analisarSinalRecebido({

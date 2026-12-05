@@ -3,6 +3,8 @@
 import { obterCredenciaisTurn, sinalizarChamada } from "./api";
 import type { ConexaoDeVoz, OpcoesConexaoDeVoz, SinalDeVoz, VisaoDaChamada } from "./tipos";
 
+const JANELA_RECUPERACAO_FALHA_MS = 1_500;
+
 function criarFluxoVazio(): MediaStream {
   return new MediaStream();
 }
@@ -185,16 +187,46 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
     });
   };
 
-  pc.onconnectionstatechange = () => {
-    if (!estado.fechada) {
-      opcoes.aoMudarEstadoConexao?.(pc.connectionState);
+  let timerFalha: ReturnType<typeof setTimeout> | null = null;
+
+  function cancelarFalhaPendente(): void {
+    if (timerFalha !== null) {
+      clearTimeout(timerFalha);
+      timerFalha = null;
     }
+  }
+
+  function agendarFalha(): void {
+    if (timerFalha !== null || estado.fechada) {
+      return;
+    }
+    timerFalha = setTimeout(() => {
+      timerFalha = null;
+      if (!estado.fechada && (pc.connectionState === "failed" || pc.iceConnectionState === "failed")) {
+        opcoes.aoMudarEstadoConexao?.("failed");
+      }
+    }, JANELA_RECUPERACAO_FALHA_MS);
+  }
+
+  pc.onconnectionstatechange = () => {
+    if (estado.fechada) return;
+    if (pc.connectionState === "failed") {
+      agendarFalha();
+      return;
+    }
+    if (pc.connectionState === "connecting" || pc.connectionState === "connected") {
+      cancelarFalhaPendente();
+    }
+    opcoes.aoMudarEstadoConexao?.(pc.connectionState);
   };
   pc.oniceconnectionstatechange = () => {
     if (estado.fechada) return;
     if (pc.iceConnectionState === "failed") {
-      opcoes.aoMudarEstadoConexao?.("failed");
+      agendarFalha();
+    } else if (pc.iceConnectionState === "checking") {
+      cancelarFalhaPendente();
     } else if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+      cancelarFalhaPendente();
       opcoes.aoMudarEstadoConexao?.("connected");
     }
   };
@@ -311,6 +343,7 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
   function fechar(): void {
     if (estado.fechada) return;
     estado.fechada = true;
+    cancelarFalhaPendente();
     estado.geracaoCaptura += 1;
     const atual = estado.trackLocal;
     estado.trackLocal = null;
