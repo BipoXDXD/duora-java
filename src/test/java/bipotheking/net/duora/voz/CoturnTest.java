@@ -3,6 +3,7 @@ package bipotheking.net.duora.voz;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -44,6 +45,17 @@ class CoturnTest {
     AUTENTICADA
   }
 
+  private enum EtapaPreparacao {
+    REDE,
+    CONFIGURACAO,
+    COMPOSE_UP,
+    CONTAINER_INATIVO,
+    PRONTIDAO_UDP,
+    PRONTIDAO_TCP,
+    REALM_INVALIDO,
+    CONCLUIDA
+  }
+
   @TempDir(cleanup = CleanupMode.ON_SUCCESS)
   Path temporarios;
 
@@ -73,6 +85,9 @@ class CoturnTest {
                 "VALIDA_DEPOIS",
                 emissor.gerar(UUID.randomUUID(), UUID.randomUUID(), Instant.now())));
       }
+    } catch (PreparacaoFalhou falha) {
+      throw new AssertionError(
+          "Prova TURN real falhou [" + operacao + "/" + etapa + "/" + falha.getMessage() + "]");
     } catch (Throwable falha) {
       // Mensagens de bibliotecas/processos podem carregar argumentos ou payloads privados.
       throw new AssertionError(
@@ -177,6 +192,16 @@ class CoturnTest {
     return (erro[2] & 7) * 100 + (erro[3] & 255);
   }
 
+  private static final class PreparacaoFalhou extends IllegalStateException {
+    private static final long serialVersionUID = 1L;
+
+    PreparacaoFalhou(EtapaPreparacao etapaPreparacao, Integer codigoSaidaContainer) {
+      super(
+          etapaPreparacao.name()
+              + (codigoSaidaContainer != null ? "/exit=" + codigoSaidaContainer : ""));
+    }
+  }
+
   private static void exigir(boolean condicao) {
     if (!condicao) throw new IllegalStateException("Resposta da fixture fora do contrato");
   }
@@ -212,10 +237,14 @@ class CoturnTest {
       tcp.getOutputStream().write(pedido);
       tcp.getOutputStream().flush();
       byte[] cabecalho = tcp.getInputStream().readNBytes(20);
-      exigir(cabecalho.length == 20);
+      if (cabecalho.length != 20) {
+        throw new EOFException("Cabeçalho STUN truncado");
+      }
       int tamanho = Short.toUnsignedInt(ByteBuffer.wrap(cabecalho, 2, 2).getShort());
       byte[] corpo = tcp.getInputStream().readNBytes(tamanho);
-      exigir(corpo.length == tamanho);
+      if (corpo.length != tamanho) {
+        throw new EOFException("Corpo STUN truncado");
+      }
       ByteArrayOutputStream resposta = new ByteArrayOutputStream();
       resposta.write(cabecalho);
       resposta.write(corpo);
@@ -240,6 +269,8 @@ class CoturnTest {
     private boolean containerCriado;
     private Map<String, String> ambiente = Map.of();
     private Path override;
+    private EtapaPreparacao etapaPreparacao = EtapaPreparacao.REDE;
+    private Integer codigoSaidaContainer;
 
     CoturnLocal(Path raiz) throws Exception {
       byte[] entropia = new byte[32];
@@ -261,9 +292,10 @@ class CoturnTest {
                 .strip();
         String[] ip = subnet.substring(0, subnet.indexOf('/')).split("\\.");
         String endereco = ip[0] + "." + ip[1] + "." + ip[2] + ".2";
+        etapaPreparacao = EtapaPreparacao.CONFIGURACAO;
         String configuracao =
             Files.readString(Path.of("infra/coturn/turnserver.conf"))
-                + "\nuserdb=/tmp/duora-turn.sqlite\npidfile=/tmp/duora-turn.pid\nrelay-ip="
+                + "\nrelay-ip="
                 + endereco
                 + "\nexternal-ip=127.0.0.1/"
                 + endereco
@@ -303,22 +335,36 @@ class CoturnTest {
                 + "\nnetworks:\n  default:\n    name: "
                 + rede
                 + "\n    external: true\n");
+        etapaPreparacao = EtapaPreparacao.COMPOSE_UP;
         containerCriado = true;
         compose("up", "--detach", "--no-deps", "coturn");
         long limite = System.nanoTime() + Duration.ofSeconds(15).toNanos();
         boolean pronto = false;
         while (System.nanoTime() < limite) {
+          Integer saidaInativa = inspecionarSaidaSeInativo();
+          if (saidaInativa != null) {
+            etapaPreparacao = EtapaPreparacao.CONTAINER_INATIVO;
+            codigoSaidaContainer = saidaInativa;
+            exigir(false);
+          }
           try {
             for (String transporte : List.of("udp", "tcp")) {
+              etapaPreparacao =
+                  transporte.equals("udp")
+                      ? EtapaPreparacao.PRONTIDAO_UDP
+                      : EtapaPreparacao.PRONTIDAO_TCP;
               try (Conexao conexao = new Conexao(transporte, 300)) {
                 byte[] desafio = conexao.trocar(pedido(null, null, null));
                 exigir(codigo(desafio) == 401);
-                exigir(
-                    Arrays.equals(
-                        atributo(desafio, 0x0014),
-                        "duora-local.invalid".getBytes(StandardCharsets.UTF_8)));
+                if (!Arrays.equals(
+                    atributo(desafio, 0x0014),
+                    "duora-local.invalid".getBytes(StandardCharsets.UTF_8))) {
+                  etapaPreparacao = EtapaPreparacao.REALM_INVALIDO;
+                  exigir(false);
+                }
               }
             }
+            etapaPreparacao = EtapaPreparacao.CONCLUIDA;
             pronto = true;
             break;
           } catch (IOException indisponivel) {
@@ -328,8 +374,34 @@ class CoturnTest {
         exigir(pronto);
       } catch (Throwable falha) {
         close();
-        throw new IllegalStateException("Preparação da fixture TURN falhou");
+        throw new PreparacaoFalhou(etapaPreparacao, codigoSaidaContainer);
       }
+    }
+
+    private Integer inspecionarSaidaSeInativo() throws Exception {
+      Resultado atual = compose("ps", "--all", "--quiet", "coturn");
+      String containerId = atual.saida().strip();
+      if (containerId.isEmpty()) {
+        return -1;
+      }
+      Resultado estado =
+          executar(
+              List.of(
+                  "docker",
+                  "inspect",
+                  containerId,
+                  "--format",
+                  "{{.State.Running}} {{.State.ExitCode}}"),
+              15);
+      if (estado.codigo() != 0) {
+        return -1;
+      }
+      String[] partes = estado.saida().strip().split("\\s+");
+      boolean emExecucao = partes.length >= 1 && "true".equals(partes[0]);
+      if (emExecucao) {
+        return null;
+      }
+      return partes.length >= 2 ? Integer.parseInt(partes[1]) : -1;
     }
 
     private Resultado docker(String... argumentos) throws Exception {

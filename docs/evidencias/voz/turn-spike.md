@@ -1,7 +1,9 @@
 # TURN local — evidência V1
 
-**V1 PENDENTE:** o spike isolado passou, mas a prova de autenticação do adapter via Compose
-ainda falha na preparação da fixture. A entrega não está liberada para integração.
+**V1 concluída localmente (aguardando revisão/integração):** spike R5 isolado aprovado e prova real
+de autenticação do `CoturnRestAdapter` via Compose aprovada (36/36 casos, Spotless global e checker
+JUnit). Esta prova cobre Docker Desktop local e áudio sintético em Chromium; não valida microfone
+real, Firefox/WebKit, TURN público, 4G ou fluxo de chamada integrado.
 
 Spike real aprovado em 2026-12-05, 06:10:10–06:10:26 UTC, antes da integração do adapter.
 Base executada: `c90adf2ef3ff6cdf52e5164a37a0f3a3adedc0aa`. O runner coordenado
@@ -79,30 +81,32 @@ usage, polling assíncrono e playout mutado. Fontes/recibos foram preservados e 
 relay, transporte, energia, prazo e negativas permaneceram exigidos. O R5 corrigiu a fixture e
 passou. Container e rede exclusivos foram removidos, com `exclusiveResourcesCleaned=true`.
 
-## Testes do produto — PENDENTE
+## Testes do produto — APROVADO (V1)
 
-A rodada final executou `./mvnw -B spotless:check test
--Dtest=CoturnRestAdapterTest,CoturnTest,ArquiteturaTest,RegrasDeArquiteturaTest` na base
-`e733b4c0a3ec4dd8c2d2bd8ef81744b9cc6f3e6b`, com as alterações V1 ainda locais.
-O runner `gate-20261205-035204-373338-voz-a-v1-final36` encerrou com exit 1:
+Causa raiz corrigida após `10eadc3c`: a imagem oficial `coturn/coturn:4.19.2-r0` aplica
+`setcap CAP_NET_BIND_SERVICE=+ep` em `/usr/bin/turnserver`, fazendo o kernel recusar `execve`
+(`ExitCode=255`, `operation not permitted`) quando `cap_drop: [ALL]` remove essa capability do
+bounding set. `compose.yaml` passou a manter `cap_drop: [ALL]` e `security_opt:
+[no-new-privileges:true]` com `cap_add: [NET_BIND_SERVICE]` mínimo (usuário não-root sem elevação),
+e `CoturnTest` acrescentou falha rápida com categoria sanitizada quando o container sai na
+preparação, `EOFException` em respostas TCP truncadas durante startup e remoção da duplicação de
+`userdb`/`pidfile`.
 
-- Spotless global: aprovado, sem filtro.
+O runner `gate-20261205-055141-581324-voz-a-v1-green36` executou `./mvnw -B spotless:check test
+-Dtest=CoturnRestAdapterTest,CoturnTest,ArquiteturaTest,RegrasDeArquiteturaTest` e encerrou com
+exit 0:
+
+- Spotless global: aprovado, sem filtro (1036 arquivos).
+- `CoturnTest`: 2/2 aprovados (3,441 s), incluindo `coturnRealRecusaSenhaErradaEVencida` com
+  `CoturnRestAdapter` real em UDP e TCP (`VALIDA_ANTES=0`, `SENHA_INCORRETA=401`, `VENCIDA=401`,
+  `VALIDA_DEPOIS=0`) e `composeNormalNaoAtivaTurn`.
 - `CoturnRestAdapterTest`: 11/11 aprovados.
-- Profile Compose habitual/voz: aprovado.
-- `ArquiteturaTest` e `RegrasDeArquiteturaTest`: 23/23 aprovados.
-- `coturnRealRecusaSenhaErradaEVencida`: falhou em `fixture/PREPARACAO`, após 15,978 s.
-- Total: **35/36 aprovados, 1 falha, 0 erros, 0 skips**.
-
-A fixture final espera desafio STUN 401 e realm esperado por UDP e TCP, dentro de 15 segundos,
-com listener IPv4 explícito. Essa readiness não foi comprovada. A evidência preservada não
-identifica qual transporte/exchange deixou de responder; não prova defeito do HMAC nem permite
-atribuir uma causa de rede definitiva. **Nenhuma autenticação real via adapter foi concluída.**
-
-O próximo responsável deve comparar o startup/port mapping efetivo da fixture Compose com o
-R5, registrando apenas estágio, transporte e códigos sanitizados, sem abrir logs de credenciais
-ou relaxar timeout/critérios. O R5 não foi repetido. Container/rede próprios e arquivos privados
-foram removidos; fontes, recibos e runtimes de revisão estão preservados. Trabalho pausado para
-transferência a Claude/Antigravity; V2 não foi iniciada.
+- `ArquiteturaTest` e `RegrasDeArquiteturaTest`: 23/23 aprovados (12 + 11).
+- Total Java do foco: **36/36 aprovados, 0 falhas, 0 erros, 0 skips**; `conferir-relatorios-junit.py`
+  confirmou **4 XMLs, 36 testes, exit 0**.
+- Suíte frontend Vitest executada no lifecycle `test`: 156 arquivos / 1682 testes aprovados.
+- Container/rede próprios e arquivos privados removidos (`0` remanescentes); R5 preservado sem
+  repetição.
 
 Fontes primárias: [Docker oficial coturn](https://github.com/coturn/coturn/blob/04fad0c85e0c03acc16dbd56ee0134c6a57b45a3/docker/coturn/README.md),
 [parser da imagem](https://github.com/coturn/coturn/blob/04fad0c85e0c03acc16dbd56ee0134c6a57b45a3/src/apps/relay/mainrelay.c),

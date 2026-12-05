@@ -60,9 +60,6 @@ Docker Desktop aberto antes de rodar `./mvnw verify`, `./mvnw -Pe2e verify` ou
 
 ## TURN local
 
-V1 está em checkpoint **PENDENTE**: o spike isolado passou, mas a autenticação real via adapter
-ainda depende da correção da fixture Compose. Consulte a evidência abaixo antes de integrar.
-
 A fundação TURN usa `coturn/coturn:4.19.2-r0` no profile Compose `voz`. O boot habitual
 continua subindo apenas o banco. O serviço publica 3478 TCP/UDP e 49160–49200 UDP somente no
 loopback; o adapter permanece desligado com `duora.turn.habilitado=false`.
