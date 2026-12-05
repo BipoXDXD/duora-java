@@ -29,8 +29,12 @@ public final class NoDeConexao {
     Properties valores = ArquivosDeConexao.ler(Path.of(argumentos[0]));
     Map<String, Object> propriedades = new HashMap<>();
     valores.forEach((chave, valor) -> propriedades.put(chave.toString(), valor));
+    boolean comAvisos = Boolean.parseBoolean(valores.getProperty("fixture.avisos", "false"));
+    var builder = new SpringApplicationBuilder(Aplicacao.class);
+    if (comAvisos)
+      builder.sources(bipotheking.net.duora.conexao.infra.ConfiguracaoDeAvisosEntreJvms.class);
     var contexto =
-        new SpringApplicationBuilder(Aplicacao.class)
+        builder
             .web(WebApplicationType.SERVLET)
             .initializers(app ->
                 app.getEnvironment()
@@ -61,7 +65,9 @@ public final class NoDeConexao {
           "esquema", jdbc.sql("select current_schema()").query(String.class).single());
       pronto.setProperty(
           "postgres", jdbc.sql("show server_version_num").query(String.class).single());
-      ArquivosDeConexao.gravar(Path.of(valores.getProperty("fixture.pronto")), pronto);
+      Path caminhoPronto = Path.of(valores.getProperty("fixture.pronto"));
+      if (comAvisos) ControleDeAvisosDeTeste.iniciar(contexto, caminhoPronto.getParent());
+      ArquivosDeConexao.gravar(caminhoPronto, pronto);
     } catch (Exception | Error falha) {
       contexto.close();
       throw falha;

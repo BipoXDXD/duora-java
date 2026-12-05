@@ -31,8 +31,18 @@ final class JvmsDeConexao implements AutoCloseable {
   private @Nullable NoDaConexao b;
   private boolean fechado;
   private int geracaoA;
+  private final boolean comAvisos;
 
   JvmsDeConexao() throws Exception {
+    this(false);
+  }
+
+  static JvmsDeConexao comAvisos() throws Exception {
+    return new JvmsDeConexao(true);
+  }
+
+  private JvmsDeConexao(boolean comAvisos) throws Exception {
+    this.comAvisos = comAvisos;
     Path projeto =
         Path.of(System.getProperty("basedir", System.getProperty("user.dir"))).toRealPath();
     while (!Files.isDirectory(projeto.resolve(".git"))) {
@@ -147,6 +157,7 @@ final class JvmsDeConexao implements AutoCloseable {
     propriedades.setProperty("duora.imagens.dir", arquivos.resolve("imagens-" + nome).toString());
     propriedades.setProperty("duora.agendamentos.habilitados", "false");
     propriedades.setProperty("fixture.pronto", pronto.toString());
+    propriedades.setProperty("fixture.avisos", Boolean.toString(comAvisos));
     propriedades.setProperty("fixture.seed", Boolean.toString(semear));
     propriedades.setProperty("fixture.seed-arquivo", seed.toString());
     ArquivosDeConexao.gravar(configuracao, propriedades);
@@ -229,6 +240,9 @@ final class JvmsDeConexao implements AutoCloseable {
     try {
       for (Path configuracao : configuracoes) Files.deleteIfExists(configuracao);
       Files.deleteIfExists(seed);
+      try (var respostas = Files.newDirectoryStream(arquivos, "controle-*.properties")) {
+        for (Path resposta : respostas) Files.deleteIfExists(resposta);
+      }
     } catch (IOException erro) {
       if (falha == null)
         falha =

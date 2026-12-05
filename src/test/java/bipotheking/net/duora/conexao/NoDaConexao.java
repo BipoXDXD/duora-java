@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** Um processo Java próprio e seu cliente HTTP; não compartilha beans com outro nó. */
 final class NoDaConexao implements AutoCloseable {
   private final Process processo;
+  private final CanalPrivadoDeAvisos controle;
   private final int porta;
   private final String esquema;
   private final int versaoDoPostgres;
@@ -28,6 +29,7 @@ final class NoDaConexao implements AutoCloseable {
 
   NoDaConexao(Process processo, Path pronto) throws IOException, InterruptedException {
     this.processo = processo;
+    this.controle = new CanalPrivadoDeAvisos(processo, pronto.getParent());
     long prazo = System.nanoTime() + Duration.ofSeconds(60).toNanos();
     while (!Files.exists(pronto)) {
       if (!processo.isAlive())
@@ -119,6 +121,11 @@ final class NoDaConexao implements AutoCloseable {
     String cabecalho(String nome) {
       return cabecalhos.firstValue(nome).orElseThrow();
     }
+  }
+
+  JsonNode controlar(String operacao, Map<String, ?> argumentos)
+      throws IOException, InterruptedException {
+    return controle.executar(operacao, argumentos);
   }
 
   @Override
