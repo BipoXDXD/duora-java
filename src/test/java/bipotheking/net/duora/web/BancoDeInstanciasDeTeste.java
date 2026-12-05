@@ -1,6 +1,8 @@
 package bipotheking.net.duora.web;
 
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -67,6 +69,38 @@ public final class BancoDeInstanciasDeTeste implements AutoCloseable {
 
   public @Nullable String driver() {
     return driver;
+  }
+
+  /** Configuração conectada para processos filhos: nunca repassa a URL jdbc:tc:. */
+  public ConexaoFisica conexaoFisicaParaOutraJvm() throws SQLException {
+    HikariDataSource origem = contexto.getBean(HikariDataSource.class);
+    try (var conexao = origem.getConnection()) {
+      var metadata = conexao.getMetaData();
+      String urlFisica = metadata.getURL();
+      String usuarioFisico = metadata.getUserName();
+      String senhaFisica = origem.getPassword();
+      if (url.startsWith("jdbc:tc:postgresql:")) {
+        // Testcontainers JDBC 2.0.5 usa a senha própria de PostgreSQLContainer, não a do pool.
+        // A conexão PG nativa abaixo comprova esse default antes de entregar qualquer filho.
+        senhaFisica = "test";
+      }
+      if (!urlFisica.startsWith("jdbc:postgresql:")) {
+        throw new IllegalStateException("A fixture exige conexão física PostgreSQL");
+      }
+      try (var verificada = DriverManager.getConnection(urlFisica, usuarioFisico, senhaFisica)) {
+        if (verificada.getMetaData().getDatabaseMajorVersion() != 18) {
+          throw new IllegalStateException("A fixture exige PostgreSQL 18");
+        }
+      }
+      return new ConexaoFisica(urlFisica, usuarioFisico, senhaFisica);
+    }
+  }
+
+  public record ConexaoFisica(String url, String usuario, @Nullable String senha) {
+    @Override
+    public String toString() {
+      return "ConexaoFisica[credenciais omitidas]";
+    }
   }
 
   public String criarEsquema(String prefixo) {
