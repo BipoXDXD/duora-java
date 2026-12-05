@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { type LoaderFunctionArgs, matchPath, redirectDocument, type RouteObject } from "react-router";
+import {
+  type LoaderFunctionArgs,
+  matchRoutes,
+  redirectDocument,
+  type RouteObject,
+  type ShouldRevalidateFunctionArgs,
+} from "react-router";
 import type { CenarioDoConvite } from "../api/encontros";
 import type { Conta } from "../api/estadoDaConta";
 import type { EstadoNaFila, Movimento } from "../api/fila";
@@ -93,10 +99,15 @@ export function isolarDocumentoDaVerificacao(filhas: RouteObject[], caminhoDaCar
   return filhas.map((filha) => {
     const conversa = filha.path === "conexoes/:id";
     const caminhoDaRota = `/${filha.path ?? ""}`;
-    if (conversa && matchPath(caminhoDaRota, caminhoDaCarga) !== null) {
+    // O router reconhece segmentos decodificados; a policy acima continua usando o caminho bruto.
+    if (conversa && matchRoutes([filha], caminhoDaCarga) !== null) {
       const original = filha.loader;
+      const revalidar = filha.shouldRevalidate;
       return {
         ...filha,
+        shouldRevalidate: (argumentos: ShouldRevalidateFunctionArgs) =>
+          politicaDoDocumento(argumentos.nextUrl.pathname) !== politicaDaCarga ||
+          (revalidar?.(argumentos) ?? argumentos.defaultShouldRevalidate),
         loader: (argumentos: LoaderFunctionArgs) => {
           if (politicaDoDocumento(argumentos.url.pathname) !== politicaDaCarga) recarregarODocumento(argumentos);
           return typeof original === "function" ? original(argumentos) : null;

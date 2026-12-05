@@ -464,6 +464,8 @@ describe("isolarDocumentoDaVerificacao", () => {
 describe("isolamento dos documentos de voz", () => {
   const conversaA = "/conexoes/3f2a9c1e-0000-4000-8000-000000000001";
   const conversaB = "/conexoes/3f2a9c1e-0000-4000-8000-000000000002";
+  const conversaCodificada = "/%63onexoes/3f2a9c1e-0000-4000-8000-000000000001";
+  const conversaInvalidaCodificada = "/%63onexoes/nao-e-uuid";
 
   function documentos(): RouteObject[] {
     return [
@@ -484,10 +486,73 @@ describe("isolamento dos documentos de voz", () => {
     ["verificação para voz", "/verificacao", `${conversaA}?aba=voz#mensagens`],
     ["voz para UUID inválido", conversaA, "/conexoes/nao-e-uuid"],
     ["UUID inválido para voz", "/conexoes/nao-e-uuid", conversaA],
+    ["voz para prefixo codificado sem permissão", conversaA, `${conversaCodificada}?aba=voz#mensagens`],
   ])("%s recarrega o documento preservando query e hash", async (_caso, origem, destino) => {
     const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
     const { roteador, recarregar } = roteadorComJanela(filhas, origem);
     try {
+      await roteador.navigate(destino);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  // Quebra: o router reconhece a rota decodificada, mas o isolamento recarrega a própria URL bruta.
+  it.each([conversaCodificada, conversaInvalidaCodificada])(
+    "carga direta em %s executa o loader sem recarregar a si propria",
+    async (origem) => {
+      const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+      const { roteador, recarregar } = roteadorComJanela(filhas, `${origem}?aba=voz#mensagens`);
+      try {
+        await vi.waitFor(() => {
+          expect(roteador.state.initialized || recarregar.mock.calls.length > 0).toBe(true);
+        });
+
+        expect(recarregar).not.toHaveBeenCalled();
+        expect(Object.values(roteador.state.loaderData)).toContain("conversa");
+        expect(roteador.state.errors).toBeNull();
+      } finally {
+        roteador.dispose();
+      }
+    },
+  );
+
+  // Quebra: decodificar também a classe de policy trata a carga codificada como voz já autorizada.
+  it.each([conversaCodificada, conversaInvalidaCodificada])(
+    "de %s para conversa canonica troca o documento preservando query e hash",
+    async (origem) => {
+      const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+      const { roteador, recarregar } = roteadorComJanela(filhas, `${origem}?aba=voz#mensagens`);
+      try {
+        await vi.waitFor(() => {
+          expect(roteador.state.initialized || recarregar.mock.calls.length > 0).toBe(true);
+        });
+        expect(recarregar).not.toHaveBeenCalled();
+
+        const destino = `${conversaA}?aba=voz#mensagens`;
+        await roteador.navigate(destino);
+
+        expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
+        expect(roteador.state.errors).toBeNull();
+      } finally {
+        roteador.dispose();
+      }
+    },
+  );
+
+  // Quebra: com UUID/query iguais, o router pula o loader por reconhecer o mesmo match decodificado.
+  it("deConversaCanonicaParaPrefixoCodificadoComMesmaQueryTrocaODocumento", async () => {
+    const filhas = isolarDocumentoDaVerificacao(documentos(), conversaA);
+    const { roteador, recarregar } = roteadorComJanela(filhas, `${conversaA}?aba=voz#mensagens`);
+    try {
+      await vi.waitFor(() => {
+        expect(roteador.state.initialized).toBe(true);
+      });
+      const destino = `${conversaCodificada}?aba=voz#mensagens`;
+
       await roteador.navigate(destino);
 
       expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
