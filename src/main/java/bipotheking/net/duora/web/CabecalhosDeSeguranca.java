@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.core.Ordered;
@@ -59,10 +60,18 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
       "camera=(self), microphone=(), geolocation=()";
 
   /**
-   * Nenhuma outra resposta usa câmera nem microfone; a localização fica liberada só para a própria
+   * Rotas comuns mantêm câmera e microfone fechados; a localização fica liberada só para a própria
    * origem (a área aproximada das preferências de encontro, com consentimento na tela).
    */
   public static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(self)";
+
+  /** Só documentos exatos de encontro/conversa recebem microfone, com câmera ainda fechada. */
+  private static final String PERMISSIONS_POLICY_VOZ =
+      "camera=(), microphone=(self), geolocation=(self)";
+
+  private static final Pattern CONVERSA_COM_VOZ =
+      Pattern.compile(
+          "/conexoes/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
   /**
    * O index.html, o service worker, o manifest e as rotas do SPA, que o Spring encaminha ao
@@ -84,6 +93,11 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
         || RotasDoSpa.PREFIXOS.stream().anyMatch(caminho::startsWith);
   }
 
+  private static boolean documentoComVoz(String caminho) {
+    return RotasDoSpa.CAMINHO_DO_ENCONTRO.equals(caminho)
+        || CONVERSA_COM_VOZ.matcher(caminho).matches();
+  }
+
   /**
    * Todos os cabeçalhos entram por {@code setHeader}, antes da cadeia: quem responde depois (como a
    * foto borrada, com cache privado) troca o valor com outro {@code setHeader}, sem deixar dois.
@@ -94,8 +108,13 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
       throws ServletException, IOException {
     boolean verificacao = RotasDoSpa.CAMINHO_DA_VERIFICACAO.equals(request.getRequestURI());
     response.setHeader("Content-Security-Policy", verificacao ? CSP_VERIFICACAO : CSP);
-    response.setHeader(
-        "Permissions-Policy", verificacao ? PERMISSIONS_POLICY_VERIFICACAO : PERMISSIONS_POLICY);
+    String permissionsPolicy =
+        verificacao
+            ? PERMISSIONS_POLICY_VERIFICACAO
+            : documentoComVoz(request.getRequestURI())
+                ? PERMISSIONS_POLICY_VOZ
+                : PERMISSIONS_POLICY;
+    response.setHeader("Permissions-Policy", permissionsPolicy);
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
