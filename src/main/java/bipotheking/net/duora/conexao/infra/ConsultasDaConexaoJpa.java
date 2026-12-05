@@ -51,12 +51,13 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
   private static final String PARCEIRO =
       "case when c.conta_menor = :conta then c.conta_maior else c.conta_menor end";
 
-  static final String SQL_LISTAR =
+  private static final String SQL_LISTAR_BASE =
       """
       select c.id as id, coalesce(p.apelido, 'Pessoa') as apelido, f.id as foto,
         coalesce(n.total, 0) as nao_lidas, u.criada_em as ultima_em,
         case when u.tipo = 'CONVITE' then 'Convite para um encontro'
-             else left(u.texto, 80) end as ultima
+             else left(u.texto, 80) end as ultima,
+        preferencia.oculta_em is not null as oculta, coalesce(preferencia.avisos, true) as avisos
       from conexao c
       """
           + CONTAS_E_ACL
@@ -67,6 +68,8 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
           + PARCEIRO
           + " and f.estado = 'APROVADA'\n"
           + """
+          left join preferencia_conversa preferencia
+            on preferencia.conexao_id = c.id and preferencia.conta_id = :conta
           left join leitura_conexao l on l.conexao_id = c.id and l.conta_id = :conta
           left join lateral (
             select m.seq, m.criada_em, m.tipo, m.texto from mensagem_conexao m
@@ -79,8 +82,16 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
           ) n on true
           where
           """
-          + PARTICIPACAO
-          + "order by u.seq desc nulls last, c.criada_em desc, c.id asc";
+          + PARTICIPACAO;
+
+  private static final String ORDEM_DA_LISTA =
+      "order by u.seq desc nulls last, c.criada_em desc, c.id asc";
+
+  static final String SQL_LISTAR =
+      SQL_LISTAR_BASE + "and preferencia.oculta_em is null\n" + ORDEM_DA_LISTA;
+
+  private static final String SQL_LISTAR_OCULTAS =
+      SQL_LISTAR_BASE + "and preferencia.oculta_em is not null\n" + ORDEM_DA_LISTA;
 
   static final String SQL_PERFIL =
       """
@@ -119,18 +130,17 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
 
   @Override
   public List<ConexaoResumo> listar(ContaId conta, boolean ocultas) {
-    if (ocultas) {
-      return List.of();
-    }
     return entidades
         .unwrap(Session.class)
-        .createNativeQuery(SQL_LISTAR, Object[].class)
+        .createNativeQuery(ocultas ? SQL_LISTAR_OCULTAS : SQL_LISTAR, Object[].class)
         .addScalar("id", UUID.class)
         .addScalar("apelido", String.class)
         .addScalar("foto", UUID.class)
         .addScalar("nao_lidas", Integer.class)
         .addScalar("ultima_em", Instant.class)
         .addScalar("ultima", String.class)
+        .addScalar("oculta", Boolean.class)
+        .addScalar("avisos", Boolean.class)
         .setParameter("conta", conta.valor())
         .getResultList()
         .stream()
@@ -142,8 +152,8 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
                 (Integer) linha[3],
                 (Instant) linha[4],
                 (String) linha[5],
-                false,
-                true,
+                (Boolean) linha[6],
+                (Boolean) linha[7],
                 null))
         .toList();
   }
