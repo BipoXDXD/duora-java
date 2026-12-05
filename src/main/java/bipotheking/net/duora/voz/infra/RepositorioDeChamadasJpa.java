@@ -1,6 +1,7 @@
 package bipotheking.net.duora.voz.infra;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.sala.GuardasDeContas;
@@ -28,7 +29,9 @@ import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -45,18 +48,21 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
   private final GuardasDeContas guardas;
   private final GeradorDeIds ids;
   private final TransactionTemplate transacao;
+  private final ObjectProvider<CoordenacaoDeAvisos> avisos;
 
   RepositorioDeChamadasJpa(
       EntityManager entityManager,
       HoraDaVozPostgres hora,
       GuardasDeContas guardas,
       GeradorDeIds ids,
-      TransactionTemplate transacao) {
+      TransactionTemplate transacao,
+      ObjectProvider<CoordenacaoDeAvisos> avisos) {
     this.entityManager = entityManager;
     this.hora = hora;
     this.guardas = guardas;
     this.ids = ids;
     this.transacao = transacao;
+    this.avisos = avisos;
   }
 
   @Override
@@ -362,6 +368,231 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Optional<Chamada> porId(UUID chamadaId) {
+    Objects.requireNonNull(chamadaId, "chamadaId");
+    return carregarPorId(chamadaId);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<Chamada> ativaNoContexto(ContextoDeVoz contexto) {
+    Objects.requireNonNull(contexto, "contexto");
+    List<UUID> idsEncontrados =
+        entityManager
+            .unwrap(Session.class)
+            .createNativeQuery(
+                """
+                select id from chamada_voz
+                where contexto_tipo = :tipo and contexto_id = :cid and encerrada_em is null
+                """,
+                UUID.class)
+            .setParameter("tipo", contexto.tipo().name())
+            .setParameter("cid", contexto.id())
+            .getResultList();
+    if (idsEncontrados.isEmpty()) {
+      return Optional.empty();
+    }
+    Optional<Chamada> carregada = carregarPorId(idsEncontrados.getFirst());
+    Instant agora = hora.agora();
+    return carregada.filter(c -> !RegrasDeChamada.expirada(c, agora));
+  }
+
+  @Override
+  @Transactional
+  public void exigirDonoParaSinal(
+      UUID chamadaId, ContaId conta, ClienteDeVoz cliente, long negociacao) {
+    Objects.requireNonNull(chamadaId, "chamadaId");
+    Objects.requireNonNull(conta, "conta");
+    Objects.requireNonNull(cliente, "cliente");
+
+    entityManager.flush();
+    Map<UUID, OcupacaoDeVozEntity> ocs = travarOcupacoesDaChamada(chamadaId);
+    ChamadaEntity entity = travarChamadaPorId(chamadaId);
+    if (entity == null) {
+      throw Recusa.CHAMADA_INEXISTENTE.erro();
+    }
+    Instant agora = hora.agora();
+    Chamada atual = entity.paraDominio(ocs.get(entity.contaA()), ocs.get(entity.contaB()));
+    if (!atual.participantes().contem(conta)
+        || RegrasDeChamada.expirada(atual, agora)
+        || atual.negociacao() != negociacao) {
+      throw Recusa.CHAMADA_INEXISTENTE.erro();
+    }
+    if (atual.estado() != EstadoDaChamada.ATIVA) {
+      throw Recusa.ACAO_INVALIDA.erro();
+    }
+    OcupacaoDeVozEntity minhaEntity = ocs.get(conta.valor());
+    if (minhaEntity == null) {
+      throw Recusa.CHAMADA_INEXISTENTE.erro();
+    }
+    Chamada.Ocupacao minha = minhaEntity.paraDominio();
+    if (minha.dono().isEmpty() || !minha.dono().get().equals(cliente)) {
+      throw Recusa.VOZ_INDISPONIVEL.erro();
+    }
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<Chamada> encerrarLoteJaAutorizado(
+      Collection<ContextoDeVoz> contextos, Collection<ContaId> contas) {
+    Objects.requireNonNull(contextos, "contextos");
+    Objects.requireNonNull(contas, "contas");
+    if (contextos.isEmpty() && contas.isEmpty()) {
+      return List.of();
+    }
+    entityManager.flush();
+
+    Set<UUID> candidatas = new LinkedHashSet<>();
+    List<String> encontrosIds =
+        contextos.stream()
+            .filter(c -> c.tipo() == TipoDeContexto.ENCONTRO)
+            .map(ContextoDeVoz::id)
+            .distinct()
+            .toList();
+    List<String> conexoesIds =
+        contextos.stream()
+            .filter(c -> c.tipo() == TipoDeContexto.CONEXAO)
+            .map(ContextoDeVoz::id)
+            .distinct()
+            .toList();
+    if (!encontrosIds.isEmpty()) {
+      candidatas.addAll(
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  """
+                  select id from chamada_voz
+                  where contexto_tipo = 'ENCONTRO' and contexto_id in (:ids) and encerrada_em is null
+                  """,
+                  UUID.class)
+              .setParameter("ids", encontrosIds)
+              .getResultList());
+    }
+    if (!conexoesIds.isEmpty()) {
+      candidatas.addAll(
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  """
+                  select id from chamada_voz
+                  where contexto_tipo = 'CONEXAO' and contexto_id in (:ids) and encerrada_em is null
+                  """,
+                  UUID.class)
+              .setParameter("ids", conexoesIds)
+              .getResultList());
+    }
+    List<UUID> contasUuid = contas.stream().map(ContaId::valor).distinct().toList();
+    if (!contasUuid.isEmpty()) {
+      candidatas.addAll(
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  "select chamada_id from ocupacao_voz where conta_id in (:contas)", UUID.class)
+              .setParameter("contas", contasUuid)
+              .getResultList());
+      candidatas.addAll(
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  """
+                  select id from chamada_voz
+                  where encerrada_em is null and (conta_a in (:contas) or conta_b in (:contas))
+                  """,
+                  UUID.class)
+              .setParameter("contas", contasUuid)
+              .getResultList());
+    }
+    if (candidatas.isEmpty()) {
+      return List.of();
+    }
+
+    // Fase 1: reunir e travar todas as ocupações do lote em ordem UUID sem sinal do PostgreSQL.
+    List<OcupacaoDeVozEntity> ocupacoesTravadas;
+    if (contasUuid.isEmpty()) {
+      ocupacoesTravadas =
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  "select * from ocupacao_voz where chamada_id in (:chamadas) order by conta_id for update",
+                  OcupacaoDeVozEntity.class)
+              .addSynchronizedEntityClass(OcupacaoDeVozEntity.class)
+              .setParameter("chamadas", candidatas)
+              .getResultList();
+    } else {
+      ocupacoesTravadas =
+          entityManager
+              .unwrap(Session.class)
+              .createNativeQuery(
+                  """
+                  select * from ocupacao_voz
+                  where chamada_id in (:chamadas) or conta_id in (:contas)
+                  order by conta_id for update
+                  """,
+                  OcupacaoDeVozEntity.class)
+              .addSynchronizedEntityClass(OcupacaoDeVozEntity.class)
+              .setParameter("chamadas", candidatas)
+              .setParameter("contas", contasUuid)
+              .getResultList();
+    }
+
+    Set<UUID> chamadasParaTravar = new LinkedHashSet<>(candidatas);
+    for (OcupacaoDeVozEntity oc : ocupacoesTravadas) {
+      chamadasParaTravar.add(oc.chamadaId());
+    }
+
+    // Fase 2: travar todas as chamadas do lote em ordem UUID determinística.
+    List<ChamadaEntity> chamadasTravadas =
+        entityManager
+            .unwrap(Session.class)
+            .createNativeQuery(
+                """
+                select * from chamada_voz
+                where id in (:ids) and encerrada_em is null
+                order by id for update
+                """,
+                ChamadaEntity.class)
+            .addSynchronizedEntityClass(ChamadaEntity.class)
+            .setParameter("ids", chamadasParaTravar)
+            .getResultList();
+
+    if (chamadasTravadas.isEmpty()) {
+      return List.of();
+    }
+
+    // Fase 3: encerrar todas as chamadas e remover todas as ocupações antes de qualquer intenção.
+    Instant agora = hora.agora();
+    List<UUID> encerradasIds = new ArrayList<>();
+    for (ChamadaEntity entity : chamadasTravadas) {
+      if (!entity.paraDominio(null, null).estado().terminal()) {
+        int linhas =
+            dml(
+                """
+                update chamada_voz
+                set estado = 'ENCERRADA', encerrada_em = :agora,
+                    negociacao = negociacao + 1, versao = versao + 1
+                where id = :id and encerrada_em is null and versao = :versao
+                """,
+                Map.of("id", entity.id(), "agora", agora, "versao", entity.versaoAtual()));
+        exigirUma(linhas);
+        encerradasIds.add(entity.id());
+      }
+    }
+    if (encerradasIds.isEmpty()) {
+      return List.of();
+    }
+    dml(
+        "delete from ocupacao_voz where chamada_id in (:chamadas)",
+        Map.of("chamadas", encerradasIds));
+
+    List<Chamada> fechadas = new ArrayList<>(encerradasIds.size());
+    for (UUID id : encerradasIds) {
+      carregarPorId(id).ifPresent(fechadas::add);
+    }
+    return List.copyOf(fechadas);
+  }
+
+  @Override
   @Transactional
   public int encerrarContexto(ContextoDeVoz contexto) {
     Objects.requireNonNull(contexto, "contexto");
@@ -412,14 +643,14 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
       throw new IllegalArgumentException("limite de expiração deve ficar entre 1 e 1000");
     }
     Instant referencia = hora.agora();
-    List<UUID> candidatas =
+    List<Object[]> candidatas =
         Objects.requireNonNull(
             transacao.execute(_ ->
                 entityManager
                     .unwrap(Session.class)
                     .createNativeQuery(
                         """
-                        select c.id from chamada_voz c
+                        select c.id, c.conta_a, c.conta_b from chamada_voz c
                         where c.encerrada_em is null
                           and ((c.estado = 'TOCANDO' and c.toque_ate <= :agora)
                             or exists (
@@ -429,13 +660,19 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
                         order by c.id
                         limit :limite
                         """,
-                        UUID.class)
+                        Object[].class)
+                    .addScalar("id", UUID.class)
+                    .addScalar("conta_a", UUID.class)
+                    .addScalar("conta_b", UUID.class)
                     .setParameter("agora", referencia)
                     .setParameter("limite", limite)
                     .getResultList()));
     int total = 0;
-    for (UUID id : candidatas) {
-      Boolean expirou = transacao.execute(_ -> expirarUmaPorId(id));
+    for (Object[] linha : candidatas) {
+      UUID id = (UUID) linha[0];
+      ContaId contaA = new ContaId((UUID) linha[1]);
+      ContaId contaB = new ContaId((UUID) linha[2]);
+      Boolean expirou = transacao.execute(_ -> expirarUmaPorId(id, contaA, contaB));
       if (Boolean.TRUE.equals(expirou)) {
         total++;
       }
@@ -476,7 +713,8 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
         .getSingleResult();
   }
 
-  private boolean expirarUmaPorId(UUID chamadaId) {
+  private boolean expirarUmaPorId(UUID chamadaId, ContaId contaA, ContaId contaB) {
+    guardas.travar(List.of(contaA, contaB));
     entityManager.flush();
     Map<UUID, OcupacaoDeVozEntity> ocs = travarOcupacoesDaChamada(chamadaId);
     ChamadaEntity entity = travarChamadaPorId(chamadaId);
@@ -489,6 +727,10 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
       return false;
     }
     expirarChamadaTravada(chamadaId, entity.versaoAtual(), agora);
+    CoordenacaoDeAvisos avisosDisponiveis = avisos.getIfAvailable();
+    if (avisosDisponiveis != null) {
+      avisosDisponiveis.descartarChamadas(chamadaId);
+    }
     return true;
   }
 

@@ -5,6 +5,8 @@ import bipotheking.net.duora.voz.ClienteDeVoz;
 import bipotheking.net.duora.voz.ContextoDeVoz;
 import bipotheking.net.duora.voz.ParticipantesDaVoz;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +25,15 @@ public interface RepositorioDeChamadas {
   Chamada retomar(UUID chamadaId, ContaId conta, ClienteDeVoz cliente, boolean substituir);
 
   Optional<Chamada> atualDe(ContaId conta);
+
+  Optional<Chamada> porId(UUID chamadaId);
+
+  Optional<Chamada> ativaNoContexto(ContextoDeVoz contexto);
+
+  void exigirDonoParaSinal(UUID chamadaId, ContaId conta, ClienteDeVoz cliente, long negociacao);
+
+  List<Chamada> encerrarLoteJaAutorizado(
+      Collection<ContextoDeVoz> contextos, Collection<ContaId> contas);
 
   int encerrarContexto(ContextoDeVoz contexto);
 

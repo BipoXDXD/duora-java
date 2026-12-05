@@ -5,6 +5,7 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.conta.SuspensaoDeContas;
+import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.moderacao.dominio.RepositorioDeDenuncias;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.pareamento.MotivoVeto;
@@ -16,6 +17,7 @@ import bipotheking.net.duora.texto.TextoDeUsuario;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +54,8 @@ public class Denuncias {
   private final AberturaDeEncontro abertura;
   private final ObjectProvider<GuardasDaModeracao> guardasDaModeracao;
   private final EvidenciasDeMensagemConexao evidencias;
+  private final Map<TipoDeContextoDenuncia, EfeitoDaDenunciaRegistrada> efeitos;
+  private final CanalDeEventos canalDeEventos;
 
   Denuncias(
       RepositorioDeDenuncias repositorio,
@@ -69,7 +73,9 @@ public class Denuncias {
       GuardasDeContas guardas,
       AberturaDeEncontro abertura,
       ObjectProvider<GuardasDaModeracao> guardasDaModeracao,
-      EvidenciasDeMensagemConexao evidencias) {
+      EvidenciasDeMensagemConexao evidencias,
+      List<EfeitoDaDenunciaRegistrada> efeitos,
+      CanalDeEventos canalDeEventos) {
     this.repositorio = repositorio;
     this.resolvedores =
         resolvedores.stream()
@@ -88,6 +94,27 @@ public class Denuncias {
     this.abertura = abertura;
     this.guardasDaModeracao = guardasDaModeracao;
     this.evidencias = evidencias;
+    this.efeitos = mapearEfeitos(efeitos);
+    this.canalDeEventos = Objects.requireNonNull(canalDeEventos);
+  }
+
+  private static Map<TipoDeContextoDenuncia, EfeitoDaDenunciaRegistrada> mapearEfeitos(
+      List<EfeitoDaDenunciaRegistrada> lista) {
+    Map<TipoDeContextoDenuncia, EfeitoDaDenunciaRegistrada> mapa =
+        new EnumMap<>(TipoDeContextoDenuncia.class);
+    for (EfeitoDaDenunciaRegistrada efeito : lista) {
+      for (TipoDeContextoDenuncia tipo : efeito.tipos()) {
+        if (mapa.putIfAbsent(tipo, efeito) != null) {
+          throw new IllegalStateException("Efeito duplicado para contexto de denúncia: " + tipo);
+        }
+      }
+    }
+    for (TipoDeContextoDenuncia tipo : TipoDeContextoDenuncia.values()) {
+      if (!mapa.containsKey(tipo)) {
+        throw new IllegalStateException("Efeito ausente para contexto de denúncia: " + tipo);
+      }
+    }
+    return Map.copyOf(mapa);
   }
 
   public UUID denunciar(
@@ -121,20 +148,22 @@ public class Denuncias {
           }
           NovaDenuncia nova =
               new NovaDenuncia(sessao.conta(), resolvido.outro(), motivo, detalhe, contexto);
-          return persistirComEfeitos(nova, resolvido.encontroId());
+          return persistirComEfeitos(nova, resolvido);
         }));
   }
 
   public UUID registrar(NovaDenuncia nova) {
     Objects.requireNonNull(nova, "nova");
-    Optional<String> encontroId =
+    Optional<ContextoResolvido> resolvido =
         Optional.ofNullable(resolvedores.get(nova.contexto().tipo()))
             .flatMap(r -> r.resolver(nova.denunciante(), nova.contexto().referencia()))
-            .flatMap(ContextoResolvido::encontroId);
+            .filter(r -> r.outro().equals(nova.denunciado()));
     return Objects.requireNonNull(
         transacao.execute(_ -> {
           travarPar(nova.denunciante(), nova.denunciado());
-          return persistirComEfeitos(nova, encontroId);
+          ContextoResolvido contextoFinal =
+              resolvido.orElseGet(() -> new ContextoResolvido(nova.denunciado(), Optional.empty()));
+          return persistirComEfeitos(nova, contextoFinal);
         }));
   }
 
@@ -143,7 +172,10 @@ public class Denuncias {
     abertura.travarEstado();
   }
 
-  private UUID persistirComEfeitos(NovaDenuncia nova, Optional<String> encontroId) {
+  private UUID persistirComEfeitos(NovaDenuncia nova, ContextoResolvido contextoResolvido) {
+    EfeitoDaDenunciaRegistrada efeito = Objects.requireNonNull(efeitos.get(nova.contexto().tipo()));
+    efeito.preparar();
+    canalDeEventos.reunirNaTransacao();
     guardasDaModeracao.getObject().travarPar(ParDeContas.de(nova.denunciante(), nova.denunciado()));
     Instant agora = relogio.instant();
     Optional<SnapshotDeMensagem> snapshot = prepararSnapshot(nova, agora);
@@ -160,8 +192,25 @@ public class Denuncias {
     eventos.publishEvent(
         new DenunciaRegistrada(
             id, nova.denunciante(), nova.denunciado(), nova.motivo(), nova.contexto()));
-    encontroId.ifPresent(eid -> registrarDecisaoAutomatica(eid, nova.denunciante()));
+    contextoResolvido
+        .encontroId()
+        .ifPresent(eid -> registrarDecisaoAutomatica(eid, nova.denunciante()));
+    Optional<UUID> conexaoId =
+        switch (nova.contexto().tipo()) {
+          case MENSAGEM_CONEXAO -> snapshot.map(SnapshotDeMensagem::conexaoId);
+          case CONEXAO -> parseUuid(nova.contexto().referencia());
+          case ENCONTRO, MENSAGEM_ENCONTRO, IMAGEM_ENCONTRO -> Optional.empty();
+        };
+    efeito.aplicar(id, nova.denunciante(), contextoResolvido, conexaoId);
     return id;
+  }
+
+  private static Optional<UUID> parseUuid(String valor) {
+    try {
+      return Optional.of(UUID.fromString(valor));
+    } catch (IllegalArgumentException _) {
+      return Optional.empty();
+    }
   }
 
   private Optional<SnapshotDeMensagem> prepararSnapshot(NovaDenuncia nova, Instant agora) {

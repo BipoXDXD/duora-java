@@ -83,6 +83,11 @@ public class Conexoes {
         Objects.requireNonNull(id, "id"), Objects.requireNonNull(participante, "participante"));
   }
 
+  /** Consulta autorizada de leitura sem locks, reutilizando o predicado ativo e sem bloqueio. */
+  public Optional<Conexao> ativaPorIdAutorizada(UUID id, ContaId participante) {
+    return ativaPorId(id, participante).filter(conexao -> parAtivoSemBloqueio(conexao.par()));
+  }
+
   @Transactional
   public boolean desfazer(UUID id, ContaId quem) {
     Conexao preliminar =
@@ -129,11 +134,15 @@ public class Conexoes {
   }
 
   private void exigirParAtivoSemBloqueio(ParDeContas par) {
-    var atuais = contas.porIds(List.of(par.menor(), par.maior()));
-    if (atuais.size() != 2
-        || atuais.values().stream().anyMatch(conta -> !conta.ativa())
-        || bloqueios.bloqueado(par.menor(), par.maior())) {
+    if (!parAtivoSemBloqueio(par)) {
       throw CodigoConexao.CONEXAO_INEXISTENTE.erro();
     }
+  }
+
+  private boolean parAtivoSemBloqueio(ParDeContas par) {
+    var atuais = contas.porIds(List.of(par.menor(), par.maior()));
+    return atuais.size() == 2
+        && atuais.values().stream().allMatch(conta -> conta.ativa())
+        && !bloqueios.bloqueado(par.menor(), par.maior());
   }
 }

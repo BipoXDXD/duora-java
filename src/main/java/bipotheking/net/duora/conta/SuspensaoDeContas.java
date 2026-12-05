@@ -26,6 +26,7 @@ public class SuspensaoDeContas {
   private final ApplicationEventPublisher eventos;
   private final TransactionTemplate transacao;
   private final Clock relogio;
+  private final GuardaAntesDeRevogarSessoes guardaAntesDeRevogar;
 
   SuspensaoDeContas(
       RepositorioDeContas contas,
@@ -33,19 +34,22 @@ public class SuspensaoDeContas {
       ObjectProvider<AoSuspenderConta> ganchos,
       ApplicationEventPublisher eventos,
       TransactionTemplate transacao,
-      Clock relogio) {
+      Clock relogio,
+      GuardaAntesDeRevogarSessoes guardaAntesDeRevogar) {
     this.contas = contas;
     this.sessoes = sessoes;
     this.ganchos = ganchos;
     this.eventos = eventos;
     this.transacao = transacao;
     this.relogio = relogio;
+    this.guardaAntesDeRevogar = Objects.requireNonNull(guardaAntesDeRevogar);
   }
 
   public void suspender(ContaId conta, String motivo) {
     Objects.requireNonNull(conta, "conta");
     Objects.requireNonNull(motivo, "motivo");
     transacao.executeWithoutResult(status -> {
+      guardaAntesDeRevogar.travar(conta);
       EstadoConta estadoAtual = contas.porId(conta).map(Conta::estado).orElse(null);
       if (estadoAtual != EstadoConta.ATIVA && estadoAtual != EstadoConta.AGUARDANDO_VERIFICACAO) {
         return;

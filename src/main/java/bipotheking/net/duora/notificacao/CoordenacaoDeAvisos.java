@@ -64,6 +64,8 @@ public interface CoordenacaoDeAvisos {
 
   void excluirDaConta(UUID conta);
 
+  void descartarChamadas(UUID chamadaId);
+
   boolean reservarLembrete(
       UUID destino, List<PendenciaDoAviso> pendencias, LocalDate dia, Instant agora);
 

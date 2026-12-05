@@ -353,6 +353,30 @@ class CoordenacaoDeAvisosJpa implements CoordenacaoDeAvisos {
 
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
+  public void descartarChamadas(UUID chamadaId) {
+    java.util.Objects.requireNonNull(chamadaId, "chamadaId");
+    List<UUID> pendentes =
+        consulta(
+                """
+                select id from aviso_conversa_intencao
+                where chamada_id = :chamada and tipo = 'CHAMADA'
+                  and estado in ('PENDENTE', 'RESERVADO')
+                order by id for update
+                """,
+                UUID.class,
+                Map.of("chamada", chamadaId))
+            .getResultList();
+    if (pendentes.isEmpty()) {
+      return;
+    }
+    Instant agora = agoraDoBanco();
+    for (UUID id : pendentes) {
+      descartar(id, agora);
+    }
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public void excluirDaConta(UUID contaId) {
     ContaId conta = new ContaId(contaId);
     // A própria e C foram herdadas do gancho -700; nunca buscar A do parceiro depois do registry.

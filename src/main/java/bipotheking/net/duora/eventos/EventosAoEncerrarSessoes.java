@@ -3,6 +3,7 @@ package bipotheking.net.duora.eventos;
 import bipotheking.net.duora.conta.AoEncerrarSessoes;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -13,6 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * num aparelho fecha também os streams dos outros, que reconectam com a própria sessão.
  */
 @Component
+@Order(200)
 class EventosAoEncerrarSessoes implements AoEncerrarSessoes {
 
   private final EntregaDeEventos entrega;

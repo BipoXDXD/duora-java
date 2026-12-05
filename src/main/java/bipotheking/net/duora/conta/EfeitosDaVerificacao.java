@@ -30,12 +30,17 @@ class EfeitosDaVerificacao {
   private final RepositorioDeContas contas;
   private final RepositorioDeVerificacoes verificacoes;
   private final LimpezaDeConta limpeza;
+  private final GuardaAntesDeRevogarSessoes guardaAntesDeRevogar;
 
   EfeitosDaVerificacao(
-      RepositorioDeContas contas, RepositorioDeVerificacoes verificacoes, LimpezaDeConta limpeza) {
+      RepositorioDeContas contas,
+      RepositorioDeVerificacoes verificacoes,
+      LimpezaDeConta limpeza,
+      GuardaAntesDeRevogarSessoes guardaAntesDeRevogar) {
     this.contas = contas;
     this.verificacoes = verificacoes;
     this.limpeza = limpeza;
+    this.guardaAntesDeRevogar = Objects.requireNonNull(guardaAntesDeRevogar);
   }
 
   /**
@@ -61,6 +66,7 @@ class EfeitosDaVerificacao {
       throw new IllegalStateException("Os efeitos da verificação exigem a transação do chamador");
     }
     if (resultado == ResultadoDaVerificacao.RECUSADA) {
+      guardaAntesDeRevogar.travar(conta.id());
       limpeza.travarEmail(emailDe(conta));
     }
     Conta travada =

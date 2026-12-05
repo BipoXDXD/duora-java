@@ -1,8 +1,15 @@
 package bipotheking.net.duora.voz;
 
 import bipotheking.net.duora.DuoraApplication;
+import bipotheking.net.duora.conexao.Conexoes;
+import bipotheking.net.duora.conexao.dominio.RepositorioDeConexoes;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.SessaoAtiva;
+import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Origem;
+import bipotheking.net.duora.pareamento.ParDeContas;
+import bipotheking.net.duora.sala.GuardasDeContas;
 import bipotheking.net.duora.voz.dominio.AcaoDaChamada;
 import bipotheking.net.duora.voz.dominio.Chamada;
 import bipotheking.net.duora.voz.dominio.RepositorioDeChamadas;
@@ -250,8 +257,105 @@ public final class NoDeVoz {
         }
         yield Map.of("revertido", false);
       }
+      case "abrirSessao" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        Origem origem = new Origem("127.0.0.1", 0);
+        String token = sessoes.abrir(conta(args, "conta"), origem);
+        SessaoAtiva ativa = sessoes.validar(token, origem).orElseThrow();
+        yield Map.of("token", token, "sessaoId", ativa.id().toString());
+      }
+      case "criarConexao" -> {
+        RepositorioDeConexoes conexoes = contexto.getBean(RepositorioDeConexoes.class);
+        GuardasDeContas guardas = contexto.getBean(GuardasDeContas.class);
+        TransactionTemplate tx = contexto.getBean(TransactionTemplate.class);
+        ContaId a = conta(args, "contaA");
+        ContaId b = conta(args, "contaB");
+        UUID conexaoId =
+            tx.execute(_ -> {
+              guardas.travar(java.util.List.of(a, b));
+              return conexoes.criarOuRetornarAtiva(
+                  UUID.randomUUID(), ParDeContas.de(a, b), null, Instant.now());
+            });
+        yield Map.of("conexaoId", java.util.Objects.requireNonNull(conexaoId).toString());
+      }
+      case "abrirChamadaFachada" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        Chamadas chamadas = contexto.getBean(Chamadas.class);
+        SessaoAtiva ativa =
+            sessoes.validar(args.get("token").asString(), new Origem("127.0.0.1", 0)).orElseThrow();
+        VisaoDaChamada visao =
+            chamadas.abrir(
+                new ContextoDeVoz(
+                    TipoDeContexto.valueOf(args.get("contextoTipo").asString()),
+                    args.get("contextoId").asString()),
+                ativa,
+                uuid(args, "clienteId"));
+        yield serializarVisao(visao);
+      }
+      case "atualizarChamadaFachada" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        Chamadas chamadas = contexto.getBean(Chamadas.class);
+        SessaoAtiva ativa =
+            sessoes.validar(args.get("token").asString(), new Origem("127.0.0.1", 0)).orElseThrow();
+        VisaoDaChamada visao =
+            chamadas.atualizar(
+                uuid(args, "chamadaId"),
+                ativa,
+                uuid(args, "clienteId"),
+                args.get("negociacao").asLong(),
+                AcaoDaChamada.valueOf(args.get("acao").asString()));
+        yield serializarVisao(visao);
+      }
+      case "autorizarSinal" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        Chamadas chamadas = contexto.getBean(Chamadas.class);
+        SessaoAtiva ativa =
+            sessoes.validar(args.get("token").asString(), new Origem("127.0.0.1", 0)).orElseThrow();
+        chamadas.autorizarSinal(
+            uuid(args, "chamadaId"),
+            ativa,
+            uuid(args, "clienteId"),
+            args.get("negociacao").asLong());
+        yield Map.of("autorizado", true);
+      }
+      case "sair" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        sessoes.sair(conta(args, "conta"), args.get("token").asString());
+        yield Map.of("saiu", true);
+      }
+      case "desfazerConexao" -> {
+        Conexoes conexoes = contexto.getBean(Conexoes.class);
+        boolean desfeita = conexoes.desfazer(uuid(args, "conexaoId"), conta(args, "conta"));
+        yield Map.of("desfeita", desfeita);
+      }
+      case "atualChamadaFachada" -> {
+        Sessoes sessoes = contexto.getBean(Sessoes.class);
+        Chamadas chamadas = contexto.getBean(Chamadas.class);
+        SessaoAtiva ativa =
+            sessoes.validar(args.get("token").asString(), new Origem("127.0.0.1", 0)).orElseThrow();
+        var atual = chamadas.atual(ativa, uuid(args, "clienteId"));
+        yield atual.isPresent()
+            ? Map.of("presente", true, "visao", serializarVisao(atual.get()))
+            : Map.of("presente", false);
+      }
       default -> throw new IllegalArgumentException("Operação de teste desconhecida: " + operacao);
     };
+  }
+
+  private static Map<String, Object> serializarVisao(VisaoDaChamada visao) {
+    Map<String, Object> mapa = new LinkedHashMap<>();
+    mapa.put("chamadaId", visao.chamadaId().toString());
+    mapa.put("contextoTipo", visao.contexto().tipo().name());
+    mapa.put("contextoId", visao.contexto().id());
+    mapa.put("estado", visao.estado().name());
+    mapa.put("educado", visao.educado());
+    mapa.put("versao", visao.versao());
+    mapa.put("negociacao", visao.negociacao());
+    visao.toqueAte().ifPresent(t -> mapa.put("toqueAte", t.toString()));
+    mapa.put("participacao", visao.participacao().name());
+    mapa.put("meuMicrofone", visao.meuMicrofone());
+    mapa.put("microfoneDoOutro", visao.microfoneDoOutro());
+    return mapa;
   }
 
   private static Map<String, Object> serializar(Chamada chamada) {
