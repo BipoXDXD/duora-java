@@ -1,10 +1,10 @@
 ---
-versao: 2026-12-01
+versao: 2026-12-04
 ---
 
 # Política de privacidade
 
-Esta política explica quais dados o Duora trata, para quê, por quanto tempo e quais são seus direitos.
+Como o Duora trata seus dados, prazos e direitos.
 
 ## Controlador e contato
 
@@ -25,7 +25,7 @@ escreva para <{{contato}}>.
 - **Sala:** apelidos, assentos, contas autenticadas, reservas, contatos e atividade permitem continuidade entre servidores. Convite reapresentável fica em claro; credencial de assento, só como resumo criptográfico.
 - **Repetição de pedidos:** resposta copiada evita efeitos duplicados; convite privado inclui encontro, código, cenário e vínculo técnico com a conta.
 - **Conexão:** identificadores de conta, sessão e conexão, validade e revogação controlam acesso. Mensagens temporárias não são reenviadas na reconexão.
-- **Chat, imagens, denúncias e bloqueios:** encontro e proteção das pessoas. Voz passa ao vivo, sem gravação.
+- **Chat, imagens, denúncias e bloqueios:** encontro e proteção das pessoas. Conversas entre conexões: texto persistente; avisos/repetições: referências com autorização atual. Voz passa ao vivo, sem gravação.
 - **Avisos no navegador:** opcionais; guardamos endereço de entrega e enviamos só aviso de pessoa compatível esperando, sem nome, foto ou distância.
 
 ## Verificação de idade
@@ -41,7 +41,9 @@ escreva para <{{contato}}>.
 |---|---|
 | Link de entrada | válido 15 minutos; removido 1 dia após vencer |
 | Sessão | validade de 30 dias sem uso; elegível para coleta ao vencer |
-| Mensagens e imagens do chat | 30 dias após o fim do encontro |
+| Mensagens e imagens do chat do encontro | 30 dias após o fim do encontro |
+| Mensagens da conversa entre conexões | enquanto ativa; coleta após 30 dias desfeita. Excluir conta apaga mensagens próprias |
+| Evidência de mensagem denunciada | cópia independente restrita à moderação; 30 dias após resolução. Pendente não expira |
 | E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
 | Chaves de repetição de pedidos | chaves e respostas, inclusive convite e vínculo técnico da conta, elegíveis após 1 dia. Encerramento e exclusão não removem essa cópia |
 | Avisos de tempo real (fila e encontro) | elegíveis após 1 dia. Exclusão remove os da conta excluída, não os do outro destinatário |
@@ -70,9 +72,9 @@ escreva para <{{contato}}>.
 | Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
 
-Chaves, respostas e avisos elegíveis e sessões vencidas são coletados diariamente às 03:30,
+Chaves, respostas, avisos elegíveis e sessões vencidas são coletados diariamente às 03:30,
 horário de São Paulo.
-O replay não verifica idade: pode devolver resposta após um dia enquanto a coleta não removê-la.
+O replay técnico não verifica idade e pode devolver respostas após um dia, enquanto não coletadas. Entre conexões, guarda apenas referências; conteúdo exige sessão/vínculo atuais. Desfazer/bloquear oculta-o; denúncia alheia continua possível até 30 dias após desfazer, sem histórico.
 Recuperar o código não revalida convite consumido ou sala encerrada. Avisos do outro destinatário
 podem conservar encontro e cenário.
 
@@ -118,7 +120,7 @@ O encarregado pelo tratamento de dados pessoais é {{nome-do-encarregado}}. Cont
 
 ## Seus direitos
 
-- O botão Excluir conta, em Minha conta, remove acesso, cadastro e perfil ativos, conteúdo das salas ligadas e suas conexões e avisos quando a exclusão é confirmada. Permanecem registros conforme estes prazos, incluindo marcas técnicas, acessos e respostas de repetição vinculadas à conta; não há eliminação imediata de todas as cópias.
+- O botão Excluir conta, em Minha conta, remove acesso, cadastro e perfil ativos, conteúdo das salas ligadas e suas conexões, mensagens de sua autoria e avisos quando a exclusão é confirmada. Evidências têm prazo próprio e acesso restrito; mensagens alheias seguem o prazo da conversa. Permanecem registros conforme estes prazos, incluindo marcas técnicas, acessos e respostas de repetição vinculadas à conta; não há eliminação imediata de todas as cópias.
 - Para pedir acesso ou correção dos seus dados, escreva para <{{contato}}>.
 
 ## Alterações

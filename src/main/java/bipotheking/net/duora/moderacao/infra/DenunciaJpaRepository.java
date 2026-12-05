@@ -48,4 +48,18 @@ interface DenunciaJpaRepository extends JpaRepository<DenunciaEntity, UUID> {
       @Param("denunciante") UUID denunciante,
       @Param("contextoTipo") String contextoTipo,
       @Param("contextoRef") String contextoRef);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          """
+          update denuncia set situacao = :situacao, resolvida_em = :em, versao = versao + 1
+          where id = :id and situacao = 'PENDENTE' and versao = :versao
+          """,
+      nativeQuery = true)
+  int resolver(
+      @Param("id") UUID id,
+      @Param("situacao") String situacao,
+      @Param("versao") long versao,
+      @Param("em") Instant em);
 }

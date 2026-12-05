@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 class RepositorioDeConexoesJpa implements RepositorioDeConexoes {
@@ -73,6 +75,12 @@ class RepositorioDeConexoesJpa implements RepositorioDeConexoes {
   @Override
   public boolean desfazer(UUID id, ContaId quem, Instant agora) {
     return jpa.desfazer(id, quem.valor(), agora) == 1;
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void travarTodasDaConta(ContaId conta) {
+    jpa.travarTodasDaConta(conta.valor());
   }
 
   @Override

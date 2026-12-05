@@ -27,6 +27,9 @@ public interface RepositorioDeConexoes {
 
   Optional<Conexao> ativaEntreParaAtualizar(ParDeContas par);
 
+  /** Exige A/R herdadas; trava todas as C, inclusive desfeitas, em ordem UUID do PostgreSQL. */
+  void travarTodasDaConta(ContaId conta);
+
   /** Trava todas as linhas ativas em ordem UUID PostgreSQL, antes de publicar eventos. */
   List<Conexao> ativasDaContaParaAtualizar(ContaId conta);
 

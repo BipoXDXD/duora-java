@@ -34,6 +34,8 @@ class ConexaoAoExcluirConta implements AoExcluirConta {
 
   @Override
   public void excluir(ContaId conta) {
+    // A coleta não adquire A: também as fontes já desfeitas precisam de C antes dos eventos/D.
+    conexoes.travarTodasDaConta(conta);
     List<Conexao> ativas = conexoes.ativasDaContaParaAtualizar(conta);
     Instant agora = relogio.instant();
     int revogadas = conexoes.desfazerTodasDaConta(conta, agora);

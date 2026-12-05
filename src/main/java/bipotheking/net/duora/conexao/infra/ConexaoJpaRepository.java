@@ -86,6 +86,15 @@ interface ConexaoJpaRepository extends JpaRepository<ConexaoEntity, UUID> {
       nativeQuery = true)
   List<ConexaoEntity> ativasDaContaParaAtualizar(@Param("conta") UUID conta);
 
+  @Query(
+      value =
+          """
+          select id from conexao where :conta in (conta_menor, conta_maior)
+          order by id for update
+          """,
+      nativeQuery = true)
+  List<UUID> travarTodasDaConta(@Param("conta") UUID conta);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       value =

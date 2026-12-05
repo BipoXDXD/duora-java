@@ -15,6 +15,7 @@ import bipotheking.net.duora.sala.GuardasDeContas;
 import bipotheking.net.duora.texto.TextoDeUsuario;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,6 +51,7 @@ public class Denuncias {
   private final GuardasDeContas guardas;
   private final AberturaDeEncontro abertura;
   private final ObjectProvider<GuardasDaModeracao> guardasDaModeracao;
+  private final EvidenciasDeMensagemConexao evidencias;
 
   Denuncias(
       RepositorioDeDenuncias repositorio,
@@ -66,7 +68,8 @@ public class Denuncias {
       TransactionTemplate transacao,
       GuardasDeContas guardas,
       AberturaDeEncontro abertura,
-      ObjectProvider<GuardasDaModeracao> guardasDaModeracao) {
+      ObjectProvider<GuardasDaModeracao> guardasDaModeracao,
+      EvidenciasDeMensagemConexao evidencias) {
     this.repositorio = repositorio;
     this.resolvedores =
         resolvedores.stream()
@@ -84,6 +87,7 @@ public class Denuncias {
     this.guardas = guardas;
     this.abertura = abertura;
     this.guardasDaModeracao = guardasDaModeracao;
+    this.evidencias = evidencias;
   }
 
   public UUID denunciar(
@@ -141,7 +145,10 @@ public class Denuncias {
 
   private UUID persistirComEfeitos(NovaDenuncia nova, Optional<String> encontroId) {
     guardasDaModeracao.getObject().travarPar(ParDeContas.de(nova.denunciante(), nova.denunciado()));
-    UUID id = repositorio.registrarSeInexistente(geradorDeIds.novo(), nova, relogio.instant());
+    Instant agora = relogio.instant();
+    Optional<SnapshotDeMensagem> snapshot = prepararSnapshot(nova, agora);
+    UUID id = repositorio.registrarSeInexistente(geradorDeIds.novo(), nova, agora);
+    snapshot.ifPresent(copia -> evidencias.vincular(id, copia));
     vetos.vetar(ParDeContas.de(nova.denunciante(), nova.denunciado()), MotivoVeto.DENUNCIA);
     if (nova.contexto().tipo() == TipoDeContextoDenuncia.IMAGEM_ENCONTRO) {
       UUID imagemId = UUID.fromString(nova.contexto().referencia());
@@ -155,6 +162,26 @@ public class Denuncias {
             id, nova.denunciante(), nova.denunciado(), nova.motivo(), nova.contexto()));
     encontroId.ifPresent(eid -> registrarDecisaoAutomatica(eid, nova.denunciante()));
     return id;
+  }
+
+  private Optional<SnapshotDeMensagem> prepararSnapshot(NovaDenuncia nova, Instant agora) {
+    if (nova.contexto().tipo() != TipoDeContextoDenuncia.MENSAGEM_CONEXAO) {
+      return Optional.empty();
+    }
+    ResolvedorDeContexto resolvedor = resolvedores.get(TipoDeContextoDenuncia.MENSAGEM_CONEXAO);
+    if (resolvedor == null) {
+      throw CodigoModeracao.CONTEXTO_INEXISTENTE.erro();
+    }
+    ContextoResolvido atual =
+        resolvedor
+            .resolver(nova.denunciante(), nova.contexto().referencia())
+            .orElseThrow(CodigoModeracao.CONTEXTO_INEXISTENTE::erro);
+    if (!atual.outro().equals(nova.denunciado())) {
+      throw CodigoModeracao.CONTEXTO_INEXISTENTE.erro();
+    }
+    return Optional.of(
+        evidencias.preparar(
+            nova.denunciante(), UUID.fromString(nova.contexto().referencia()), agora));
   }
 
   private void registrarDecisaoAutomatica(String encontroId, ContaId quem) {
