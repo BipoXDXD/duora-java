@@ -31,6 +31,13 @@ export const CAMINHOS_DA_CASCA = [
   "/encontrar/convite",
   "/conexoes",
   "/convite",
+  "/admin",
+  "/admin/denuncias",
+  "/admin/fotos",
+  "/admin/denuncias-publicas",
+  "/admin/recursos",
+  "/admin/casos",
+  "/admin/auditoria",
 ] as const;
 
 export type CaminhoDaCasca = (typeof CAMINHOS_DA_CASCA)[number];
@@ -39,4 +46,4 @@ export type CaminhoDaCasca = (typeof CAMINHOS_DA_CASCA)[number];
  * Prefixos de rotas da casca com um segmento variável depois (o id da conta no perfil de outra
  * pessoa); o back espelha a lista em web/RotasDoSpa.PREFIXOS.
  */
-export const PREFIXOS_DA_CASCA = ["/perfis/", "/encontros/", "/conexoes/"] as const;
+export const PREFIXOS_DA_CASCA = ["/perfis/", "/encontros/", "/conexoes/", "/admin/"] as const;

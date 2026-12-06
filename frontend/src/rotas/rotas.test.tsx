@@ -114,8 +114,10 @@ function caminhosDasRotas(rotas: RouteObject[], pai = ""): string[] {
     if (rota.path === "*") {
       return [];
     }
-    const caminho = rota.index === true ? pai : `${pai}/${rota.path ?? ""}`;
-    return rota.children === undefined ? [caminho] : caminhosDasRotas(rota.children, caminho);
+    const base = rota.path === "/" ? "" : (rota.path ?? "");
+    const caminho = rota.index === true ? pai : base.startsWith("/") ? base : `${pai}/${base}`;
+    const proximoPai = rota.path === "/" ? "" : caminho;
+    return rota.children === undefined ? [caminho] : caminhosDasRotas(rota.children, proximoPai);
   });
 }
 
@@ -161,13 +163,51 @@ function abrirEm(caminho: string): void {
 
 describe("criarRotas", () => {
   it("caminhosDaCascaSaoOsDasRotas", () => {
-    const [raiz] = rotasDaCasca("/entrar");
-    const caminhos = caminhosDasRotas(raiz?.children ?? []);
+    const rotas = rotasDaCasca("/entrar");
+    const caminhos = caminhosDasRotas(rotas);
 
     expect(caminhos.filter((caminho) => !caminho.includes(":"))).toEqual([...CAMINHOS_DA_CASCA]);
     expect([
-      ...new Set(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))),
+      ...new Set(
+        caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/^(\/[^/]+\/).*$/, "$1")),
+      ),
     ]).toEqual([...PREFIXOS_DA_CASCA]);
+  });
+
+  it("adminCarregaLazyEPassaParametroDaRota", async () => {
+    responderAPI({
+      "/api/admin/eu": { admin: true },
+      "/api/admin/denuncias/den-123": {
+        id: "den-123",
+        motivo: "ASSEDIO",
+        severidade: "P1",
+        origem: "PESSOA",
+        detalhe: null,
+        denunciadoApelido: "Bia",
+        denunciadoFotoBorrada: null,
+        denuncianteApelido: "Ana",
+        situacaoDoDenunciado: "ATIVA",
+        outrasPendentesContraODenunciado: 0,
+        criadaEm: "2026-12-06T00:00:00Z",
+        prazo: "2026-12-06T12:00:00Z",
+        vencida: false,
+        clipeDuracaoMs: null,
+        conteudo: { disponivel: true, contexto: "ENCONTRO", cenario: null, itens: [] },
+      },
+    });
+
+    abrirEm("/admin/denuncias/den-123");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Análise da denúncia" })).toBeInTheDocument();
+    expect(await screen.findByText("Bia")).toBeInTheDocument();
+  });
+
+  it("verificacaoParaAdminRecarregaODocumento", async () => {
+    const resposta = await redirectDe(carregar(filha(rotasDaCasca(CAMINHO_DA_VERIFICACAO), "admin"), "/admin"));
+
+    expect(resposta.status).toBe(302);
+    expect(resposta.headers.get("Location")).toBe("/admin");
+    expect(resposta.headers.get(RECARGA_DO_DOCUMENTO)).toBe("true");
   });
 
   it("encontrarAnonimoVaiParaEntrar", async () => {
