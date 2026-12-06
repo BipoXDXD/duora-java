@@ -629,13 +629,7 @@ class ColetaDeCortesDeVozTest extends BancoDeTeste {
   }
 
   private Connection abrirConexaoComWatchdog() throws Exception {
-    Connection conn = dataSource.getConnection();
-    conn.setAutoCommit(false);
-    try (var st = conn.createStatement()) {
-      st.execute("set local lock_timeout = '5s'");
-      st.execute("set local statement_timeout = '12s'");
-    }
-    return conn;
+    return ConexoesDeTravaDeVoz.abrirComWatchdog(dataSource);
   }
 
   private void travarGuardaConta(Connection conn, ContaId conta) throws Exception {
