@@ -25,6 +25,7 @@ export interface PropsDoChatDoEncontro {
   imagens?: VisaoImagens | null;
   aoAtualizarConsentimento?: (novo: ConsentimentoImagens) => void;
   aoDenunciarImagem?: (imagemId: string) => void;
+  aoDenunciarMensagem?: (mensagemId: string) => void;
   aoReceberMensagem?: (mensagem: MensagemDoEncontro) => void;
 }
 
@@ -70,13 +71,19 @@ export function ChatDoEncontro({
   imagens = null,
   aoAtualizarConsentimento,
   aoDenunciarImagem,
+  aoDenunciarMensagem,
   aoReceberMensagem,
 }: PropsDoChatDoEncontro): ReactElement {
   const [mensagens, definirMensagens] = useState<MensagemDoEncontro[]>([]);
   const [texto, definirTexto] = useState("");
   const [enviando, definirEnviando] = useState(false);
   const [erro, definirErro] = useState<string | null>(null);
-  const [linkAberto, definirLinkAberto] = useState<{ url: string; dominio: string } | null>(null);
+  const [linkAberto, definirLinkAberto] = useState<{
+    url: string;
+    dominio: string;
+    mensagemId: string;
+    minha: boolean;
+  } | null>(null);
 
   const maiorSeqRef = useRef(0);
   const reconexaoControladorRef = useRef<AbortController | null>(null);
@@ -207,7 +214,7 @@ export function ChatDoEncontro({
                 <MensagemComLinks
                   segmentos={mensagem.segmentos}
                   aoClicarLink={(link) => {
-                    definirLinkAberto(link);
+                    definirLinkAberto({ ...link, mensagemId: mensagem.id, minha: mensagem.minha });
                   }}
                 />
               )}
@@ -269,6 +276,15 @@ export function ChatDoEncontro({
         aoFechar={() => {
           definirLinkAberto(null);
         }}
+        aoDenunciarLink={
+          aoDenunciarMensagem !== undefined && linkAberto !== null && !linkAberto.minha
+            ? () => {
+                const mensagemId = linkAberto.mensagemId;
+                definirLinkAberto(null);
+                aoDenunciarMensagem(mensagemId);
+              }
+            : undefined
+        }
       />
     </section>
   );

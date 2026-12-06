@@ -1,7 +1,9 @@
 import { type Ref, useCallback, useEffect, useRef, useState } from "react";
 import { apiDoEncontro, type ApiDoCenario, ErroApi } from "../api/cliente";
+import { lerDetalhesContaIndisponivel } from "../api/http";
 import { criarPolling as criarPollingPadrao, type GanchosDoPolling, type Polling } from "../api/polling";
 import type { CenarioFront } from "../cenario/tipos";
+import { guardarContaIndisponivel } from "../conta/estadoIndisponivel";
 import type { Visao } from "../dominio/visao";
 import { canal, type Canal } from "../eventos/canal";
 import { useEvento } from "../eventos/useEvento";
@@ -352,6 +354,18 @@ export function useEncontro({
       if (encerrado !== null) {
         navegarRef.current(destinoDoEncerramento(encerrado, parceiroRef.current));
       }
+    },
+    canalEventos,
+  );
+
+  useEvento<unknown>(
+    "moderacao.conta",
+    (dados) => {
+      const detalhes = lerDetalhesContaIndisponivel(dados);
+      canalEventos.encerrar?.();
+      sessao.parar();
+      guardarContaIndisponivel(detalhes);
+      navegarRef.current("/conta/indisponivel");
     },
     canalEventos,
   );

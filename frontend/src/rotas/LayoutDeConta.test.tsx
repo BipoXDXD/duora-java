@@ -3,8 +3,10 @@ import { act, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conta } from "../api/estadoDaConta";
+import type { Canal } from "../eventos/canal";
 import { renovarAvisos } from "../notificacao/avisos";
 import { LayoutDeConta } from "./LayoutDeConta";
+import { ContaIndisponivelRota } from "./RotasDeContaIndisponivel";
 
 vi.mock("../notificacao/avisos", () => ({ renovarAvisos: vi.fn() }));
 
@@ -23,9 +25,39 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(renovarAvisos).mockReset();
   vi.unstubAllGlobals();
+  sessionStorage.clear();
 });
 
-function renderizar(conta: Conta | null) {
+function canalFalso() {
+  const assinantes = new Map<string, Set<(dados: unknown) => void>>();
+  const encerrar = vi.fn();
+  const canal: Canal = {
+    assinar: (nome, fn) => {
+      const conjunto = assinantes.get(nome) ?? new Set();
+      conjunto.add(fn as (dados: unknown) => void);
+      assinantes.set(nome, conjunto);
+      return () => {
+        conjunto.delete(fn as (dados: unknown) => void);
+      };
+    },
+    aoReconectar: () => () => undefined,
+    aoMudarEstado: () => () => undefined,
+    estado: () => "conectado",
+    retomar: () => undefined,
+    encerrar,
+  };
+  return {
+    canal,
+    encerrar,
+    emitir: (nome: string, dados: unknown) => {
+      for (const fn of [...(assinantes.get(nome) ?? [])]) {
+        fn(dados);
+      }
+    },
+  };
+}
+
+function renderizar(conta: Conta | null, canalEventos?: Canal) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (conta !== null) {
     cliente.setQueryData(["conta"], conta);
@@ -34,10 +66,11 @@ function renderizar(conta: Conta | null) {
     [
       {
         path: "/",
-        Component: LayoutDeConta,
+        element: <LayoutDeConta canalEventos={canalEventos} />,
         children: [
           { path: "conta", element: <h1>Minha conta</h1> },
           { path: "perfil", element: <h1>Meu perfil</h1> },
+          { path: "conta/indisponivel", Component: ContaIndisponivelRota },
         ],
       },
     ],
@@ -82,5 +115,22 @@ describe("LayoutDeConta", () => {
     await vi.waitFor(() => {
       expect(renovarAvisos).toHaveBeenCalledOnce();
     });
+  });
+
+  it("eventoModeracaoContaFechaCanalENavegaParaContaIndisponivel", async () => {
+    const falso = canalFalso();
+    const { cliente, roteador } = renderizar(ATIVA, falso.canal);
+    await screen.findByRole("heading", { name: "Minha conta" });
+
+    act(() => {
+      falso.emitir("moderacao.conta", { situacao: "BANIDA", motivo: "Spam ou tentativa de golpe." });
+    });
+
+    expect(falso.encerrar).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta indisponível" })).toBeInTheDocument();
+    expect(screen.getByText("Sua conta foi encerrada por violar os termos de uso.")).toBeInTheDocument();
+    expect(screen.getByText("Motivo: Spam ou tentativa de golpe.")).toBeInTheDocument();
+    expect(roteador.state.location.pathname).toBe("/conta/indisponivel");
+    expect(cliente.getQueryData(["conta"])).toBeUndefined();
   });
 });

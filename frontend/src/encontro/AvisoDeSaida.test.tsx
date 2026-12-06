@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AvisoDeSaida } from "./AvisoDeSaida";
 
 function Cenario(): ReactElement {
@@ -91,5 +91,42 @@ describe("AvisoDeSaida", () => {
     const dialogo = screen.getByRole("dialog", { name: "Você vai sair do Duora" });
     expect(within(dialogo).getByRole("button", { name: "Voltar" })).toBeVisible();
     expect(within(dialogo).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("denunciarLinkFechaAvisoEInvocaCallback", async () => {
+    const usuario = userEvent.setup();
+    const aoDenunciarLink = vi.fn();
+    function CenarioComDenuncia(): ReactElement {
+      const [link, definirLink] = useState<{ url: string; dominio: string } | null>(null);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              definirLink({ url: "https://golpe.example/x", dominio: "golpe.example" });
+            }}
+          >
+            Abrir link
+          </button>
+          <AvisoDeSaida
+            link={link}
+            aoFechar={() => {
+              definirLink(null);
+            }}
+            aoDenunciarLink={aoDenunciarLink}
+          />
+        </>
+      );
+    }
+    render(<CenarioComDenuncia />);
+
+    await usuario.click(screen.getByRole("button", { name: "Abrir link" }));
+    const dialogo = screen.getByRole("dialog", { name: "Você vai sair do Duora" });
+    const botaoDenunciar = within(dialogo).getByRole("button", { name: "Denunciar link" });
+    expect(botaoDenunciar).toBeVisible();
+
+    await usuario.click(botaoDenunciar);
+    expect(aoDenunciarLink).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

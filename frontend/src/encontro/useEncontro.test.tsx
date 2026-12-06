@@ -11,6 +11,7 @@ function canalControlavel(estadoInicial: EstadoDaConexao = "conectado") {
   const assinantes = new Map<string, Set<(dados: unknown) => void>>();
   const mudancas = new Set<() => void>();
   const reconexoes = new Set<() => void>();
+  const encerrar = vi.fn();
 
   const canal: Canal = {
     assinar: (nome, fn) => {
@@ -35,10 +36,12 @@ function canalControlavel(estadoInicial: EstadoDaConexao = "conectado") {
     },
     estado: () => estado,
     retomar: () => undefined,
+    encerrar,
   };
 
   return {
     canal,
+    encerrar,
     emitir: (nome: string, dados: unknown) => {
       for (const fn of assinantes.get(nome) ?? []) {
         fn(dados);
@@ -251,5 +254,24 @@ describe("useEncontro", () => {
       emitir("encontro.encerrado", { encontroId: "enc-1", motivo: "ACORDO", decisao: true });
     });
     expect(aoNavegar).toHaveBeenCalledWith("/encontros/enc-1/decisao?par=Bia");
+  });
+
+  it("eventoModeracaoContaFechaCanalENavegaParaContaIndisponivel", async () => {
+    const api = apiFalsa({ naoMudou: false, visao: visaoBase(1), etag: '"e1"' });
+    const { canal, emitir, encerrar } = canalControlavel("conectado");
+    const aoNavegar = vi.fn();
+    sessionStorage.clear();
+
+    render(<Harness api={api} canalEventos={canal} aoNavegar={aoNavegar} />);
+    expect(await screen.findByTestId("versao")).toHaveTextContent(/^1$/);
+
+    act(() => {
+      emitir("moderacao.conta", { situacao: "SUSPENSA" });
+    });
+
+    expect(encerrar).toHaveBeenCalledOnce();
+    expect(aoNavegar).toHaveBeenCalledWith("/conta/indisponivel");
+    expect(sessionStorage.getItem("duora:conta-indisponivel")).toBe(JSON.stringify({ situacao: "SUSPENSA" }));
+    sessionStorage.clear();
   });
 });

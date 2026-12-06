@@ -7,6 +7,7 @@ import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
 export interface PropsDenunciarDialogo {
   aberto: boolean;
   contexto: ContextoDenuncia;
+  motivoInicial?: MotivoDenuncia;
   clipe?: ClipeDeVoz;
   aoRegistrar?: () => void;
   aoConcluir?: () => void;
@@ -36,6 +37,7 @@ function ConteudoDenuncia({
   idDoTexto,
   cancelarRef,
   contexto,
+  motivoInicial,
   clipe,
   aoRegistrar,
   aoConcluir,
@@ -44,12 +46,13 @@ function ConteudoDenuncia({
   idDoTexto: string;
   cancelarRef: RefObject<HTMLButtonElement | null>;
   contexto: ContextoDenuncia;
+  motivoInicial?: MotivoDenuncia;
   clipe?: ClipeDeVoz;
   aoRegistrar?: () => void;
   aoConcluir?: () => void;
   aoCancelar: () => void;
 }): ReactElement {
-  const [motivo, definirMotivo] = useState<MotivoDenuncia | null>(null);
+  const [motivo, definirMotivo] = useState<MotivoDenuncia | null>(motivoInicial ?? null);
   const [detalhe, definirDetalhe] = useState("");
   const [enviarAudio, definirEnviarAudio] = useState(false);
   const [enviando, definirEnviando] = useState(false);
@@ -309,6 +312,7 @@ function ConteudoDenuncia({
 export function DenunciarDialogo({
   aberto,
   contexto,
+  motivoInicial,
   clipe,
   aoRegistrar,
   aoConcluir,
@@ -374,6 +378,7 @@ export function DenunciarDialogo({
           idDoTexto={idDoTexto}
           cancelarRef={cancelarRef}
           contexto={contexto}
+          motivoInicial={motivoInicial}
           clipe={clipe}
           aoRegistrar={aoRegistrar}
           aoConcluir={aoConcluir}

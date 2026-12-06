@@ -4,6 +4,7 @@ import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM } from "../componentes/esti
 export interface PropsAvisoDeSaida {
   link: { url: string; dominio: string } | null;
   aoFechar: () => void;
+  aoDenunciarLink?: () => void;
 }
 
 function urlSegura(url: string): string | null {
@@ -11,7 +12,7 @@ function urlSegura(url: string): string | null {
 }
 
 /** Confirmação antes de abrir um link externo enviado no chat, sem prévia nem navegação automática. */
-export function AvisoDeSaida({ link, aoFechar }: PropsAvisoDeSaida): ReactElement {
+export function AvisoDeSaida({ link, aoFechar, aoDenunciarLink }: PropsAvisoDeSaida): ReactElement {
   const dialogo = useRef<HTMLDialogElement>(null);
   const voltar = useRef<HTMLButtonElement>(null);
   const origem = useRef<HTMLElement | null>(null);
@@ -79,6 +80,18 @@ export function AvisoDeSaida({ link, aoFechar }: PropsAvisoDeSaida): ReactElemen
             <button ref={voltar} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={aoFechar}>
               Voltar
             </button>
+            {aoDenunciarLink !== undefined && (
+              <button
+                type="button"
+                className={BOTAO_SECUNDARIO_SEM_MARGEM}
+                onClick={() => {
+                  aoFechar();
+                  aoDenunciarLink();
+                }}
+              >
+                Denunciar link
+              </button>
+            )}
             {destino !== null && (
               <a
                 href={destino}

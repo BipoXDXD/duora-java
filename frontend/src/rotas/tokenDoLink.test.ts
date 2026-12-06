@@ -36,4 +36,11 @@ describe("lerTokenDoLink", () => {
     expect(lerTokenDoLink(local, historia)).toBeNull();
     expect(replaceState).not.toHaveBeenCalled();
   });
+
+  it("noRecursoLeOTokenELimpaAUrl", () => {
+    const { local, historia, replaceState } = enderecoCom("/recurso", "#t=rec-123");
+
+    expect(lerTokenDoLink(local, historia)).toBe("rec-123");
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/recurso");
+  });
 });

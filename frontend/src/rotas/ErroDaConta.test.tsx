@@ -66,4 +66,41 @@ describe("ErroDaConta", () => {
 
     expect(await screen.findByRole("heading", { name: "Tela aberta" })).toBeInTheDocument();
   });
+
+  it("contaSuspensaMostraTextoDeSuspensaoSemLinksProtegidos", async () => {
+    renderizarComLoader(() => {
+      throw new ErroHttp({
+        status: 403,
+        codigo: "CONTA_INDISPONIVEL",
+        mensagem: "Esta conta não está disponível.",
+        corpo: { codigo: "CONTA_INDISPONIVEL", situacao: "SUSPENSA" },
+      });
+    });
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta indisponível" })).toBeInTheDocument();
+    expect(screen.getByText("Sua conta está suspensa enquanto analisamos uma denúncia.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voltar ao terraço" })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("link", { name: /perfil|encontrar|conex/i })).not.toBeInTheDocument();
+  });
+
+  it("contaBanidaComMotivoMostraTextoDeBanimentoEMotivo", async () => {
+    renderizarComLoader(() => {
+      throw new ErroHttp({
+        status: 403,
+        codigo: "CONTA_INDISPONIVEL",
+        mensagem: "Esta conta não está disponível.",
+        corpo: {
+          codigo: "CONTA_INDISPONIVEL",
+          situacao: "BANIDA",
+          motivo: "Spam ou tentativa de golpe.",
+        },
+      });
+    });
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta indisponível" })).toBeInTheDocument();
+    expect(screen.getByText("Sua conta foi encerrada por violar os termos de uso.")).toBeInTheDocument();
+    expect(screen.getByText("Motivo: Spam ou tentativa de golpe.")).toBeInTheDocument();
+    expect(screen.getByText("Enviamos ao seu e-mail um link para pedir revisão.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voltar ao terraço" })).toHaveAttribute("href", "/");
+  });
 });

@@ -276,6 +276,8 @@ describe("montarCasca", () => {
   });
 
   it.each([
+    ["/conta/indisponivel", "Conta indisponível"],
+    ["/recurso", "Pedir revisão"],
     ["/denunciar", "Denunciar um problema"],
     ["/encarregado", "Encarregado de dados"],
   ])("%s abre a tela pública sem conta", async (caminho, titulo) => {
