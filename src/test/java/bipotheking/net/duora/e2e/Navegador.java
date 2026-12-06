@@ -71,7 +71,8 @@ final class Navegador {
             opcoes.setFirefoxUserPrefs(
                 Map.of(
                     "media.navigator.streams.fake", true,
-                    "media.navigator.permission.disabled", true));
+                    "media.navigator.permission.disabled", true,
+                    "media.autoplay.default", 0));
         default -> {
           // WebKit não oferece captura simulada declarada; mantém execução limpa sem flags globais.
         }

@@ -8,6 +8,7 @@ import {
   mensagemDaConexao,
   urlDoPedido,
 } from "../teste/conexao";
+import type { Canal, EstadoDaConexao } from "../eventos/canal";
 import { useConversa } from "./useConversa";
 
 afterEach(() => {
@@ -297,5 +298,63 @@ describe("useConversa", () => {
     await act(() => Promise.resolve(responder?.(jsonDaConexao({ mensagens: [mensagemDaConexao(2)] }))));
     expect(sinal?.aborted).toBe(true);
     expect(ambiente.cliente.getQueryData(["conexoes", CONEXAO_ID, "mensagens"])).toBeUndefined();
+  });
+
+  it("recuperaMensagensPerdidasNaPrimeiraAberturaDoCanal", async () => {
+    const ambiente = ambienteDaConexao();
+    const base = canalDaConexao();
+    const ouvintesEstado = new Set<() => void>();
+    let estadoAtual: EstadoDaConexao = "conectando";
+    const eventosDeAbertura: Canal = {
+      ...base.canal,
+      estado: () => estadoAtual,
+      aoMudarEstado: (fn) => {
+        ouvintesEstado.add(fn);
+        return () => {
+          ouvintesEstado.delete(fn);
+        };
+      },
+    };
+    const emitirEstado = (novo: EstadoDaConexao) => {
+      estadoAtual = novo;
+      for (const fn of ouvintesEstado) fn();
+    };
+    const chamadasDepois: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((entrada) => {
+      const url = urlDoPedido(entrada);
+      if (!url.includes("depois=")) {
+        return Promise.resolve(jsonDaConexao({ mensagens: [] }));
+      }
+      chamadasDepois.push(url);
+      return Promise.resolve(
+        jsonDaConexao({
+          mensagens: chamadasDepois.length === 1 ? [mensagemDaConexao(2)] : [],
+        }),
+      );
+    });
+    const { result } = renderHook(() => useConversa(CONEXAO_ID, eventosDeAbertura), { wrapper: ambiente.wrapper });
+    await waitFor(() => {
+      expect(result.current.carregando).toBe(false);
+    });
+    expect(result.current.mensagens).toHaveLength(0);
+    expect(chamadasDepois).toHaveLength(0);
+
+    act(() => {
+      emitirEstado("conectado");
+    });
+    await waitFor(() => {
+      expect(result.current.mensagens.map((m) => m.seq)).toEqual([2]);
+    });
+    expect(chamadasDepois).toEqual([
+      `/api/conexoes/${CONEXAO_ID}/mensagens?depois=0`,
+      `/api/conexoes/${CONEXAO_ID}/mensagens?depois=2`,
+    ]);
+
+    // Nova notificação de estado "conectado" sem desconexão não duplica GET adicional.
+    act(() => {
+      emitirEstado("conectado");
+    });
+    await Promise.resolve();
+    expect(chamadasDepois).toHaveLength(2);
   });
 });
