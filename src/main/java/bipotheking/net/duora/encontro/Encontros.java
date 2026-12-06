@@ -520,6 +520,10 @@ class Encontros {
     return encontrosRepo.porId(id).map(this::toResumo);
   }
 
+  Optional<String> cenarioNome(String id) {
+    return encontrosRepo.porId(id).map(g -> cenario(g.cenarioId()).nome());
+  }
+
   private ConsultaDeEncontros.EncontroResumo toResumo(EncontroGravado gravado) {
     List<ContaId> participantes =
         gravado.retrato().participantes().values().stream()

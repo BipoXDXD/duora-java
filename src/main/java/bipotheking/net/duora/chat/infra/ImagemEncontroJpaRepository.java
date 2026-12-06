@@ -26,6 +26,10 @@ interface ImagemEncontroJpaRepository extends JpaRepository<ImagemEncontroEntity
   List<UUID> idsExpiradasEmLote(@Param("limite") OffsetDateTime limite);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(value = "delete from imagem_encontro where id = :id", nativeQuery = true)
+  int apagarPorId(@Param("id") UUID id);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(value = "delete from imagem_encontro where id in (:ids)", nativeQuery = true)
   int apagarPorIds(@Param("ids") Collection<UUID> ids);
 

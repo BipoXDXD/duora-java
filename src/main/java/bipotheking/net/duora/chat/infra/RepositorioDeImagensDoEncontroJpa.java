@@ -66,6 +66,11 @@ class RepositorioDeImagensDoEncontroJpa implements RepositorioDeImagensDoEncontr
   }
 
   @Override
+  public void apagarPorId(UUID id) {
+    imagens.apagarPorId(id);
+  }
+
+  @Override
   public List<UUID> apagarPorAutor(ContaId autor) {
     List<UUID> ids = imagens.idsPorAutor(autor.valor());
     if (!ids.isEmpty()) {
