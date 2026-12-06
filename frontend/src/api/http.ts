@@ -60,27 +60,6 @@ export interface RespostaHttp {
   dados: unknown;
 }
 
-export type SituacaoContaIndisponivel = "SUSPENSA" | "BANIDA";
-
-export interface DetalhesContaIndisponivel {
-  situacao?: SituacaoContaIndisponivel;
-  motivo?: string;
-}
-
-/** Lê `situacao` e `motivo` do corpo de um 403 `CONTA_INDISPONIVEL` (ou evento SSE) sem usar `any`. */
-export function lerDetalhesContaIndisponivel(dados: unknown): DetalhesContaIndisponivel {
-  if (typeof dados !== "object" || dados === null) {
-    return {};
-  }
-  const campos = dados as Record<string, unknown>;
-  const situacao = campos.situacao === "SUSPENSA" || campos.situacao === "BANIDA" ? campos.situacao : undefined;
-  const motivo = typeof campos.motivo === "string" && campos.motivo.trim() !== "" ? campos.motivo : undefined;
-  return {
-    ...(situacao !== undefined ? { situacao } : {}),
-    ...(motivo !== undefined ? { motivo } : {}),
-  };
-}
-
 /** Campos do application/problem+json do servidor; faltam quando o erro não vem dele. */
 interface CorpoDeErro {
   codigo?: unknown;

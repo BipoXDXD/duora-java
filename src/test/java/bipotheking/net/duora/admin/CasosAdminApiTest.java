@@ -77,7 +77,9 @@ class CasosAdminApiTest extends BancoDeTeste {
     UUID imagemId = UUID.randomUUID();
     imagens.add(imagemId);
 
-    jdbc.sql("insert into encontro (id, cenario_id, iniciado_em) values (:id, 'terraco', :em)")
+    jdbc.sql(
+            "insert into encontro (id, origem, cenario_id, versao, estado, aberto_em)"
+                + " values (:id, 'PUBLICO', 'terraco', 0, '{}'::jsonb, :em)")
         .param("id", encontroId)
         .param("em", relogio.instant().atOffset(ZoneOffset.UTC))
         .update();

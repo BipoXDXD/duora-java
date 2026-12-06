@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ErroHttp, lerDetalhesContaIndisponivel, novaChaveDeIdempotencia, requisitarHttp } from "./http";
+import { lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
+import { ErroHttp, novaChaveDeIdempotencia, requisitarHttp } from "./http";
 
 const CHAVE = /^[A-Za-z0-9-]{8,64}$/;
 

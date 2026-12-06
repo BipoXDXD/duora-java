@@ -101,7 +101,7 @@ class DecisoesAdminApiTest extends BancoDeTeste {
                 .header(MesmaOrigem.CABECALHO, "1")
                 .cookie(cookie(admin))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"nota\":\"x\u0000y\"}"))
+                .content("{\"nota\":\"x\\u0000y\"}"))
         .andExpect(status().isUnprocessableContent())
         .andExpect(jsonPath("$.codigo").value("NOTA_INVALIDA"));
   }

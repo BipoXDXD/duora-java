@@ -1,10 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+import { lazy, Suspense, type ReactElement } from "react";
 import { useRevalidator, useRouteError } from "react-router";
-import { ErroHttp, lerDetalhesContaIndisponivel } from "../api/http";
+import { ErroHttp } from "../api/http";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, TITULO_DA_CASCA } from "../componentes/estilos";
-import { ContaIndisponivelTela } from "../conta/ContaIndisponivelTela";
+import { lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import { CONFIRMAR, ERRO_DA_CONTA } from "../telas/conta/textos";
+
+const ContaIndisponivelTela = lazy(() =>
+  import("../conta/ContaIndisponivelTela").then((m) => ({ default: m.ContaIndisponivelTela })),
+);
 import { consultaDasVersoesLegais } from "./consultas";
 import { MolduraDeConta } from "./LayoutDeConta";
 
@@ -29,13 +33,15 @@ export function ErroDaConta(): ReactElement {
     const { situacao, motivo } = lerDetalhesContaIndisponivel(erro.corpo);
     return (
       <MolduraDeConta>
-        <ContaIndisponivelTela
-          situacao={situacao}
-          motivo={motivo}
-          mensagemFallback={erro.mensagem ?? CONFIRMAR.contaIndisponivel}
-          contato={versoes.data?.contato ?? null}
-          deErro
-        />
+        <Suspense fallback={<p className={PARAGRAFO}>{erro.mensagem ?? CONFIRMAR.contaIndisponivel}</p>}>
+          <ContaIndisponivelTela
+            situacao={situacao}
+            motivo={motivo}
+            mensagemFallback={erro.mensagem ?? CONFIRMAR.contaIndisponivel}
+            contato={versoes.data?.contato ?? null}
+            deErro
+          />
+        </Suspense>
       </MolduraDeConta>
     );
   }

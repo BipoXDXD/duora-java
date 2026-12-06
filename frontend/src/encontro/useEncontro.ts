@@ -1,9 +1,8 @@
 import { type Ref, useCallback, useEffect, useRef, useState } from "react";
 import { apiDoEncontro, type ApiDoCenario, ErroApi } from "../api/cliente";
-import { lerDetalhesContaIndisponivel } from "../api/http";
 import { criarPolling as criarPollingPadrao, type GanchosDoPolling, type Polling } from "../api/polling";
 import type { CenarioFront } from "../cenario/tipos";
-import { guardarContaIndisponivel } from "../conta/estadoIndisponivel";
+import { guardarContaIndisponivel, lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import type { Visao } from "../dominio/visao";
 import { canal, type Canal } from "../eventos/canal";
 import { useEvento } from "../eventos/useEvento";

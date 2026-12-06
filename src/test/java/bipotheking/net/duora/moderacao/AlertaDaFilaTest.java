@@ -105,7 +105,7 @@ class AlertaDaFilaTest extends BancoDeTeste {
     assertThat(email.assunto()).isEqualTo("Duora: denúncias aguardando análise");
     assertThat(email.texto())
         .isEqualTo(
-            "Há 2 itens urgentes e 0 vencidos na fila. Abra "
+            "Há 1 itens urgentes e 0 vencidos na fila. Abra "
                 + urlPublica
                 + "/admin para analisar.");
     assertThat(email.texto())

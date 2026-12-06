@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import type { SituacaoContaIndisponivel } from "../api/http";
 import { obterVersoesLegais } from "../api/legal";
 import { FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA } from "../componentes/estilos";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
-import { CONFIRMAR, CONTA_INDISPONIVEL, ERRO_DA_CONTA } from "../telas/conta/textos";
-import { lerContaIndisponivel } from "./estadoIndisponivel";
+import { CONFIRMAR, ERRO_DA_CONTA } from "../telas/conta/textos";
+import { lerContaIndisponivel, type SituacaoContaIndisponivel } from "./estadoIndisponivel";
 
 const PARAGRAFO = "mt-(--e-4) mb-0 text-texto-2 text-[1.125rem] leading-[1.5]";
+
+const CONTA_INDISPONIVEL = {
+  suspensaBase: "Sua conta está suspensa enquanto analisamos uma denúncia.",
+  suspensaContato: (contato: string): string =>
+    `Sua conta está suspensa enquanto analisamos uma denúncia. Se tiver dúvidas, escreva para ${contato}.`,
+  banida: "Sua conta foi encerrada por violar os termos de uso.",
+  motivo: (motivo: string): string => `Motivo: ${motivo}`,
+  revisao: "Enviamos ao seu e-mail um link para pedir revisão.",
+  revisaoComContato: (contato: string): string =>
+    `Enviamos ao seu e-mail um link para pedir revisão. Se achar que foi um engano, escreva para ${contato}.`,
+} as const;
 
 export interface PropsContaIndisponivelTela {
   situacao?: SituacaoContaIndisponivel;

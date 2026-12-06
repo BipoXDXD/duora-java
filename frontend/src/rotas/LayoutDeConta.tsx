@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
-import { lerDetalhesContaIndisponivel } from "../api/http";
 import { Rodape } from "../componentes/Rodape";
-import { guardarContaIndisponivel } from "../conta/estadoIndisponivel";
+import { guardarContaIndisponivel, lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import { canal, type Canal } from "../eventos/canal";
 import { useEvento } from "../eventos/useEvento";
 import { CASCA } from "../telas/conta/textos";

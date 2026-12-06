@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useLoaderData, useLocation } from "react-router";
-import { lerDetalhesContaIndisponivel } from "../api/http";
 import { ContaIndisponivelTela } from "../conta/ContaIndisponivelTela";
-import { lerContaIndisponivel } from "../conta/estadoIndisponivel";
+import { lerContaIndisponivel, lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import { PedirRevisaoTela } from "../conta/PedirRevisaoTela";
 import { consultaDasVersoesLegais } from "./consultas";
 
