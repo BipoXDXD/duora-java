@@ -26,11 +26,11 @@ const LINK =
   "inline-flex items-center min-h-[44px] text-texto-2 underline underline-offset-3 hover:text-marfim [transition:color_var(--transicao)]";
 
 /**
- * Termos, Privacidade, Denunciar, Encarregado de dados e Contato, na entrada do terraço e nas telas da
- * casca. Também roda no "/": por padrão usa só o fetch de http.ts (sem TanStack Query) e <a> comuns,
- * sem o roteador da casca; a casca injeta o contato do cache e o Link dela. O Contato espera o e-mail
- * do servidor e vem por último, para não empurrar os outros links quando chega; se ele não vier, o
- * rodapé segue sem ele. O mailto: é sempre um <a>.
+ * Termos, Privacidade, Segurança, Denunciar, Encarregado de dados e Contato, na entrada do terraço
+ * e nas telas da casca. Também roda no "/": por padrão usa só o fetch de http.ts (sem TanStack
+ * Query) e <a> comuns, sem o roteador da casca; a casca injeta o contato do cache e o Link dela. O
+ * Contato espera o e-mail do servidor e vem por último, para não empurrar os outros links quando
+ * chega; se ele não vier, o rodapé segue sem ele. O mailto: é sempre um <a>.
  */
 export function Rodape({ obterContato = obterContatoDoServidor, link: Link = LinkComum }: PropsRodape): ReactElement {
   const [contato, setContato] = useState<string | null>(null);
@@ -65,6 +65,11 @@ export function Rodape({ obterContato = obterContatoDoServidor, link: Link = Lin
         <li>
           <Link href="/privacidade" className={LINK}>
             Privacidade
+          </Link>
+        </li>
+        <li>
+          <Link href="/seguranca" className={LINK}>
+            Segurança
           </Link>
         </li>
         <li>

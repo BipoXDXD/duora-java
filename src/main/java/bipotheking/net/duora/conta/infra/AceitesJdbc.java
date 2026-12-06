@@ -23,6 +23,9 @@ class AceitesJdbc implements RepositorioDeAceites {
   @Override
   public void gravar(
       ContaId conta, DocumentoLegal documento, VersaoDeDocumento versao, Instant agora) {
+    if (!documento.exigeAceite()) {
+      throw new IllegalArgumentException("Documento legal não exige aceite: " + documento);
+    }
     jdbc.sql(
             """
             insert into aceite_documento (conta_id, documento, versao, resumo_sha256, aceito_em)

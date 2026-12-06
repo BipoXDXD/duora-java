@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DocumentoLegalPagina } from "./DocumentoLegalPagina";
+import { CentralDeSeguranca, DocumentoLegalPagina } from "./DocumentoLegalPagina";
 
 interface RespostaFalsa {
   status: number;
@@ -23,7 +23,7 @@ function prepararFetch(primeira: RespostaFalsa, ...seguintes: RespostaFalsa[]) {
   return fetchFalso;
 }
 
-function renderizar(documento: "termos" | "privacidade") {
+function renderizar(documento: "termos" | "privacidade" | "seguranca") {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={cliente}>
@@ -68,6 +68,25 @@ describe("DocumentoLegalPagina", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeInTheDocument();
     expect(screen.getByText("Versão de 27/11/2026")).toBeInTheDocument();
     expect(document.title).toBe("Política de privacidade · Duora");
+  });
+
+  it("centralDeSegurancaTemTituloEVersao", async () => {
+    const fetchFalso = prepararFetch({
+      status: 200,
+      corpo: { versao: "2026-12-06", html: "<h1>Central de segurança</h1>\n<p>Regras e recursos.</p>\n" },
+    });
+    const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={cliente}>
+        <CentralDeSeguranca />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("Regras e recursos.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Central de segurança" })).toBeInTheDocument();
+    expect(screen.getByText("Versão de 06/12/2026")).toBeInTheDocument();
+    expect(document.title).toBe("Central de segurança · Duora");
+    expect(fetchFalso).toHaveBeenCalledWith("/api/legal/seguranca", expect.objectContaining({ method: "GET" }));
   });
 
   it("documentoInexistenteMostraNaoEncontrada", async () => {
