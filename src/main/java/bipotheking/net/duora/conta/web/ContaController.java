@@ -1,9 +1,9 @@
 package bipotheking.net.duora.conta.web;
 
-import bipotheking.net.duora.conta.CodigoSessao;
 import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.ContaIndisponivel;
 import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.conta.EstadoConta;
 import bipotheking.net.duora.conta.SessaoAtiva;
@@ -27,16 +27,19 @@ class ContaController {
   private final CookieSessao cookie;
   private final Sessoes sessoes;
   private final ConsultaDeContas contas;
+  private final ContaIndisponivel contaIndisponivel;
 
   ContaController(
       SessaoDaRequisicao sessaoDaRequisicao,
       CookieSessao cookie,
       Sessoes sessoes,
-      ConsultaDeContas contas) {
+      ConsultaDeContas contas,
+      ContaIndisponivel contaIndisponivel) {
     this.sessaoDaRequisicao = sessaoDaRequisicao;
     this.cookie = cookie;
     this.sessoes = sessoes;
     this.contas = contas;
+    this.contaIndisponivel = contaIndisponivel;
   }
 
   /** O que o front lê da conta: exatamente estes três campos. */
@@ -55,7 +58,7 @@ class ContaController {
     }
     EstadoConta estado = sessao.get().estado();
     if (!estado.disponivel()) {
-      throw ExigeSessao.recusa(CodigoSessao.CONTA_INDISPONIVEL);
+      throw contaIndisponivel.erro(sessao.get().conta(), estado);
     }
     boolean verificada =
         contas.porId(sessao.get().conta()).map(ContaResumo::verificada).orElse(false);

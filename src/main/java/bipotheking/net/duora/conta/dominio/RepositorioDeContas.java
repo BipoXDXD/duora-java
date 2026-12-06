@@ -64,4 +64,29 @@ public interface RepositorioDeContas {
    * @return se a conta mudou para {@code SUSPENSA}
    */
   boolean suspender(ContaId id);
+
+  /**
+   * Leva a conta a {@code BANIDA} num UPDATE condicional: só sai de {@code AGUARDANDO_VERIFICACAO},
+   * {@code ATIVA} ou {@code SUSPENSA}, preservando a obrigatoriedade da data de nascimento no
+   * banco.
+   *
+   * @return se a conta mudou para {@code BANIDA}
+   */
+  boolean banir(ContaId id);
+
+  /**
+   * Reativa uma conta {@code SUSPENSA}, devolvendo-a a {@code ATIVA} se já tiver {@code ativadaEm}
+   * ou a {@code AGUARDANDO_VERIFICACAO} caso contrário.
+   *
+   * @return se a conta estava {@code SUSPENSA} e foi reativada
+   */
+  boolean reativar(ContaId id);
+
+  /**
+   * Revoga o banimento de uma conta {@code BANIDA}, devolvendo-a a {@code ATIVA} se já tiver {@code
+   * ativadaEm} ou a {@code AGUARDANDO_VERIFICACAO} caso contrário.
+   *
+   * @return se a conta estava {@code BANIDA} e teve o banimento revogado
+   */
+  boolean revogarBanimento(ContaId id);
 }

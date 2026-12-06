@@ -26,7 +26,8 @@ class VozAoEncerrarSessoes implements AoEncerrarSessoes {
   @Transactional(propagation = Propagation.MANDATORY)
   public void encerradas(ContaId conta) {
     corte.encerrarDaContaJaAutorizada(conta);
-    if (PreparaCortesAoSuspenderConta.emSuspensao(conta)) {
+    if (PreparaCortesAoSuspenderConta.emSuspensao(conta)
+        || PreparaCortesAoBanirConta.emBanimento(conta)) {
       corte.drenarNaTransacao();
     }
   }

@@ -383,6 +383,7 @@ final class Encontro {
       case "DENUNCIA" -> bipotheking.net.duora.encontro.dominio.MotivoEncerramento.DENUNCIA;
       case "BLOQUEIO" -> bipotheking.net.duora.encontro.dominio.MotivoEncerramento.BLOQUEIO;
       case "SUSPENSAO" -> bipotheking.net.duora.encontro.dominio.MotivoEncerramento.SUSPENSAO;
+      case "BANIMENTO" -> bipotheking.net.duora.encontro.dominio.MotivoEncerramento.BANIMENTO;
       case "CONVITE_EXPIROU" ->
           bipotheking.net.duora.encontro.dominio.MotivoEncerramento.CONVITE_EXPIROU;
       default -> bipotheking.net.duora.encontro.dominio.MotivoEncerramento.CANCELADO;
@@ -1224,7 +1225,8 @@ final class Encontro {
       case TEMPO_ESGOTADO -> MotivoEncerramento.TEMPO_ESGOTADO;
       case SAIU -> MotivoEncerramento.SAIU;
       case CONVITE_EXPIROU -> MotivoEncerramento.CONVITE_EXPIROU;
-      case CANCELADO, ACORDO, DENUNCIA, BLOQUEIO, SUSPENSAO -> MotivoEncerramento.CANCELADA;
+      case CANCELADO, ACORDO, DENUNCIA, BLOQUEIO, SUSPENSAO, BANIMENTO ->
+          MotivoEncerramento.CANCELADA;
     };
   }
 

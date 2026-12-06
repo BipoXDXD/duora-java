@@ -8,6 +8,7 @@ public enum MotivoEncerramento {
   DENUNCIA,
   BLOQUEIO,
   SUSPENSAO,
+  BANIMENTO,
   CONVITE_EXPIROU,
   CANCELADO;
 
@@ -21,7 +22,7 @@ public enum MotivoEncerramento {
       case ACORDO -> "ACORDO";
       case CONVITE_EXPIROU -> "CONVITE_EXPIROU";
       case CANCELADO -> "CANCELADO";
-      case SAIU, DENUNCIA, BLOQUEIO, SUSPENSAO -> "TERMINOU";
+      case SAIU, DENUNCIA, BLOQUEIO, SUSPENSAO, BANIMENTO -> "TERMINOU";
     };
   }
 }

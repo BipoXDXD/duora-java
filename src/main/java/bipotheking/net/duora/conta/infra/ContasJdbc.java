@@ -160,6 +160,54 @@ class ContasJdbc implements RepositorioDeContas {
         == 1;
   }
 
+  @Override
+  public boolean banir(ContaId id) {
+    return jdbc.sql(
+                """
+                update conta set estado = :banida
+                where id = :id and estado in (:aguardando, :ativa, :suspensa)
+                """)
+            .param("banida", EstadoConta.BANIDA.name())
+            .param("id", id.valor())
+            .param("aguardando", EstadoConta.AGUARDANDO_VERIFICACAO.name())
+            .param("ativa", EstadoConta.ATIVA.name())
+            .param("suspensa", EstadoConta.SUSPENSA.name())
+            .update()
+        == 1;
+  }
+
+  @Override
+  public boolean reativar(ContaId id) {
+    return jdbc.sql(
+                """
+                update conta
+                set estado = case when ativada_em is not null then :ativa else :aguardando end
+                where id = :id and estado = :suspensa
+                """)
+            .param("ativa", EstadoConta.ATIVA.name())
+            .param("aguardando", EstadoConta.AGUARDANDO_VERIFICACAO.name())
+            .param("id", id.valor())
+            .param("suspensa", EstadoConta.SUSPENSA.name())
+            .update()
+        == 1;
+  }
+
+  @Override
+  public boolean revogarBanimento(ContaId id) {
+    return jdbc.sql(
+                """
+                update conta
+                set estado = case when ativada_em is not null then :ativa else :aguardando end
+                where id = :id and estado = :banida
+                """)
+            .param("ativa", EstadoConta.ATIVA.name())
+            .param("aguardando", EstadoConta.AGUARDANDO_VERIFICACAO.name())
+            .param("id", id.valor())
+            .param("banida", EstadoConta.BANIDA.name())
+            .update()
+        == 1;
+  }
+
   private static Conta conta(ResultSet rs) throws SQLException {
     String email = rs.getString("email");
     return new Conta(

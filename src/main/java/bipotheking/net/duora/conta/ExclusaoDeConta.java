@@ -29,18 +29,21 @@ public class ExclusaoDeConta {
   private final ObjectProvider<AoExcluirConta> ganchos;
   private final TransactionTemplate transacao;
   private final Clock relogio;
+  private final ContaIndisponivel contaIndisponivel;
 
   ExclusaoDeConta(
       RepositorioDeContas contas,
       LimpezaDeConta limpeza,
       ObjectProvider<AoExcluirConta> ganchos,
       TransactionTemplate transacao,
-      Clock relogio) {
+      Clock relogio,
+      ContaIndisponivel contaIndisponivel) {
     this.contas = contas;
     this.limpeza = limpeza;
     this.ganchos = ganchos;
     this.transacao = transacao;
     this.relogio = relogio;
+    this.contaIndisponivel = Objects.requireNonNull(contaIndisponivel);
   }
 
   /**
@@ -67,7 +70,7 @@ public class ExclusaoDeConta {
       return;
     }
     if (!conta.estado().disponivel()) {
-      throw indisponivel();
+      throw contaIndisponivel.erro(id, conta.estado());
     }
     ganchos.orderedStream().forEach(gancho -> gancho.excluir(id));
     if (limpeza.excluir(id, emailDe(conta), relogio.instant())) {
@@ -75,23 +78,19 @@ public class ExclusaoDeConta {
       return;
     }
     // O UPDATE esperou o commit concorrente; esta leitura, um comando novo, já o vê.
-    if (conta(id).estado() == EstadoConta.EXCLUIDA) {
+    Conta atualizada = conta(id);
+    if (atualizada.estado() == EstadoConta.EXCLUIDA) {
       status.setRollbackOnly();
       LOG.info("Conta {} excluída por outro envio; esta exclusão foi desfeita", id);
       return;
     }
-    throw indisponivel();
+    throw contaIndisponivel.erro(id, atualizada.estado());
   }
 
   private Conta conta(ContaId id) {
     return contas
         .porId(id)
         .orElseThrow(() -> new IllegalStateException("Sessão de conta inexistente: " + id));
-  }
-
-  private static ErroDeNegocio indisponivel() {
-    return new ErroDeNegocio(
-        CodigoSessao.CONTA_INDISPONIVEL, CodigoSessao.CONTA_INDISPONIVEL.mensagem());
   }
 
   /** A conta disponível sempre tem e-mail: a invariante da {@link Conta} garante. */

@@ -385,7 +385,8 @@ class RegrasDoEncontroTest {
     "SAIU, TERMINOU",
     "DENUNCIA, TERMINOU",
     "BLOQUEIO, TERMINOU",
-    "SUSPENSAO, TERMINOU"
+    "SUSPENSAO, TERMINOU",
+    "BANIMENTO, TERMINOU"
   })
   void paraQuemFicouEscondeSaidaDenunciaBloqueioESuspensao(
       MotivoEncerramento motivo, String esperado) {

@@ -38,4 +38,12 @@ class BloqueiosJdbc implements RepositorioDeBloqueios {
         .param("agora", OffsetDateTime.ofInstant(agora, ZoneOffset.UTC))
         .update();
   }
+
+  @Override
+  public void desbloquearPorMotivo(byte[] resumo, String motivo) {
+    jdbc.sql("delete from email_bloqueado where chave_hmac = :resumo and motivo = :motivo")
+        .param("resumo", resumo)
+        .param("motivo", motivo)
+        .update();
+  }
 }
