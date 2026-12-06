@@ -35,6 +35,16 @@ public interface EntregaDeEventos {
   /** Fecha os streams abertos da conta. */
   void encerrar(ContaId conta);
 
+  /** Emite um evento terminal nos streams locais abertos e fecha todos os streams da conta. */
+  default void encerrarComAviso(ContaId conta, Evento aviso) {
+    encerrar(conta);
+  }
+
   /** Só o efeito local, para callbacks depois de o fencing SQL já ter sido commitado. */
   void encerrarLocalmente(ContaId conta);
+
+  /** Emite um evento terminal e fecha apenas os streams locais após o commit. */
+  default void encerrarLocalmenteComAviso(ContaId conta, Evento aviso) {
+    encerrarLocalmente(conta);
+  }
 }

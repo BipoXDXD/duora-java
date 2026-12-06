@@ -258,6 +258,34 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
   }
 
   @Override
+  public void encerrarComAviso(ContaId conta, Evento aviso) {
+    String dadosJson = ambiente.json().writeValueAsString(aviso.dados());
+    if (TransactionSynchronizationManager.isActualTransactionActive()) {
+      repositorio.encerrar(conta);
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              encerrarLocalmenteComAviso(conta, aviso.nome(), dadosJson);
+            }
+          });
+    } else {
+      encerrarLocalmenteComAviso(conta, aviso.nome(), dadosJson);
+      repositorio.encerrar(conta);
+    }
+  }
+
+  @Override
+  public void encerrarLocalmenteComAviso(ContaId conta, Evento aviso) {
+    String dadosJson = ambiente.json().writeValueAsString(aviso.dados());
+    encerrarLocalmenteComAviso(conta, aviso.nome(), dadosJson);
+  }
+
+  private void encerrarLocalmenteComAviso(ContaId conta, String nome, String dadosJson) {
+    streamsDa(conta).forEach(stream -> stream.encerrarComAviso(nome, dadosJson));
+  }
+
+  @Override
   public void encerrarLocalmente(ContaId conta) {
     streamsDa(conta).forEach(stream -> stream.encerrar(null));
   }

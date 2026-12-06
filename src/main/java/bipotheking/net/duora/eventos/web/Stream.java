@@ -14,6 +14,7 @@ import io.micrometer.core.instrument.Counter;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -67,7 +68,13 @@ final class Stream {
   }
 
   /** Mandar o aviso, se houver, e terminar a resposta. */
-  private record Fim(@Nullable String aviso) implements Item {}
+  private record Fim(@Nullable String aviso, String dadosJson, boolean terminalDeConta)
+      implements Item {
+    @Override
+    public String toString() {
+      return "Fim[dados omitidos]";
+    }
+  }
 
   private static final Puxar PUXAR = new Puxar();
 
@@ -165,21 +172,36 @@ final class Stream {
    * emitir um terminal de substituição confirmado; o término físico depende do transporte.
    */
   void encerrar(@Nullable String aviso) {
+    encerrarInterno(aviso, VAZIO, false);
+  }
+
+  /**
+   * Impede novos envelopes imediatamente, envia um evento terminal de conta ao escritor e encerra a
+   * resposta em seguida.
+   */
+  void encerrarComAviso(String nome, String dadosJson) {
+    Objects.requireNonNull(nome, "nome");
+    Objects.requireNonNull(dadosJson, "dadosJson");
+    encerrarInterno(nome, dadosJson, true);
+  }
+
+  private void encerrarInterno(@Nullable String aviso, String dadosJson, boolean terminalDeConta) {
     if (!aceitando.compareAndSet(true, false)) {
       return;
     }
     fila.clear();
-    fila.offer(new Fim(aviso));
+    fila.offer(new Fim(aviso, dadosJson, terminalDeConta));
     if (aviso == null) {
       desregistrar();
     }
+    long esperaMs = terminalDeConta ? 500 : 100;
     // complete pode esperar o write-lock do transporte: acioná-lo nunca bloqueia a validação.
     Thread.ofVirtual()
         .name("eventos-encerramento")
         .start(() -> {
           try {
             if (aviso != null) {
-              escritorTerminou.await(100, TimeUnit.MILLISECONDS);
+              escritorTerminou.await(esperaMs, TimeUnit.MILLISECONDS);
             }
           } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -213,7 +235,7 @@ final class Stream {
     if (concluido.compareAndSet(false, true)) {
       aceitando.set(false);
       fila.clear();
-      fila.offer(new Fim(null));
+      fila.offer(new Fim(null, VAZIO, false));
       desregistrar();
     }
   }
@@ -246,7 +268,11 @@ final class Stream {
           }
           case Fim fim -> {
             if (fim.aviso() != null && !concluido.get()) {
-              enviar(fim.aviso(), VAZIO, null);
+              if (fim.terminalDeConta()) {
+                enviarTerminalDeConta(fim.aviso(), fim.dadosJson());
+              } else {
+                enviar(fim.aviso(), fim.dadosJson(), null);
+              }
             }
             if (!concluido.get()) {
               emissor.complete();
@@ -335,6 +361,13 @@ final class Stream {
 
   private void enviar(Evento evento) throws IOException {
     enviar(evento.nome(), ambiente.json().writeValueAsString(evento.dados()), null);
+  }
+
+  private void enviarTerminalDeConta(String nome, String dadosJson) throws IOException {
+    if (concluido.get()) {
+      return;
+    }
+    emissor.send(SseEmitter.event().name(nome).data(dadosJson));
   }
 
   private void enviar(String nome, String dadosJson, @Nullable Long id) throws IOException {

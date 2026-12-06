@@ -8,16 +8,15 @@ import bipotheking.net.duora.conta.MotivoDeIndisponibilidade;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Evento;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Publica {@code moderacao.conta} de forma durável antes do commit da suspensão ou banimento e
- * encerra os streams abertos da conta após o commit.
+ * entrega o aviso terminal antes de encerrar os streams abertos da conta após o commit.
  */
 @Component
 class AvisoDeBanimento {
@@ -48,16 +47,6 @@ class AvisoDeBanimento {
     agendarPublicacao(evento.conta(), EstadoConta.SUSPENSA);
   }
 
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  void aoBanirCommitado(ContaBanida evento) {
-    canalDeEventos.encerrarStreams(evento.conta());
-  }
-
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-  void aoSuspenderCommitado(ContaSuspensa evento) {
-    canalDeEventos.encerrarStreams(evento.conta());
-  }
-
   private void agendarPublicacao(ContaId conta, EstadoConta estado) {
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
       // Roda antes da ColetaDaTransacao do CanalDeEventos (LOWEST_PRECEDENCE) e depois que
@@ -66,20 +55,22 @@ class AvisoDeBanimento {
           new PublicacaoAntesDoCommit(conta, estado));
       return;
     }
-    publicar(conta, estado);
+    Evento evento = criarEvento(conta, estado);
+    canalDeEventos.publicar(conta, evento);
+    canalDeEventos.encerrarStreamsComAviso(conta, evento);
   }
 
-  private void publicar(ContaId conta, EstadoConta estado) {
+  private Evento criarEvento(ContaId conta, EstadoConta estado) {
     String fallback = estado == EstadoConta.SUSPENSA ? FALLBACK_SUSPENSA : FALLBACK_BANIDA;
     String motivo = motivoDeIndisponibilidade.motivo(conta, estado).orElse(fallback);
-    canalDeEventos.publicar(
-        conta, new Evento(EVENTO_CONTA, new AvisoDeSituacao(estado.name(), motivo)));
+    return new Evento(EVENTO_CONTA, new AvisoDeSituacao(estado.name(), motivo));
   }
 
   private final class PublicacaoAntesDoCommit implements TransactionSynchronization {
 
     private final ContaId conta;
     private final EstadoConta estado;
+    private @Nullable Evento evento;
 
     PublicacaoAntesDoCommit(ContaId conta, EstadoConta estado) {
       this.conta = conta;
@@ -93,7 +84,15 @@ class AvisoDeBanimento {
 
     @Override
     public void beforeCommit(boolean readOnly) {
-      publicar(conta, estado);
+      this.evento = criarEvento(conta, estado);
+      canalDeEventos.publicar(conta, this.evento);
+    }
+
+    @Override
+    public void afterCommit() {
+      if (this.evento != null) {
+        canalDeEventos.encerrarStreamsLocaisComAviso(conta, this.evento);
+      }
     }
   }
 }
