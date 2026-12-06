@@ -14,6 +14,9 @@ interface MensagemEncontroJpaRepository extends JpaRepository<MensagemEncontroEn
   List<MensagemEncontroEntity> findByEncontroIdAndSeqGreaterThanOrderBySeqAsc(
       UUID encontroId, long seq, Pageable pageable);
 
+  List<MensagemEncontroEntity> findByEncontroIdAndAutorOrderBySeqDesc(
+      UUID encontroId, UUID autor, Pageable pageable);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(value = "delete from mensagem_encontro where autor = :autor", nativeQuery = true)
   int apagarPorAutor(@Param("autor") UUID autor);

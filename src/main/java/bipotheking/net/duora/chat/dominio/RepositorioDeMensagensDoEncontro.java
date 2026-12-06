@@ -19,5 +19,7 @@ public interface RepositorioDeMensagensDoEncontro {
 
   List<MensagemDoEncontro> listarDepois(UUID encontroId, long depoisSeq, int limite);
 
+  List<MensagemDoEncontro> listarUltimasDoAutor(UUID encontroId, ContaId autor, int limite);
+
   void apagarPorAutor(ContaId autor);
 }

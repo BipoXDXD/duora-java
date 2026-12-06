@@ -39,4 +39,8 @@ public interface RepositorioDeMensagensDaConexao {
   /** Exige A/R herdadas; trava C e relê a fonte depois do lock, sem veto por bloqueio. */
   Optional<MensagemDaConexao> porIdParaDenunciaParaAtualizar(
       UUID mensagemId, ContaId participante, Instant limite);
+
+  Optional<MensagemDaConexao> porIdParaModeracao(UUID mensagemId, ContaId autor);
+
+  List<MensagemDaConexao> ultimasDoAutorParaModeracao(UUID conexaoId, ContaId autor, int limite);
 }

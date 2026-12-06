@@ -51,6 +51,16 @@ class RepositorioDeMensagensDoEncontroJpa implements RepositorioDeMensagensDoEnc
   }
 
   @Override
+  public List<MensagemDoEncontro> listarUltimasDoAutor(UUID encontroId, ContaId autor, int limite) {
+    return jpa
+        .findByEncontroIdAndAutorOrderBySeqDesc(
+            encontroId, autor.valor(), PageRequest.of(0, limite))
+        .stream()
+        .map(MensagemEncontroEntity::paraDominio)
+        .toList();
+  }
+
+  @Override
   public void apagarPorAutor(ContaId autor) {
     jpa.apagarPorAutor(autor.valor());
   }

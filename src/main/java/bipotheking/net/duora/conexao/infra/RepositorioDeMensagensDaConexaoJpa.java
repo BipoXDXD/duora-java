@@ -226,6 +226,42 @@ class RepositorioDeMensagensDaConexaoJpa implements RepositorioDeMensagensDaCone
         .map(MensagemConexaoEntity::paraDominio);
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  public Optional<MensagemDaConexao> porIdParaModeracao(UUID mensagemId, ContaId autor) {
+    return consulta(
+            "select m.* from mensagem_conexao m where m.id = :mensagem and m.autor = :autor")
+        .setParameter("mensagem", mensagemId)
+        .setParameter("autor", autor.valor())
+        .getResultList()
+        .stream()
+        .findFirst()
+        .map(MensagemConexaoEntity::paraDominio);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public List<MensagemDaConexao> ultimasDoAutorParaModeracao(
+      UUID conexaoId, ContaId autor, int limite) {
+    if (limite < 1) {
+      throw new IllegalArgumentException("limite deve ser positivo");
+    }
+    return consulta(
+            """
+            select m.* from mensagem_conexao m
+            where m.conexao_id = :conexao and m.autor = :autor
+            order by m.seq desc
+            limit :limite
+            """)
+        .setParameter("conexao", conexaoId)
+        .setParameter("autor", autor.valor())
+        .setParameter("limite", limite)
+        .getResultList()
+        .stream()
+        .map(MensagemConexaoEntity::paraDominio)
+        .toList();
+  }
+
   private List<MensagemDaConexao> pagina(
       UUID conexaoId, ContaId participante, @Nullable Long cursor, int limite, String sql) {
     if ((cursor != null && cursor < 0) || limite < 1 || limite > 100) {

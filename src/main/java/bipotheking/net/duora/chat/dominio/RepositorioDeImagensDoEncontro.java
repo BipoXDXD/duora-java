@@ -23,6 +23,8 @@ public interface RepositorioDeImagensDoEncontro {
 
   void ocultarPara(UUID imagemId, ContaId conta);
 
+  void apagarPorId(UUID id);
+
   List<UUID> apagarPorAutor(ContaId autor);
 
   void apagarOcultasPorConta(ContaId conta);

@@ -155,6 +155,26 @@ public class ImagensDoEncontro {
     transacao.executeWithoutResult(status -> imagens.ocultarPara(imagemId, conta));
   }
 
+  /** Apaga o registro da imagem no encontro e remove os arquivos após o commit da transação. */
+  public void apagar(UUID imagemId) {
+    Objects.requireNonNull(imagemId);
+    if (TransactionSynchronizationManager.isActualTransactionActive()) {
+      imagens.apagarPorId(imagemId);
+      if (TransactionSynchronizationManager.isSynchronizationActive()) {
+        TransactionSynchronizationManager.registerSynchronization(
+            new TransactionSynchronization() {
+              @Override
+              public void afterCommit() {
+                armazem.apagar(CATEGORIA, imagemId);
+              }
+            });
+      }
+    } else {
+      transacao.executeWithoutResult(_ -> imagens.apagarPorId(imagemId));
+      armazem.apagar(CATEGORIA, imagemId);
+    }
+  }
+
   private void exigirHabilitadasAntesDoProcessamento(SessaoAtiva sessao) {
     transacao.executeWithoutResult(status -> {
       sessoes.conferir(sessao);
