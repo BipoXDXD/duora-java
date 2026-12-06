@@ -384,6 +384,14 @@ describe("criarRotas", () => {
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).toBeInTheDocument();
   });
+
+  it("rotasPublicasDeModeracaoAbremSemSessao", async () => {
+    abrirEm("/conta/indisponivel");
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta indisponível" })).toBeInTheDocument();
+
+    abrirEm("/recurso");
+    expect(await screen.findByRole("heading", { level: 1, name: "Pedir revisão" })).toBeInTheDocument();
+  });
 });
 
 describe("isolarDocumentoDaVerificacao", () => {

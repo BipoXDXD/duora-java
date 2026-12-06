@@ -15,6 +15,8 @@ export const CAMINHOS_DA_CASCA = [
   "/cadastro",
   CAMINHO_DA_VERIFICACAO,
   "/conta",
+  "/conta/indisponivel",
+  "/recurso",
   "/termos",
   "/privacidade",
   "/denunciar",

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type Su
 import { Link, useNavigate, useParams } from "react-router";
 import { desfazerConexao } from "../api/conexoes";
 import { ErroHttp } from "../api/http";
+import type { MotivoDenuncia } from "../api/moderacao";
 import { DialogoDeConfirmacao } from "../componentes/DialogoDeConfirmacao";
 import {
   BOTAO_PERIGO,
@@ -109,9 +110,11 @@ function ConteudoDaConversa({
   const [erroDeSaida, definirErroDeSaida] = useState("");
   const [confirmando, definirConfirmando] = useState(false);
   const [saindo, definirSaindo] = useState(false);
-  const [denuncia, definirDenuncia] = useState<string | null>(null);
+  const [denuncia, definirDenuncia] = useState<{ id: string; motivoInicial?: MotivoDenuncia } | null>(null);
   const [denunciada, definirDenunciada] = useState(false);
-  const [link, definirLink] = useState<{ url: string; dominio: string } | null>(null);
+  const [link, definirLink] = useState<{ url: string; dominio: string; mensagemId: string; minha: boolean } | null>(
+    null,
+  );
   const campoId = useId();
   const contadorId = useId();
   const erroId = useId();
@@ -272,7 +275,12 @@ function ConteudoDaConversa({
             className={`max-w-full p-(--e-3) rounded-(--raio) border ${mensagem.minha ? "border-ambar/50 bg-noite-900 justify-self-end" : "border-ceu-600 bg-noite-950 justify-self-start"}`}
           >
             {mensagem.tipo === "TEXTO" ? (
-              <MensagemComLinks segmentos={mensagem.segmentos} aoClicarLink={definirLink} />
+              <MensagemComLinks
+                segmentos={mensagem.segmentos}
+                aoClicarLink={(clicado) => {
+                  definirLink({ ...clicado, mensagemId: mensagem.id, minha: mensagem.minha });
+                }}
+              />
             ) : (
               <CartaoDeConvite
                 id={id}
@@ -288,7 +296,7 @@ function ConteudoDaConversa({
                 type="button"
                 className={`${BOTAO_TEXTO} mt-(--e-2) text-[0.875rem]`}
                 onClick={() => {
-                  definirDenuncia(mensagem.id);
+                  definirDenuncia({ id: mensagem.id });
                 }}
               >
                 Denunciar mensagem
@@ -372,10 +380,20 @@ function ConteudoDaConversa({
         aoFechar={() => {
           definirLink(null);
         }}
+        aoDenunciarLink={
+          link !== null && !link.minha
+            ? () => {
+                const mensagemId = link.mensagemId;
+                definirLink(null);
+                definirDenuncia({ id: mensagemId, motivoInicial: "SPAM_OU_GOLPE" });
+              }
+            : undefined
+        }
       />
       <DenunciarDialogo
         aberto={denuncia !== null}
-        contexto={{ tipo: "MENSAGEM_CONEXAO", id: denuncia ?? "" }}
+        contexto={{ tipo: "MENSAGEM_CONEXAO", id: denuncia?.id ?? "" }}
+        motivoInicial={denuncia?.motivoInicial}
         aoFechar={() => {
           definirDenuncia(null);
         }}

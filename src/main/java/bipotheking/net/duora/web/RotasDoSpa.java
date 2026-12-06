@@ -32,6 +32,8 @@ public class RotasDoSpa implements WebMvcConfigurer {
           "/cadastro",
           CAMINHO_DA_VERIFICACAO,
           "/conta",
+          "/conta/indisponivel",
+          "/recurso",
           "/termos",
           "/privacidade",
           "/denunciar",

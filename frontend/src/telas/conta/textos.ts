@@ -126,6 +126,33 @@ export const ERRO_DA_CONTA = {
   voltarAoTerraco: VOLTAR_AO_TERRACO,
 } as const;
 
+export const CONTA_INDISPONIVEL = {
+  suspensaBase: "Sua conta está suspensa enquanto analisamos uma denúncia.",
+  suspensaContato: (contato: string): string =>
+    `Sua conta está suspensa enquanto analisamos uma denúncia. Se tiver dúvidas, escreva para ${contato}.`,
+  banida: "Sua conta foi encerrada por violar os termos de uso.",
+  motivo: (motivo: string): string => `Motivo: ${motivo}`,
+  revisao: "Enviamos ao seu e-mail um link para pedir revisão.",
+  revisaoComContato: (contato: string): string =>
+    `Enviamos ao seu e-mail um link para pedir revisão. Se achar que foi um engano, escreva para ${contato}.`,
+} as const;
+
+export const RECURSO = {
+  titulo: "Pedir revisão",
+  tituloDaAba: "Pedir revisão · Duora",
+  semToken: "Este link está incompleto ou é inválido. Abra o link completo enviado para o seu e-mail.",
+  instrucao: "Explique por que você acha que o encerramento da conta deve ser revisto.",
+  rotuloDoTexto: "Seu pedido de revisão",
+  ajudaDoTexto: "De 1 a 1000 caracteres.",
+  enviar: "Enviar pedido",
+  enviando: "Enviando…",
+  semTexto: "Escreva o motivo do seu pedido de revisão.",
+  textoLongo: "O texto pode ter até 1000 caracteres.",
+  indisponivel: "Este link de revisão não é válido ou já expirou.",
+  falha: "Não conseguimos enviar seu pedido agora. Tente de novo em instantes.",
+  voltarAoTerraco: VOLTAR_AO_TERRACO,
+} as const;
+
 /** Texto do 429: o Retry-After em segundos vira minutos inteiros, arredondados para cima, nunca menos de 1. */
 export function textoDeEspera(segundos: number): string {
   const minutos = Math.max(1, Math.ceil(segundos / 60));

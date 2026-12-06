@@ -426,4 +426,19 @@ describe("canal", () => {
     expect(aviso).toHaveBeenCalledTimes(1);
     expect(ultima().ouve("fila.estado")).toBe(true);
   });
+
+  it("encerrarFechaFonteImediatamenteEImpedeReabertura", () => {
+    const canal = canalDeTeste();
+    canal.assinar("moderacao.conta", vi.fn());
+    const primeira = ultima();
+    primeira.abrir();
+
+    canal.encerrar?.();
+
+    expect(primeira.fechada).toBe(true);
+    janela.dispatchEvent(new Event("online"));
+    janela.dispatchEvent(new Event("focus"));
+    canal.retomar();
+    expect(fontes).toHaveLength(1);
+  });
 });

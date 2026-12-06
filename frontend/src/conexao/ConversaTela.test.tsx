@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -232,5 +232,45 @@ describe("ConversaTela", () => {
     expect(screen.getByRole("button", { name: "Enviar" })).toHaveFocus();
     await usuario.keyboard("{Enter}");
     await screen.findByText("mensagem 8");
+  });
+
+  it("denunciarLinkNoAvisoDeSaidaPreSelecionaSpamEGolpe", async () => {
+    const usuario = userEvent.setup();
+    const mensagemComLink = {
+      ...mensagemDaConexao(2),
+      segmentos: [
+        { tipo: "TEXTO" as const, texto: "Veja ", url: null, dominio: null },
+        {
+          tipo: "LINK" as const,
+          texto: "https://golpe.example/x",
+          url: "https://golpe.example/x",
+          dominio: "golpe.example",
+        },
+      ],
+    };
+    const fetchFalso = responderConversa([mensagemComLink]);
+    const ambiente = ambienteDaConexao();
+    render(<ConversaTela conexaoId={CONEXAO_ID} canalEventos={canalDaConexao().canal} />, {
+      wrapper: ambiente.wrapper,
+    });
+
+    await usuario.click(await screen.findByRole("button", { name: "golpe.example" }));
+    const aviso = screen.getByRole("dialog", { name: "Você vai sair do Duora" });
+    await usuario.click(within(aviso).getByRole("button", { name: "Denunciar link" }));
+
+    const dialogoDenuncia = screen.getByRole("dialog", { name: "Denunciar comportamento" });
+    expect(within(dialogoDenuncia).getByRole("radio", { name: "Spam ou golpe" })).toBeChecked();
+
+    fetchFalso.mockResolvedValueOnce(jsonDaConexao({ registrada: true, id: "denuncia-link" }, 201));
+    await usuario.click(within(dialogoDenuncia).getByRole("button", { name: "Enviar denúncia" }));
+
+    expect(await screen.findByText("Denúncia enviada.")).toBeVisible();
+    const [, opcoes] = fetchFalso.mock.calls.find(([url]) => url === "/api/denuncias") ?? [];
+    expect(opcoes?.body).toBe(
+      JSON.stringify({
+        motivo: "SPAM_OU_GOLPE",
+        contexto: { tipo: "MENSAGEM_CONEXAO", id: "00000000-0000-4000-8000-000000000002" },
+      }),
+    );
   });
 });

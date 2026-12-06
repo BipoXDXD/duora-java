@@ -10,6 +10,7 @@ import type { CenarioDoConvite } from "../api/encontros";
 import type { Conta } from "../api/estadoDaConta";
 import type { EstadoNaFila, Movimento } from "../api/fila";
 import type { MeuPerfil, SituacaoDaLocalizacao } from "../api/perfil";
+import type { DadosDoRecurso } from "./RotasDeContaIndisponivel";
 import type { DadosDaConfirmacao } from "../telas/conta/ConfirmarEntrada";
 import type { DadosDaVerificacao } from "../telas/verificacao/VerificacaoPagina";
 import { CAMINHO_DA_VERIFICACAO } from "./caminhosDaCasca";
@@ -200,6 +201,20 @@ export function criarRotas({
             path: "conta",
             loader: () => exigirConta(clienteDeConsulta, ["AGUARDANDO_VERIFICACAO", "ATIVA"]),
             lazy: async () => ({ Component: (await import("../telas/conta/MinhaConta")).MinhaConta }),
+          },
+          {
+            path: "conta/indisponivel",
+            lazy: async () => ({
+              Component: (await import("./RotasDeContaIndisponivel")).ContaIndisponivelRota,
+            }),
+          },
+          {
+            path: "recurso",
+            loader: (): DadosDoRecurso => ({ token: tomarTokenDoLink() }),
+            shouldRevalidate: () => false,
+            lazy: async () => ({
+              Component: (await import("./RotasDeContaIndisponivel")).PedirRevisaoRota,
+            }),
           },
           {
             path: "termos",
