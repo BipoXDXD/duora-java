@@ -35,4 +35,8 @@ public final class TextosDeMotivo {
       case DENUNCIA_CONFIRMADA -> motivoDenuncia != null ? para(motivoDenuncia) : OUTRO;
     };
   }
+
+  public static String daRegra(MotivoBanimento motivo, @Nullable MotivoDenuncia motivoDenuncia) {
+    return para(motivo, motivoDenuncia);
+  }
 }

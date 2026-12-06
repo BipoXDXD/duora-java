@@ -25,7 +25,8 @@ public enum CodigoModeracao implements CodigoDeErro {
   PROTOCOLO_INVALIDO(
       TipoDeErro.REGRA_DE_NEGOCIO, "Informe um protocolo válido (1 a 120 caracteres)."),
   DENUNCIA_PUBLICA_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Denúncia pública não encontrada."),
-  DENUNCIA_PUBLICA_JA_RESOLVIDA(TipoDeErro.CONFLITO, "Esta denúncia pública já foi resolvida.");
+  DENUNCIA_PUBLICA_JA_RESOLVIDA(TipoDeErro.CONFLITO, "Esta denúncia pública já foi resolvida."),
+  ACESSO_NEGADO(TipoDeErro.PROIBIDO, "Você não pode decidir uma denúncia contra a própria conta.");
 
   private final TipoDeErro tipo;
   private final String titulo;
