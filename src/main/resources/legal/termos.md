@@ -1,5 +1,5 @@
 ---
-versao: 2026-11-27
+versao: 2026-12-06
 ---
 
 # Termos de uso
@@ -48,13 +48,20 @@ Também é proibido, em qualquer parte do Duora:
 
 - assediar ou ameaçar alguém;
 - se passar por outra pessoa;
-- enviar links enganosos ou maliciosos.
+- enviar links enganosos ou maliciosos;
+- aplicar golpes ou pedir dinheiro;
+- publicar ou compartilhar qualquer conteúdo de abuso infantil.
 
-## Moderação
+## Clipe de voz
 
-- Você pode denunciar uma pessoa ou um conteúdo a qualquer momento. A moderação analisa cada denúncia.
-- Você pode bloquear alguém. O bloqueio vale para os dois lados: vocês deixam de se encontrar e de se ver. A pessoa bloqueada não recebe aviso.
-- Uma imagem sensível confirmada pela moderação leva ao banimento da conta. Todas as sessões abertas são encerradas na hora.
+Durante uma chamada de voz, o aparelho mantém apenas um buffer em memória dos últimos 60 segundos do áudio recebido. O clipe só é enviado ao Duora quando há denúncia com seu consentimento explícito.
+
+## Remoção após notificação, aviso e recurso
+
+- **Remoção após notificação:** removemos conteúdo ilícito e contas falsas após denúncia, feita dentro do aplicativo ou sem conta em `/denunciar`. Denúncias de conteúdo íntimo divulgado sem consentimento recebem prioridade máxima para remoção imediata.
+- **Abuso infantil:** qualquer suspeita de abuso ou exploração infantil gera suspensão e remoção imediatas, banimento da conta confirmada, preservação isolada de evidência e reporte às autoridades competentes.
+- **Bloqueio e moderação:** você pode denunciar ou bloquear alguém a qualquer momento. O bloqueio vale para os dois lados e não avisa a pessoa bloqueada. Para regras de convivência e canais de apoio, consulte a [Central de segurança](/seguranca).
+- **Aviso e recurso:** quando uma conta é banida, todas as sessões são encerradas na hora, informamos o motivo da regra infringida e enviamos um link único para recurso. Você pode pedir revisão uma vez por decisão; após análise, a decisão é definitiva.
 
 ## Exclusão de conta
 
@@ -62,7 +69,7 @@ Você pode excluir sua conta quando quiser, pelo botão Excluir conta, em Minha 
 
 ## Versão e aceite
 
-Cada versão destes termos tem uma data. No cadastro, guardamos qual versão você aceitou. Quando houver uma versão nova, pediremos um novo aceite antes de você continuar usando o Duora.
+Cada versão destes termos tem uma data. No cadastro, guardamos qual versão você aceitou. Quando houver uma versão nova, podemos avisar por e-mail ou pedir novo aceite para continuar usando o Duora.
 
 ## Contato
 

@@ -3,7 +3,7 @@
 
 import { ErroHttp, requisitarHttp } from "./http";
 
-export type DocumentoLegal = "termos" | "privacidade";
+export type DocumentoLegal = "termos" | "privacidade" | "seguranca";
 
 /** Texto atual de um documento: a versão (AAAA-MM-DD) e o HTML que o servidor gera do Markdown. */
 export interface TextoLegal {
