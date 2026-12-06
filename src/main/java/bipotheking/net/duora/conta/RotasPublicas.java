@@ -18,7 +18,8 @@ public final class RotasPublicas {
           "/api/conta/confirmar",
           "/api/conta/configuracao",
           "/api/legal/**",
-          "/api/denuncias-publicas");
+          "/api/denuncias-publicas",
+          "/api/recursos");
 
   private RotasPublicas() {}
 }

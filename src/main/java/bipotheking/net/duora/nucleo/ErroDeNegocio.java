@@ -22,6 +22,10 @@ public class ErroDeNegocio extends RuntimeException {
     this(codigo, mensagem, Map.of(), null);
   }
 
+  public ErroDeNegocio(CodigoDeErro codigo, String mensagem, Map<String, Object> extras) {
+    this(codigo, mensagem, extras, null);
+  }
+
   protected ErroDeNegocio(
       CodigoDeErro codigo,
       String mensagem,

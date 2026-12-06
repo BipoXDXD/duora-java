@@ -4,5 +4,6 @@ package bipotheking.net.duora.moderacao.dominio;
 public enum SituacaoDenuncia {
   PENDENTE,
   CONFIRMADA,
-  DESCARTADA
+  DESCARTADA,
+  ENCERRADA
 }

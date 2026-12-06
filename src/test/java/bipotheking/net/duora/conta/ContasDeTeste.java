@@ -106,6 +106,38 @@ public class ContasDeTeste {
     return comPerfil(inserir(EstadoConta.ATIVA, nascimento, DOMINIO_REAL), apelido);
   }
 
+  /**
+   * Conta ativa com e-mail explícito (fora de {@code @teste.duora.invalid}), pronta para testes de
+   * acesso administrativo ou autenticação real em testes.
+   */
+  public ContaDeTeste criarComEmail(
+      EstadoConta estado, String email, @Nullable LocalDate nascimento) {
+    UUID id = geradorDeIds.novo();
+    OffsetDateTime agora = OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC);
+    boolean excluida = estado == EstadoConta.EXCLUIDA;
+    jdbc.sql(
+            """
+            insert into conta
+                (id, email, estado, data_nascimento, criada_em, ativada_em, excluida_em)
+            values (:id, :email, :estado, :nascimento, :agora, :ativadaEm, :excluidaEm)
+            """)
+        .param("id", id)
+        .param("email", excluida ? null : email.strip().toLowerCase())
+        .param("estado", estado.name())
+        .param("nascimento", nascimento)
+        .param("agora", agora)
+        .param("ativadaEm", JA_ATIVADAS.contains(estado) ? agora : null)
+        .param("excluidaEm", excluida ? agora : null)
+        .update();
+    ContaId conta = new ContaId(id);
+    return new ContaDeTeste(conta, "duora_sessao=" + sessoes.abrir(conta, OrigemDeTeste.LOCAL));
+  }
+
+  /** Conta ativa verificada com perfil pronto e e-mail explícito para papel administrativo. */
+  public ContaDeTeste criarAdmin(String email, String apelido) {
+    return comPerfil(criarComEmail(EstadoConta.ATIVA, email, NASCIMENTO_PADRAO), apelido);
+  }
+
   private ContaDeTeste comPerfil(ContaDeTeste conta, String apelido) {
     verificar(conta.id());
     OffsetDateTime agora = OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC);
