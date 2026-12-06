@@ -47,14 +47,22 @@ public class RotasDoSpa implements WebMvcConfigurer {
           "/encontrar/fila",
           "/encontrar/convite",
           "/conexoes",
-          "/convite");
+          "/convite",
+          "/admin",
+          "/admin/denuncias",
+          "/admin/fotos",
+          "/admin/denuncias-publicas",
+          "/admin/recursos",
+          "/admin/casos",
+          "/admin/auditoria");
 
   /**
    * Prefixos das rotas com identificadores. Somente os padrões declarados abaixo encaminham ao
    * index; caminhos incompletos ou segmentos extras continuam 404. Espelha {@code
    * PREFIXOS_DA_CASCA} de {@code caminhosDaCasca.ts}.
    */
-  public static final List<String> PREFIXOS = List.of("/perfis/", "/encontros/", "/conexoes/");
+  public static final List<String> PREFIXOS =
+      List.of("/perfis/", "/encontros/", "/conexoes/", "/admin/");
 
   private static final String INDEX = "forward:/index.html";
 
@@ -66,5 +74,7 @@ public class RotasDoSpa implements WebMvcConfigurer {
     registro.addViewController("/encontros/{encontroId}/decisao").setViewName(INDEX);
     registro.addViewController("/conexoes/{conexaoId}").setViewName(INDEX);
     registro.addViewController("/conexoes/{conexaoId}/perfil").setViewName(INDEX);
+    registro.addViewController("/admin/denuncias/{denunciaId}").setViewName(INDEX);
+    registro.addViewController("/admin/casos/{casoId}").setViewName(INDEX);
   }
 }

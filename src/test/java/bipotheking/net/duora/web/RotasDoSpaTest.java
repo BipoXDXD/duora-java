@@ -137,6 +137,43 @@ class RotasDoSpaTest {
     mockMvc.perform(get(caminho)).andExpect(status().isNotFound());
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/admin",
+        "/admin/denuncias",
+        "/admin/denuncias/" + CONTA_QUALQUER,
+        "/admin/fotos",
+        "/admin/denuncias-publicas",
+        "/admin/recursos",
+        "/admin/casos",
+        "/admin/casos/" + CONTA_QUALQUER,
+        "/admin/auditoria"
+      })
+  void rotasAdminAbertasDiretamenteRecebemACascaSemCache(String caminho) throws Exception {
+    mockMvc
+        .perform(get(caminho))
+        .andExpect(status().isOk())
+        .andExpect(forwardedUrl("/index.html"))
+        .andExpect(header().string("Cache-Control", "no-cache"))
+        .andExpect(header().string("Content-Security-Policy", CabecalhosDeSeguranca.CSP));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "/admin/",
+        "/admin/a/b",
+        "/admin/a/b/c",
+        "/admin/denuncias/",
+        "/admin/denuncias/a/b",
+        "/admin/casos/",
+        "/admin/casos/a/b"
+      })
+  void adminForaDasRotasDeclaradasContinua404(String caminho) throws Exception {
+    mockMvc.perform(get(caminho)).andExpect(status().isNotFound());
+  }
+
   @Test
   void rotasIguaisAsDoFront() throws IOException {
     String fonte = Files.readString(CAMINHOS_DO_FRONT);
