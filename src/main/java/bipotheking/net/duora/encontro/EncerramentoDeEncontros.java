@@ -5,6 +5,7 @@ import bipotheking.net.duora.conta.AoSuspenderConta;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.encontro.dominio.MotivoEncerramento;
 import java.util.Objects;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 /**
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
  * conta.
  */
 @Service
+@Order(-900)
 public class EncerramentoDeEncontros implements AoSuspenderConta, AoBanirConta {
 
   private final Encontros encontros;

@@ -19,6 +19,7 @@ export const CAMINHOS_DA_CASCA = [
   "/recurso",
   "/termos",
   "/privacidade",
+  "/seguranca",
   "/denunciar",
   "/encarregado",
   "/perfil",

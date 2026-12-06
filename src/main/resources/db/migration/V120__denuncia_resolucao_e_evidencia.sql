@@ -19,6 +19,7 @@ alter table denuncia
 
 create index denuncia_pendente_idx
     on denuncia (criada_em, id)
+    include (motivo, origem, denunciado, contexto_tipo)
     where situacao = 'PENDENTE';
 
 create table evidencia_denuncia (

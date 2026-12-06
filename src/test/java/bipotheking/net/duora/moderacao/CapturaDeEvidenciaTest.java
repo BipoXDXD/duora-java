@@ -1,9 +1,6 @@
 package bipotheking.net.duora.moderacao;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,18 +26,42 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import(EncontrosDeTeste.class)
+@Import({EncontrosDeTeste.class, CapturaDeEvidenciaTest.FalhaNaCaptura.class})
 class CapturaDeEvidenciaTest extends BancoDeTeste {
+
+  @TestConfiguration(proxyBeanMethods = false)
+  static class FalhaNaCaptura {
+    private final AtomicBoolean falhar = new AtomicBoolean(false);
+
+    void falharNaProxima() {
+      falhar.set(true);
+    }
+
+    void limpar() {
+      falhar.set(false);
+    }
+
+    @EventListener
+    @Order(1000)
+    void aoRegistrar(DenunciaRegistrada evento) {
+      if (falhar.compareAndSet(true, false)) {
+        throw new IllegalStateException("falha na captura");
+      }
+    }
+  }
 
   private static final LocalDate NASCIMENTO = LocalDate.of(1995, 3, 1);
 
@@ -52,13 +73,13 @@ class CapturaDeEvidenciaTest extends BancoDeTeste {
   @Autowired private RepositorioDeDenuncias denunciasRepo;
   @Autowired private List<PoliticaDeRetencao> politicas;
   @Autowired private JsonMapper json;
-  @MockitoSpyBean private RepositorioDeEvidenciaDenuncia repositorioEvidencia;
+  @Autowired private FalhaNaCaptura falhaNaCaptura;
 
   private final List<UUID> imagensCriadas = new ArrayList<>();
 
   @AfterEach
   void limparArquivosESpy() {
-    reset(repositorioEvidencia);
+    falhaNaCaptura.limpar();
     for (UUID id : imagensCriadas) {
       armazem.apagar("encontro", id);
       armazem.apagar("moderacao", id);
@@ -95,9 +116,7 @@ class CapturaDeEvidenciaTest extends BancoDeTeste {
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
     String encontroId = entrarNoEncontro(ana, bia);
 
-    doThrow(new IllegalStateException("falha na captura"))
-        .when(repositorioEvidencia)
-        .guardarSePendenteEAusente(any(), any(), any());
+    falhaNaCaptura.falharNaProxima();
 
     mvc.perform(
             post("/api/denuncias")

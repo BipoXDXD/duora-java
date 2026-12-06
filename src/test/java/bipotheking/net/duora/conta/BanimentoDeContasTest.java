@@ -54,13 +54,11 @@ class BanimentoDeContasTest extends BancoDeTeste {
       value = EstadoConta.class,
       names = {"PENDENTE", "BANIDA", "EXCLUIDA"})
   void naoBaneContaInelegivel(EstadoConta estadoInicial) {
-    ContaDeTeste conta =
-        contas.criar(estadoInicial, estadoInicial == EstadoConta.ATIVA ? NASCIMENTO : NASCIMENTO);
     // Para PENDENTE e EXCLUIDA, usa nascimento nulo para respeitar invariante do banco.
     ContaDeTeste alvo =
         (estadoInicial == EstadoConta.PENDENTE || estadoInicial == EstadoConta.EXCLUIDA)
             ? contas.criar(estadoInicial, null)
-            : conta;
+            : contas.criar(estadoInicial, NASCIMENTO);
 
     boolean baniu = banimentoDeContas.banir(alvo.id());
 

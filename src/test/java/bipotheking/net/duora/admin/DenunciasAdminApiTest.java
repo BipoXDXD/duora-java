@@ -125,6 +125,7 @@ class DenunciasAdminApiTest extends BancoDeTeste {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
     ContaDeTeste carol = contas.criar("Carol", NASCIMENTO);
+    ContaDeTeste davi = contas.criar("Davi", NASCIMENTO);
 
     entrarNoEncontro(ana, bia);
     habilitarImagens(ana, bia);
@@ -133,8 +134,8 @@ class DenunciasAdminApiTest extends BancoDeTeste {
         denunciar(ana, "IMAGEM_SENSIVEL", "IMAGEM_ENCONTRO", imagemId.toString());
     assertThat(outbox.despacharAgora()).isEqualTo(1);
 
-    String encontroOutra = entrarNoEncontro(ana, carol);
-    UUID outraDenuncia = denunciar(ana, "OUTRO", "ENCONTRO", encontroOutra);
+    String encontroOutra = entrarNoEncontro(carol, davi);
+    UUID outraDenuncia = denunciar(carol, "OUTRO", "ENCONTRO", encontroOutra);
 
     mvc.perform(
             get("/api/admin/denuncias/{id}/imagens/{img}/borrada", denunciaComImagem, imagemId)

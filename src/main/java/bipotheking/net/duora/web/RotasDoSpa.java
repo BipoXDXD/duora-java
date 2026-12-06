@@ -36,6 +36,7 @@ public class RotasDoSpa implements WebMvcConfigurer {
           "/recurso",
           "/termos",
           "/privacidade",
+          "/seguranca",
           "/denunciar",
           "/encarregado",
           "/perfil",

@@ -117,8 +117,21 @@ class FilaDeDenunciasTest extends BancoDeTeste {
 
     UUID denunciaId = UUID.randomUUID();
     UUID msgId = UUID.randomUUID();
-    inserirDenunciaPessoa(
-        denunciaId, ana, bia, "SPAM_OU_GOLPE", "PENDENTE", relogio.instant(), null);
+    jdbc.sql(
+            """
+            insert into denuncia
+              (id, origem, denunciante, denunciado, motivo, contexto_tipo, contexto_ref,
+               situacao, criada_em, resolvida_em)
+            values
+              (:id, 'PESSOA', :denunciante, :denunciado, 'SPAM_OU_GOLPE', 'MENSAGEM_CONEXAO',
+               :ref, 'PENDENTE', :em, null)
+            """)
+        .param("id", denunciaId)
+        .param("denunciante", ana.id().valor())
+        .param("denunciado", bia.id().valor())
+        .param("ref", msgId.toString())
+        .param("em", relogio.instant().atOffset(ZoneOffset.UTC))
+        .update();
     jdbc.sql(
             """
             insert into evidencia_mensagem_conexao
@@ -179,7 +192,7 @@ class FilaDeDenunciasTest extends BancoDeTeste {
         .param("bia", bia.id().valor())
         .param("em", relogio.instant().atOffset(ZoneOffset.UTC))
         .update();
-    jdbc.sql("analyze denuncia").update();
+    jdbc.sql("vacuum analyze denuncia").update();
 
     List<String> plano =
         new TransactionTemplate(gerenciador)

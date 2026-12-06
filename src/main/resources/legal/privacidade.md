@@ -47,7 +47,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Preferências e controle de avisos | até exclusão; memória de lembrete até resolução. Cotas seguem o prazo dos avisos |
 | E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
 | Chaves de repetição de pedidos | elegíveis após 1 dia, inclusive convite e vínculo técnico da conta |
-| Avisos de tempo real (fila e encontro) | elegíveis após 1 dia; exclusão apaga os da conta excluída |
+| Avisos de tempo real (fila e encontro) | exclusão apaga os da conta excluída; elegíveis após 1 dia |
 | Conteúdo ativo da sala | 30 minutos sem ação válida; removido ao encerrar; reserva privada em 60 segundos |
 | Marca técnica de encerramento | até 5 minutos |
 | Contato recente no jogo | presença por 15 segundos; registro até encerramento |

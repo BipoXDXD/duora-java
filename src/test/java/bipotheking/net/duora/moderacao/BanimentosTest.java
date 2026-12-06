@@ -2,6 +2,7 @@ package bipotheking.net.duora.moderacao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,6 +28,7 @@ import bipotheking.net.duora.voz.TipoDeContexto;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -46,7 +48,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-@Import(EncontrosDeTeste.class)
+@Import({EncontrosDeTeste.class, BanimentosTest.OuvinteDeBanimentos.class})
 class BanimentosTest extends BancoDeTeste {
 
   private static final LocalDate NASCIMENTO = LocalDate.of(1993, 7, 12);
@@ -91,14 +93,15 @@ class BanimentosTest extends BancoDeTeste {
   }
 
   @Test
-  void banirComVozAtivaCortaVozEncerraEncontroConexaoPushFilaEEncerraOutrasPendentes() {
+  void banirComVozAtivaCortaVozEncerraEncontroConexaoPushFilaEEncerraOutrasPendentes()
+      throws Exception {
     ContaDeTeste admin = contas.criarAdmin("mod@real.example", "Mod");
     ContaDeTeste ana = conta("Ana");
     ContaDeTeste bia = conta("Bia");
     ContaDeTeste carol = conta("Carol");
     ContaDeTeste davi = conta("Davi");
 
-    String encontroId = pares.parear(ana, bia);
+    String encontroId = entrarNoEncontro(ana, bia);
     chamadas.abrir(
         new ContextoDeVoz(TipoDeContexto.ENCONTRO, encontroId), sessao(ana), UUID.randomUUID());
     UUID conexaoBiaCarol = inserirConexaoAtiva(bia.id(), carol.id());
@@ -138,7 +141,7 @@ class BanimentosTest extends BancoDeTeste {
     assertThat(regBanimento.get("motivo")).isEqualTo("DENUNCIA_CONFIRMADA");
     assertThat(regBanimento.get("denuncia_id")).isEqualTo(denunciaConfirmada);
     assertThat(regBanimento.get("admin")).isEqualTo(admin.id().valor());
-    assertThat(((OffsetDateTime) regBanimento.get("banida_em")).toInstant()).isEqualTo(agora);
+    assertThat(((Timestamp) regBanimento.get("banida_em")).toInstant()).isEqualTo(agora);
     assertThat(regBanimento.get("revertido_em")).isNull();
 
     // Outra denúncia pendente vira ENCERRADA; a confirmada e a descartada ficam intactas.
@@ -149,7 +152,7 @@ class BanimentosTest extends BancoDeTeste {
             .singleRow();
     assertThat(outra.get("situacao")).isEqualTo("ENCERRADA");
     assertThat(outra.get("resolvida_por")).isEqualTo(admin.id().valor());
-    assertThat(((OffsetDateTime) outra.get("resolvida_em")).toInstant()).isEqualTo(agora);
+    assertThat(((Timestamp) outra.get("resolvida_em")).toInstant()).isEqualTo(agora);
 
     assertThat(
             jdbc.sql("select situacao from denuncia where id = :id")
@@ -236,13 +239,13 @@ class BanimentosTest extends BancoDeTeste {
   }
 
   @Test
-  void ouvinteQueFalhaDesfazOBanimentoInteiro() {
+  void ouvinteQueFalhaDesfazOBanimentoInteiro() throws Exception {
     ContaDeTeste admin = contas.criarAdmin("mod@real.example", "Mod");
     ContaDeTeste ana = conta("Ana");
     ContaDeTeste bia = conta("Bia");
     ContaDeTeste carol = conta("Carol");
 
-    String encontroId = pares.parear(ana, bia);
+    String encontroId = entrarNoEncontro(ana, bia);
     chamadas.abrir(
         new ContextoDeVoz(TipoDeContexto.ENCONTRO, encontroId), sessao(ana), UUID.randomUUID());
     inserirConexaoAtiva(bia.id(), carol.id());
@@ -269,7 +272,7 @@ class BanimentosTest extends BancoDeTeste {
         .isTrue();
     assertThat(contarTotal("select count(*) from ocupacao_voz")).isEqualTo(2);
     assertThat(jdbc.sql("select estado from chamada_voz").query(String.class).single())
-        .isEqualTo("TOCANDO");
+        .isEqualTo("ATIVA");
     assertThat(conexoes.ativasDe(bia.id())).hasSize(1);
     assertThat(contar("select count(*) from push_inscricao where conta_id = :id", bia.id()))
         .isOne();
@@ -308,6 +311,17 @@ class BanimentosTest extends BancoDeTeste {
     assertThat(ev.getFirst().get("motivo").asString())
         .isEqualTo(TextosDeMotivo.para(MotivoDenuncia.PARECE_MENOR));
     assertThat(espia.encerradas()).contains(bia.id());
+  }
+
+  private String entrarNoEncontro(ContaDeTeste ana, ContaDeTeste bia) throws Exception {
+    String encontroId = pares.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    jdbc.sql("delete from fila_espera where conta_id in (:a, :b)")
+        .param("a", ana.id().valor())
+        .param("b", bia.id().valor())
+        .update();
+    return encontroId;
   }
 
   private ContaDeTeste conta(String apelido) {

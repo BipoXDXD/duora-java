@@ -229,6 +229,13 @@ export function criarRotas({
             }),
           },
           {
+            path: "seguranca",
+            handle: LARGURA_DE_LEITURA,
+            lazy: async () => ({
+              Component: (await import("../telas/legal/DocumentoLegalPagina")).CentralDeSeguranca,
+            }),
+          },
+          {
             path: "denunciar",
             lazy: async () => ({ Component: (await import("../telas/legal/DenunciarPublico")).DenunciarPublico }),
           },

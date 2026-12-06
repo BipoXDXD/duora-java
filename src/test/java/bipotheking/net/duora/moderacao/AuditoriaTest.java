@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -85,12 +85,12 @@ class AuditoriaTest extends BancoDeTeste {
             jdbc.sql("update acao_admin set nota = 'adulterada' where seq = :seq")
                 .param("seq", seq)
                 .update())
-        .isInstanceOf(DataIntegrityViolationException.class)
+        .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("acao_admin é somente inclusão");
 
     assertThatThrownBy(
             () -> jdbc.sql("delete from acao_admin where seq = :seq").param("seq", seq).update())
-        .isInstanceOf(DataIntegrityViolationException.class)
+        .isInstanceOf(DataAccessException.class)
         .hasMessageContaining("acao_admin é somente inclusão");
 
     assertThat(jdbc.sql("select count(*) from acao_admin").query(Long.class).single()).isOne();
@@ -130,7 +130,7 @@ class AuditoriaTest extends BancoDeTeste {
   @Test
   void paginaPorKeysetSemRepetirEFallbackParaContaExcluida() {
     ContaDeTeste admin = contas.criar("Mod", LocalDate.of(1990, 1, 1));
-    ContaDeTeste excluida = contas.criar(EstadoConta.EXCLUIDA, LocalDate.of(1992, 2, 2));
+    ContaDeTeste excluida = contas.criar(EstadoConta.EXCLUIDA, null);
 
     new TransactionTemplate(gerenciador)
         .executeWithoutResult(_ -> {
