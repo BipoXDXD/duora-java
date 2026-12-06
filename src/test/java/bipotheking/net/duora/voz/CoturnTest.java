@@ -284,14 +284,29 @@ class CoturnTest {
       try {
         if (executar(List.of("docker", "image", "inspect", IMAGEM), 15).codigo() != 0)
           docker("pull", IMAGEM);
-        docker("network", "create", "--label", "duora.voz.teste=" + id, rede);
-        redeCriada = true;
-        String subnet =
-            docker("network", "inspect", rede, "--format", "{{(index .IPAM.Config 0).Subnet}}")
-                .saida()
-                .strip();
-        String[] ip = subnet.substring(0, subnet.indexOf('/')).split("\\.");
-        String endereco = ip[0] + "." + ip[1] + "." + ip[2] + ".2";
+        String endereco = null;
+        int inicio = new SecureRandom().nextInt(151);
+        for (int tentativa = 0; tentativa < 32; tentativa++) {
+          int octeto = 100 + ((inicio + tentativa) % 151);
+          Resultado criacao =
+              executar(
+                  List.of(
+                      "docker",
+                      "network",
+                      "create",
+                      "--label",
+                      "duora.voz.teste=" + id,
+                      "--subnet",
+                      "172.30." + octeto + ".0/28",
+                      rede),
+                  60);
+          if (criacao.codigo() == 0) {
+            redeCriada = true;
+            endereco = "172.30." + octeto + ".2";
+            break;
+          }
+        }
+        exigir(redeCriada && endereco != null);
         etapaPreparacao = EtapaPreparacao.CONFIGURACAO;
         String configuracao =
             Files.readString(Path.of("infra/coturn/turnserver.conf"))

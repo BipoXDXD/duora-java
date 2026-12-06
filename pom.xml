@@ -481,6 +481,16 @@
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!-- O job visual roda em macOS arm64 (xcode-27) sem daemon Docker; CoturnTest é obrigatório no verify e nos jobs E2E Linux. -->
+                            <excludes>
+                                <exclude>**/CoturnTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <executions>
                             <execution>
