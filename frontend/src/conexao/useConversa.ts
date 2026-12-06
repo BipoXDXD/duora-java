@@ -433,15 +433,16 @@ export function useConversa(id: string, eventos: Canal = canal) {
         if (geracao.current === pedido.geracao) geracao.current += 1;
       }
     });
-    let aguardandoPrimeiraAbertura = eventos.estado() !== "conectado";
-    const pararAoAbrir = aguardandoPrimeiraAbertura
-      ? eventos.aoMudarEstado(() => {
-          if (aguardandoPrimeiraAbertura && eventos.estado() === "conectado") {
-            aguardandoPrimeiraAbertura = false;
-            void pedido.recuperar();
-          }
-        })
-      : undefined;
+    let pararAoAbrir: (() => void) | undefined;
+    if (eventos.estado() === "conectando") {
+      pararAoAbrir = eventos.aoMudarEstado(() => {
+        if (eventos.estado() === "conectado") {
+          pararAoAbrir?.();
+          pararAoAbrir = undefined;
+          void pedido.recuperar();
+        }
+      });
+    }
     void pedido.recuperar();
     return () => {
       pararAoAbrir?.();

@@ -61,20 +61,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
-      # Firefox (cubeb) em Ubuntu 24.04 headless precisa de sink de áudio para o AudioContext/AudioWorklet rodar.
-      - name: Preparar saída de áudio virtual (PulseAudio null sink) para o Firefox
-        if: matrix.navegador == 'firefox'
-        run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
-          pulse_dir="$(mktemp -d /tmp/duora-pulse.XXXXXX)"
-          chmod 700 "$pulse_dir"
-          pulseaudio --daemonize=yes --exit-idle-time=-1 --disable-shm=yes -n \
-            -L "module-native-protocol-unix socket=${pulse_dir}/native auth-anonymous=1" \
-            -L "module-null-sink sink_name=duora_null"
-          echo "PULSE_SERVER=unix:${pulse_dir}/native" >> "$GITHUB_ENV"
-          PULSE_SERVER="unix:${pulse_dir}/native" pactl set-default-sink duora_null
-          PULSE_SERVER="unix:${pulse_dir}/native" pactl info
-          PULSE_SERVER="unix:${pulse_dir}/native" pactl list short sinks
       - name: Testar a conferência dos relatórios JUnit
         run: python3 -B -m unittest discover -s scripts/ci -p 'test_*.py' -v
       - name: Verificar (formatação, compilação, front, testes unitários e de API)
