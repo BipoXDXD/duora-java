@@ -78,8 +78,8 @@ class CasosAdminApiTest extends BancoDeTeste {
     imagens.add(imagemId);
 
     jdbc.sql(
-            "insert into encontro (id, origem, cenario_id, versao, estado, aberto_em)"
-                + " values (:id, 'PUBLICO', 'terraco', 0, '{}'::jsonb, :em)")
+            "insert into encontro (id, origem, cenario_id, versao, estado, aberto_em, encerrado_em, motivo)"
+                + " values (:id, 'PUBLICO', 'terraco', 0, '{}'::jsonb, :em, :em, 'SAIU')")
         .param("id", encontroId)
         .param("em", relogio.instant().atOffset(ZoneOffset.UTC))
         .update();
