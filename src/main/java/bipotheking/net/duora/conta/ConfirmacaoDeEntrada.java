@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -39,6 +40,7 @@ public class ConfirmacaoDeEntrada {
   private final Sessoes sessoes;
   private final TransactionTemplate transacao;
   private final Clock relogio;
+  private final ContaIndisponivel contaIndisponivel;
 
   ConfirmacaoDeEntrada(
       LimiteDeTaxa limiteDeTaxa,
@@ -49,6 +51,29 @@ public class ConfirmacaoDeEntrada {
       Sessoes sessoes,
       TransactionTemplate transacao,
       Clock relogio) {
+    this(
+        limiteDeTaxa,
+        links,
+        bloqueios,
+        resumoDeEmail,
+        contas,
+        sessoes,
+        transacao,
+        relogio,
+        ContaIndisponivel.semMotivoEspecifico());
+  }
+
+  @Autowired
+  ConfirmacaoDeEntrada(
+      LimiteDeTaxa limiteDeTaxa,
+      RepositorioDeLinks links,
+      RepositorioDeBloqueios bloqueios,
+      ResumoDeEmail resumoDeEmail,
+      RepositorioDeContas contas,
+      Sessoes sessoes,
+      TransactionTemplate transacao,
+      Clock relogio,
+      ContaIndisponivel contaIndisponivel) {
     this.limiteDeTaxa = limiteDeTaxa;
     this.links = links;
     this.bloqueios = bloqueios;
@@ -57,6 +82,7 @@ public class ConfirmacaoDeEntrada {
     this.sessoes = sessoes;
     this.transacao = transacao;
     this.relogio = relogio;
+    this.contaIndisponivel = contaIndisponivel;
   }
 
   /**
@@ -126,8 +152,7 @@ public class ConfirmacaoDeEntrada {
       }
     }
     if (!estado.disponivel()) {
-      throw new ErroDeNegocio(
-          CodigoSessao.CONTA_INDISPONIVEL, CodigoSessao.CONTA_INDISPONIVEL.mensagem());
+      throw contaIndisponivel.erro(conta, estado);
     }
     tokenDaSessaoAnterior.ifPresent(sessoes::encerrar);
     String tokenDaSessao = sessoes.abrir(conta, origem);

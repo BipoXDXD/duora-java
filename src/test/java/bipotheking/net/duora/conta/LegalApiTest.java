@@ -40,6 +40,15 @@ class LegalApiTest extends BancoDeTeste {
   }
 
   @Test
+  void centralDeSegurancaSemSessao() throws Exception {
+    mvc.perform(get("/api/legal/seguranca"))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+        .andExpect(jsonPath("$.versao").value(matchesPattern(DATA)))
+        .andExpect(jsonPath("$.html").value(startsWith("<h1>Central de segurança</h1>")));
+  }
+
+  @Test
   void documentoDesconhecido404() throws Exception {
     mvc.perform(get("/api/legal/cookies"))
         .andExpect(status().isNotFound())

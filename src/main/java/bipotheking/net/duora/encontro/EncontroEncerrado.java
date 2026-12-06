@@ -18,6 +18,7 @@ public record EncontroEncerrado(
     DENUNCIA,
     BLOQUEIO,
     SUSPENSAO,
+    BANIMENTO,
     CONVITE_EXPIROU,
     CANCELADO
   }

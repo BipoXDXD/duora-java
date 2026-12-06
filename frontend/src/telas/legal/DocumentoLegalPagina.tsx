@@ -8,6 +8,7 @@ import { NaoEncontrada } from "../../rotas/NaoEncontrada";
 const TITULOS: Record<DocumentoLegal, string> = {
   termos: "Termos de uso",
   privacidade: "Política de privacidade",
+  seguranca: "Central de segurança",
 };
 
 const LEGAL = {
@@ -44,9 +45,9 @@ function semOTituloInicial(html: string): string {
 }
 
 /**
- * Termos de uso ou Política de privacidade, sem sessão. O título fica fixo enquanto o texto carrega;
- * a versão e o texto chegam juntos. Um documento que o servidor não conhece cai na página não
- * encontrada; outra falha deixa tentar de novo.
+ * Termos de uso, Política de privacidade ou Central de segurança, sem sessão. O título fica fixo
+ * enquanto o texto carrega; a versão e o texto chegam juntos. Um documento que o servidor não
+ * conhece cai na página não encontrada; outra falha deixa tentar de novo.
  */
 export function DocumentoLegalPagina({ documento }: { documento: DocumentoLegal }): ReactElement {
   const consulta = useQuery({ queryKey: ["legal", documento], queryFn: () => obterDocumentoLegal(documento) });
@@ -102,4 +103,8 @@ export function TermosDeUso(): ReactElement {
 
 export function PoliticaDePrivacidade(): ReactElement {
   return <DocumentoLegalPagina documento="privacidade" />;
+}
+
+export function CentralDeSeguranca(): ReactElement {
+  return <DocumentoLegalPagina documento="seguranca" />;
 }

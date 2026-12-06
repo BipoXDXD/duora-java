@@ -9,12 +9,15 @@ import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -96,6 +99,27 @@ public class DenunciasPublicas {
     });
     LOG.info("Denúncia pública {} registrada: {}", id, denuncia);
     return RESPOSTA;
+  }
+
+  public List<DenunciaPublicaPendente> pendentes(int offset, int limite) {
+    return denuncias.pendentes(offset, limite);
+  }
+
+  @Transactional
+  public boolean resolver(UUID id) {
+    return denuncias.resolver(id, relogio.instant());
+  }
+
+  public boolean existe(UUID id) {
+    return denuncias.existe(id);
+  }
+
+  public long contarPendentes() {
+    return denuncias.contarPendentes();
+  }
+
+  public java.util.Optional<Instant> maisAntigaPendente() {
+    return denuncias.maisAntigaPendente();
   }
 
   /** O motivo é um nome de enum e o endereço do site não tem consulta: o HTML dispensa escape. */

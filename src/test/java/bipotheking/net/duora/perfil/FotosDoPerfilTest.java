@@ -343,6 +343,11 @@ class FotosDoPerfilTest extends BancoDeTeste {
     }
 
     @Override
+    public boolean copiar(String categoriaOrigem, String categoriaDestino, UUID id) {
+      return real.copiar(categoriaOrigem, categoriaDestino, id);
+    }
+
+    @Override
     public List<UUID> guardadasAntesDe(
         String categoria, Instant limite, @Nullable UUID depoisDe, int maximo) {
       return real.guardadasAntesDe(categoria, limite, depoisDe, maximo);

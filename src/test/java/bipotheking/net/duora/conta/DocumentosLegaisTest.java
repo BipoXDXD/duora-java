@@ -96,4 +96,18 @@ class DocumentosLegaisTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining("sem-privacidade/privacidade.md");
   }
+
+  @Test
+  void leCentralDeSegurancaSemExigirAceite() {
+    DocumentosLegais documentos = de("valido");
+
+    assertThat(documentos.atual(DocumentoLegal.SEGURANCA).versao()).isEqualTo("2026-01-02");
+    assertThat(documentos.html(DocumentoLegal.SEGURANCA))
+        .startsWith("<h1>Central de segurança</h1>")
+        .contains("href=\"mailto:teste@exemplo.com\">teste@exemplo.com</a>");
+    assertThat(DocumentoLegal.SEGURANCA.exigeAceite()).isFalse();
+    assertThat(DocumentoLegal.aceitaveis())
+        .containsExactly(
+            DocumentoLegal.TERMOS, DocumentoLegal.PRIVACIDADE, DocumentoLegal.BIOMETRIA);
+  }
 }

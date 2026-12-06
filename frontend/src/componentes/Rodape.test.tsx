@@ -20,6 +20,7 @@ describe("Rodape", () => {
     expect(await screen.findByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:teste@exemplo.com");
     expect(screen.getByRole("link", { name: "Termos de uso" })).toHaveAttribute("href", "/termos");
     expect(screen.getByRole("link", { name: "Privacidade" })).toHaveAttribute("href", "/privacidade");
+    expect(screen.getByRole("link", { name: "Segurança" })).toHaveAttribute("href", "/seguranca");
   });
 
   it("temDenunciarEEncarregado", () => {
@@ -77,6 +78,7 @@ describe("Rodape", () => {
     expect(await screen.findByRole("link", { name: "Contato" })).toHaveAttribute("href", "mailto:teste@exemplo.com");
     expect(screen.getByRole("link", { name: "Termos de uso" })).toHaveAttribute("href", "/falso/termos");
     expect(screen.getByRole("link", { name: "Privacidade" })).toHaveAttribute("href", "/falso/privacidade");
+    expect(screen.getByRole("link", { name: "Segurança" })).toHaveAttribute("href", "/falso/seguranca");
     expect(screen.getByRole("link", { name: "Denunciar" })).toHaveAttribute("href", "/falso/denunciar");
     expect(screen.getByRole("link", { name: "Encarregado de dados" })).toHaveAttribute("href", "/falso/encarregado");
   });
@@ -84,7 +86,7 @@ describe("Rodape", () => {
   it("antesDaRespostaNaoMostraContato", () => {
     render(<Rodape obterContato={() => new Promise<string>(() => {})} />);
 
-    expect(screen.getAllByRole("link")).toHaveLength(4);
+    expect(screen.getAllByRole("link")).toHaveLength(5);
   });
 
   it("semObterContatoLeOContatoDasVersoesLegais", async () => {

@@ -520,6 +520,10 @@ class Encontros {
     return encontrosRepo.porId(id).map(this::toResumo);
   }
 
+  Optional<String> cenarioNome(String id) {
+    return encontrosRepo.porId(id).map(g -> cenario(g.cenarioId()).nome());
+  }
+
   private ConsultaDeEncontros.EncontroResumo toResumo(EncontroGravado gravado) {
     List<ContaId> participantes =
         gravado.retrato().participantes().values().stream()
@@ -1310,7 +1314,7 @@ class Encontros {
                               && switch (motivo) {
                                 case TEMPO_ESGOTADO, ACORDO, SAIU -> true;
                                 case DENUNCIA, BLOQUEIO -> !ehQuem;
-                                case CANCELADO, CONVITE_EXPIROU, SUSPENSAO -> false;
+                                case CANCELADO, CONVITE_EXPIROU, SUSPENSAO, BANIMENTO -> false;
                               };
                       return new Evento(
                           "encontro.encerrado",
@@ -1516,6 +1520,7 @@ class Encontros {
       case DENUNCIA -> EncontroEncerrado.Motivo.DENUNCIA;
       case BLOQUEIO -> EncontroEncerrado.Motivo.BLOQUEIO;
       case SUSPENSAO -> EncontroEncerrado.Motivo.SUSPENSAO;
+      case BANIMENTO -> EncontroEncerrado.Motivo.BANIMENTO;
       case CONVITE_EXPIROU -> EncontroEncerrado.Motivo.CONVITE_EXPIROU;
       case CANCELADO -> EncontroEncerrado.Motivo.CANCELADO;
     };

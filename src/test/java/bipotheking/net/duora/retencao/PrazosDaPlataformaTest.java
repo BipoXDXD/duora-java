@@ -42,7 +42,7 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
               "Mensagens e imagens do chat do encontro",
               List.of("chat-do-encontro", "imagens-do-encontro")),
           entry("Mensagens da conversa entre conexões", List.of("conversa-desfeita")),
-          entry("Evidência de mensagem denunciada", List.of("evidencias-de-denuncia")),
+          entry("Evidência de denúncia", List.of("evidencias-de-denuncia")),
           entry("Metadados de avisos de conversa", List.of("avisos-de-conversa")),
           entry("E-mails e avisos na fila de envio", List.of("outbox-enviada", "outbox-falhada")),
           entry("Chaves de repetição de pedidos", List.of("chaves-de-idempotencia")),
@@ -57,7 +57,7 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")),
           entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")),
           entry("Chamada de voz e cotas", List.of("chamadas-de-voz", "cotas-de-voz")),
-          entry("Clipe de voz denunciado", List.of("clipes-de-voz")));
+          entry("Clipe de voz de denúncia", List.of("clipes-de-voz")));
 
   /**
    * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a

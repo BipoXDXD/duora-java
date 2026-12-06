@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiDoCenario } from "../api/cliente";
+import * as chatApi from "../api/chat";
 import type { MensagemDoEncontro } from "../api/chat";
 import type { Visao } from "../dominio/visao";
 import type { Canal } from "../eventos/canal";
@@ -193,5 +194,65 @@ describe("TelaDoEncontro", () => {
     const somEncerrado = container.querySelector("#som");
     expect(somEncerrado).toHaveAttribute("aria-pressed", "false");
     expect(somEncerrado).toHaveAttribute("hidden");
+  });
+
+  it("avisoDeSaidaDenunciarLinkAbreDialogoComSpamMarcado", async () => {
+    const usuario = userEvent.setup();
+    const { canal } = canalFalso();
+    const msgComLink: MensagemDoEncontro = {
+      id: "msg-link-1",
+      seq: 1,
+      minha: false,
+      tipo: "TEXTO",
+      segmentos: [
+        { tipo: "TEXTO", texto: "Veja ", url: null, dominio: null },
+        { tipo: "LINK", texto: "https://golpe.example/x", url: "https://golpe.example/x", dominio: "golpe.example" },
+      ],
+      imagem: null,
+      criadaEm: "2026-11-22T12:00:00Z",
+    };
+    vi.mocked(chatApi.listarMensagens).mockResolvedValueOnce([msgComLink]);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((entrada) => {
+      if (entrada === "/api/denuncias") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ registrada: true, id: "den-1" }), {
+            status: 201,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
+    });
+    const aoNavegar = vi.fn();
+    const api: ApiDoCenario = {
+      obterSala: vi.fn().mockResolvedValue({ naoMudou: false, visao: VISAO, etag: '"e1"' }),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn(),
+    };
+
+    render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} aoNavegar={aoNavegar} />);
+
+    await usuario.click(await screen.findByRole("button", { name: "golpe.example" }));
+    const aviso = screen.getByRole("dialog", { name: "Você vai sair do Duora" });
+    await usuario.click(within(aviso).getByRole("button", { name: "Denunciar link" }));
+
+    const dialogoDenuncia = screen.getByRole("dialog", { name: "Denunciar comportamento" });
+    expect(within(dialogoDenuncia).getByRole("radio", { name: "Spam ou golpe" })).toBeChecked();
+
+    await usuario.click(within(dialogoDenuncia).getByRole("button", { name: "Enviar denúncia" }));
+    await waitFor(() => {
+      expect(aoNavegar).toHaveBeenCalledWith("/encontrar?aviso=denuncia");
+    });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/denuncias",
+      expect.objectContaining({
+        body: JSON.stringify({ motivo: "SPAM_OU_GOLPE", contexto: { tipo: "MENSAGEM_ENCONTRO", id: "msg-link-1" } }),
+      }),
+    );
   });
 });

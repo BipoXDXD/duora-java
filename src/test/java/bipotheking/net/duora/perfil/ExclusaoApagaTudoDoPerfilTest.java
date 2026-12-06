@@ -66,7 +66,9 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "leitura_conexao",
           "preferencia_conversa",
           "ocupacao_voz",
-          "voz_consumo_taxa");
+          "voz_consumo_taxa",
+          "banimento",
+          "recurso");
 
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private ContasDeTeste contas;

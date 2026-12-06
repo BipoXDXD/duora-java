@@ -2,6 +2,7 @@ package bipotheking.net.duora.conta.web;
 
 import bipotheking.net.duora.conta.CodigoSessao;
 import bipotheking.net.duora.conta.ContaAtual;
+import bipotheking.net.duora.conta.ContaIndisponivel;
 import bipotheking.net.duora.conta.EstadoConta;
 import bipotheking.net.duora.conta.ExigenciaAdicionalDeSessao;
 import bipotheking.net.duora.conta.RotasPublicas;
@@ -38,12 +39,15 @@ class ExigeSessao implements HandlerInterceptor {
   private final List<PathPattern> publicas =
       RotasPublicas.PADROES.stream().map(PathPatternParser.defaultInstance::parse).toList();
   private final SessaoDaRequisicao sessaoDaRequisicao;
+  private final ContaIndisponivel contaIndisponivel;
   private final List<ExigenciaCompilada> exigenciasAdicionais;
 
   ExigeSessao(
       SessaoDaRequisicao sessaoDaRequisicao,
+      ContaIndisponivel contaIndisponivel,
       List<ExigenciaAdicionalDeSessao> exigenciasAdicionais) {
     this.sessaoDaRequisicao = sessaoDaRequisicao;
+    this.contaIndisponivel = contaIndisponivel;
     this.exigenciasAdicionais =
         exigenciasAdicionais.stream()
             .map(exigencia ->
@@ -81,7 +85,7 @@ class ExigeSessao implements HandlerInterceptor {
             .orElseThrow(() -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, NAO_AUTENTICADO));
     EstadoConta estado = sessao.estado();
     if (!estado.disponivel()) {
-      throw recusa(CodigoSessao.CONTA_INDISPONIVEL);
+      throw contaIndisponivel.erro(sessao.conta(), estado);
     }
     if (!estado.cadastroConcluido() && exigeCadastroConcluido(handler)) {
       throw recusa(CodigoSessao.CADASTRO_INCOMPLETO);

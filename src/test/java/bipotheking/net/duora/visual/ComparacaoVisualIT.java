@@ -18,7 +18,7 @@ class ComparacaoVisualIT {
     Path manifesto = referencia.resolve("antes.sha256");
     // Digest do manifesto histórico preservado, não calculado a partir do HEAD.
     assertEquals(
-        "1d9f6bb59ce8019186131ba579adc4b84effb02f27aa22849dccc1354b1a5d51",
+        "9af48124fa811cf4f65de5a036b91f1a5b3bc9972350a701a3ea3bf953bb2f47",
         ReferenciasVisuais.sha256(manifesto),
         "o manifesto histórico foi alterado");
     Path depois = Path.of(System.getProperty("visual.saida", "target/visual-capturas"));

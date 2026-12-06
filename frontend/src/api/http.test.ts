@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import { ErroHttp, novaChaveDeIdempotencia, requisitarHttp } from "./http";
 
 const CHAVE = /^[A-Za-z0-9-]{8,64}$/;
@@ -200,5 +201,22 @@ describe("novaChaveDeIdempotencia", () => {
 
     expect(chave).toMatch(/^[0-9a-f]{32}$/);
     expect(chave).toMatch(CHAVE);
+  });
+});
+
+describe("lerDetalhesContaIndisponivel", () => {
+  it("extraiSituacaoEMotivoValidos", () => {
+    expect(lerDetalhesContaIndisponivel({ situacao: "SUSPENSA" })).toEqual({ situacao: "SUSPENSA" });
+    expect(lerDetalhesContaIndisponivel({ situacao: "BANIDA", motivo: "Spam ou tentativa de golpe." })).toEqual({
+      situacao: "BANIDA",
+      motivo: "Spam ou tentativa de golpe.",
+    });
+  });
+
+  it("ignoraValoresInvalidosSemLancar", () => {
+    expect(lerDetalhesContaIndisponivel(null)).toEqual({});
+    expect(lerDetalhesContaIndisponivel("texto")).toEqual({});
+    expect(lerDetalhesContaIndisponivel({ situacao: "ATIVA", motivo: "   " })).toEqual({});
+    expect(lerDetalhesContaIndisponivel({ situacao: 123, motivo: 456 })).toEqual({});
   });
 });

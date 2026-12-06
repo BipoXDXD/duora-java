@@ -13,7 +13,11 @@ public enum CodigoAdmin implements CodigoDeErro {
       "Reautenticação necessária",
       "Sua sessão administrativa expirou. Entre novamente para continuar."),
   CLIPE_INEXISTENTE(
-      TipoDeErro.NAO_ENCONTRADO, "Clipe inexistente", "Esta evidência não está disponível.");
+      TipoDeErro.NAO_ENCONTRADO, "Clipe inexistente", "Esta evidência não está disponível."),
+  PAGINA_INVALIDA(
+      TipoDeErro.REGRA_DE_NEGOCIO, "Página inválida", "Informe uma página entre 0 e 100."),
+  IMAGEM_INEXISTENTE(
+      TipoDeErro.NAO_ENCONTRADO, "Imagem inexistente", "Esta imagem não está disponível.");
 
   private final TipoDeErro tipo;
   private final String titulo;

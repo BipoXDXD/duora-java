@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class Sessoes {
   private final TransactionTemplate transacao;
   private final List<AoEncerrarSessoes> aoEncerrar;
   private final GuardaAntesDeRevogarSessoes guardaAntesDeRevogar;
+  private ContaIndisponivel contaIndisponivel = ContaIndisponivel.semMotivoEspecifico();
 
   Sessoes(
       RepositorioDeSessoes repositorio,
@@ -55,6 +57,11 @@ public class Sessoes {
     this.transacao = transacao;
     this.aoEncerrar = List.copyOf(aoEncerrar);
     this.guardaAntesDeRevogar = java.util.Objects.requireNonNull(guardaAntesDeRevogar);
+  }
+
+  @Autowired(required = false)
+  void configurarContaIndisponivel(ContaIndisponivel contaIndisponivel) {
+    this.contaIndisponivel = java.util.Objects.requireNonNull(contaIndisponivel);
   }
 
   /**
@@ -128,8 +135,7 @@ public class Sessoes {
       throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
     }
     if (!atual.estado().disponivel()) {
-      throw new ErroDeNegocio(
-          CodigoSessao.CONTA_INDISPONIVEL, CodigoSessao.CONTA_INDISPONIVEL.mensagem());
+      throw contaIndisponivel.erro(atual.conta(), atual.estado());
     }
     if (!atual.estado().cadastroConcluido()) {
       throw new ErroDeNegocio(

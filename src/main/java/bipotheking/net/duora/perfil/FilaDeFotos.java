@@ -1,13 +1,18 @@
 package bipotheking.net.duora.perfil;
 
+import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.perfil.dominio.EstadoDaFoto;
 import bipotheking.net.duora.perfil.dominio.FotoDePerfil;
 import bipotheking.net.duora.perfil.dominio.RepositorioDeFotos;
 import bipotheking.net.duora.web.ArmazemDeImagens;
+import bipotheking.net.duora.web.Variante;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,6 +28,7 @@ public class FilaDeFotos {
   static final int LIMITE_MAXIMO = 50;
 
   private final RepositorioDeFotos fotos;
+  private final ArmazemDeImagens armazem;
   private final ArquivosDasFotos arquivos;
   private final TransactionTemplate transacao;
   private final Clock relogio;
@@ -33,6 +39,7 @@ public class FilaDeFotos {
       TransactionTemplate transacao,
       Clock relogio) {
     this.fotos = fotos;
+    this.armazem = armazem;
     this.arquivos = new ArquivosDasFotos(armazem);
     this.transacao = transacao;
     this.relogio = relogio;
@@ -48,6 +55,25 @@ public class FilaDeFotos {
       throw new IllegalArgumentException("limite fora de 1 a " + LIMITE_MAXIMO + ": " + limite);
     }
     return fotos.pendentes(limite);
+  }
+
+  public long contarPendentes() {
+    return fotos.contarPendentes();
+  }
+
+  public Optional<Instant> maisAntigaPendente() {
+    return fotos.maisAntigaPendente();
+  }
+
+  public Optional<ContaId> titularDaPendente(FotoId id) {
+    return fotos
+        .porId(id)
+        .filter(foto -> foto.estado() == EstadoDaFoto.PENDENTE)
+        .map(FotoDePerfil::conta);
+  }
+
+  public Optional<Resource> lerParaAdmin(FotoId id, Variante variante) {
+    return fotos.porId(id).flatMap(_ -> armazem.ler("perfil", id.valor(), variante));
   }
 
   /**

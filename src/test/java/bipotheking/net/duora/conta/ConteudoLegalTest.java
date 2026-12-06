@@ -29,8 +29,19 @@ class ConteudoLegalTest {
 
   @Test
   void termosTrazemOObrigatorio() {
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.TERMOS).versao()).isEqualTo("2026-12-06");
     assertThat(texto(DocumentoLegal.TERMOS))
-        .contains("18 anos", "verificação de idade", "nudez", "violência explícita", CONTATO);
+        .contains(
+            "18 anos",
+            "verificação de idade",
+            "nudez",
+            "violência explícita",
+            "Remoção após notificação",
+            "conteúdo íntimo divulgado sem consentimento",
+            "recurso",
+            "60 segundos",
+            "abuso infantil",
+            CONTATO);
   }
 
   @Test
@@ -40,11 +51,15 @@ class ConteudoLegalTest {
 
   @Test
   void privacidadeTrazOObrigatorio() {
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-06");
     assertThat(texto(DocumentoLegal.PRIVACIDADE))
         .contains(
             "cerca de 5 km",
             "30 dias após o fim do encontro",
             "Resend",
+            "Cloudflare",
+            "proxy",
+            "CSAM Scanning Tool",
             "Cloudflare Turnstile",
             "Excluir conta",
             "selfie",
@@ -56,9 +71,43 @@ class ConteudoLegalTest {
             "sem guardar as imagens",
             "Registramos a versão do consentimento que você aceitou e quando.",
             "6 meses",
+            "Clipe de voz de denúncia",
+            "Evidência de denúncia",
+            "30 dias depois de resolvida a denúncia",
+            "3 dias úteis",
+            "ANPD",
+            "abuso infantil",
             "encarregado",
             NOME_DO_ENCARREGADO,
             EMAIL_DO_ENCARREGADO);
+    assertThat(texto(DocumentoLegal.PRIVACIDADE)).doesNotContainIgnoringCase("sightengine");
+  }
+
+  @Test
+  void segurancaTrazOObrigatorioEAte700Palavras() {
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.SEGURANCA).versao()).isEqualTo("2026-12-06");
+    assertThat(texto(DocumentoLegal.SEGURANCA))
+        .contains(
+            "Ligue 180",
+            "Disque 100",
+            "190",
+            "SaferNet Brasil",
+            "Denúncia Online",
+            "2026-12-06",
+            "P0",
+            "12 h",
+            "P1",
+            "24 h",
+            "P2",
+            "48 h",
+            "/denunciar",
+            "recurso",
+            "PIX");
+    assertThat(DOCUMENTOS.html(DocumentoLegal.SEGURANCA))
+        .contains(
+            "https://new.safernet.org.br/denuncie",
+            "https://servicos.dpf.gov.br/ferramentas/mobile/denuncia.html");
+    assertThat(palavras(DocumentoLegal.SEGURANCA)).isLessThanOrEqualTo(700);
   }
 
   /** A fila e o pareamento (Etapa 4) estão em "O que tratamos", sem cópia dos dados na fila. */

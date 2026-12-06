@@ -26,7 +26,8 @@ class AbreDecisaoAoEncerrar {
   void aoEncerrar(EncontroEncerrado evento) {
     if (evento.motivo() == EncontroEncerrado.Motivo.CANCELADO
         || evento.motivo() == EncontroEncerrado.Motivo.CONVITE_EXPIROU
-        || evento.motivo() == EncontroEncerrado.Motivo.SUSPENSAO) {
+        || evento.motivo() == EncontroEncerrado.Motivo.SUSPENSAO
+        || evento.motivo() == EncontroEncerrado.Motivo.BANIMENTO) {
       return;
     }
     boolean chegouEmAndamento =

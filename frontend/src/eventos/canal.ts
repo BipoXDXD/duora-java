@@ -40,6 +40,8 @@ export interface Canal {
   estado(): EstadoDaConexao;
   /** Gesto explícito: retoma esta aba quando outra a substituiu; reabre se o stream estiver fechado. */
   retomar(): void;
+  /** Fecha o EventSource imediatamente e impede reconexões automáticas (ex.: conta suspensa ou banida). */
+  encerrar?(): void;
 }
 
 const URL_DOS_EVENTOS = "/api/eventos";
@@ -85,6 +87,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
   let reabertura: Temporizador | null = null;
   let estabilidade: Temporizador | null = null;
   let vigia: Temporizador | null = null;
+  let encerrado = false;
 
   function mudar(estado: EstadoDaConexao): void {
     if (estado === atual) {
@@ -220,7 +223,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
 
   /** Eventos do navegador recuperam a conexão, mas nunca tomam o stream de outra aba. */
   function reabrirSeFechado(): void {
-    if (atual === "substituido" || ouvintes.size === 0 || !fechado()) {
+    if (encerrado || atual === "substituido" || ouvintes.size === 0 || !fechado()) {
       return;
     }
     reabrir();
@@ -246,6 +249,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
   }
 
   function comecar(): void {
+    encerrado = false;
     documento?.addEventListener("visibilitychange", aoMudarVisibilidade);
     janela?.addEventListener("online", reabrirSeFechado);
     janela?.addEventListener("offline", aoFicarSemRede);
@@ -261,6 +265,11 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     fecharFonte();
     tentativa = 0;
     mudar("conectando");
+  }
+
+  function encerrar(): void {
+    encerrado = true;
+    terminar();
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- T é a promessa de quem assina (Canal.assinar)
@@ -318,11 +327,15 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
     aoMudarEstado: (fn) => inscrever(aoMudarEstado, fn),
     estado: () => atual,
     retomar: () => {
+      if (encerrado) {
+        return;
+      }
       if (atual === "substituido") {
         mudar("reconectando");
       }
       reabrirSeFechado();
     },
+    encerrar,
   };
 }
 

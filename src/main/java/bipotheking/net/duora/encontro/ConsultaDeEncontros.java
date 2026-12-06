@@ -41,4 +41,8 @@ public class ConsultaDeEncontros {
   public Optional<EncontroResumo> porId(String encontroId) {
     return encontros.resumoPorId(Objects.requireNonNull(encontroId));
   }
+
+  public Optional<String> cenarioNome(String encontroId) {
+    return encontros.cenarioNome(Objects.requireNonNull(encontroId));
+  }
 }

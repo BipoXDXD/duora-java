@@ -84,4 +84,22 @@ class LegalIT {
                 AriaRole.LINK, new Page.GetByRoleOptions().setName("encarregado@exemplo.invalid")))
         .hasAttribute("href", "mailto:encarregado@exemplo.invalid");
   }
+
+  @Test
+  void rodapeAbreCentralDeSeguranca(Participantes participantes) {
+    TerracoPagina ana = participantes.novo().abrir(raiz(porta));
+    Page page = ana.page();
+
+    page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Segurança").setExact(true))
+        .click();
+
+    assertThat(page).hasURL(raiz(porta) + "seguranca");
+    assertThat(
+            page.getByRole(
+                AriaRole.HEADING,
+                new Page.GetByRoleOptions().setName("Central de segurança").setLevel(1)))
+        .isVisible();
+    assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setLevel(2)).first())
+        .isVisible();
+  }
 }

@@ -1,8 +1,8 @@
 package bipotheking.net.duora.perfil;
 
-import bipotheking.net.duora.conta.CodigoSessao;
 import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.ContaIndisponivel;
 import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -50,6 +51,7 @@ class EnvioDeFoto {
   private final TransactionTemplate transacao;
   private final TransactionTemplate transacaoAParte;
   private final Clock relogio;
+  private final ContaIndisponivel contaIndisponivel;
 
   EnvioDeFoto(
       RepositorioDeFotos fotos,
@@ -59,6 +61,27 @@ class EnvioDeFoto {
       GeradorDeIds geradorDeIds,
       TransactionTemplate transacao,
       Clock relogio) {
+    this(
+        fotos,
+        contas,
+        triagem,
+        armazem,
+        geradorDeIds,
+        transacao,
+        relogio,
+        ContaIndisponivel.semMotivoEspecifico());
+  }
+
+  @Autowired
+  EnvioDeFoto(
+      RepositorioDeFotos fotos,
+      ConsultaDeContas contas,
+      TriagemDeFoto triagem,
+      ArmazemDeImagens armazem,
+      GeradorDeIds geradorDeIds,
+      TransactionTemplate transacao,
+      Clock relogio,
+      ContaIndisponivel contaIndisponivel) {
     this.fotos = fotos;
     this.contas = contas;
     this.triagem = triagem;
@@ -71,6 +94,7 @@ class EnvioDeFoto {
     this.transacaoAParte.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     this.transacaoAParte.setReadOnly(true);
     this.relogio = relogio;
+    this.contaIndisponivel = Objects.requireNonNull(contaIndisponivel);
   }
 
   /**
@@ -131,9 +155,12 @@ class EnvioDeFoto {
   }
 
   private void exigirAtiva(ContaId conta) {
-    if (!contas.porId(conta).map(ContaResumo::ativa).orElse(false)) {
-      throw new ErroDeNegocio(
-          CodigoSessao.CONTA_INDISPONIVEL, CodigoSessao.CONTA_INDISPONIVEL.mensagem());
+    ContaResumo resumo = contas.porId(conta).orElse(null);
+    if (resumo == null) {
+      throw ContaIndisponivel.semSituacao();
+    }
+    if (!resumo.ativa()) {
+      throw contaIndisponivel.erro(conta, resumo.estado());
     }
   }
 

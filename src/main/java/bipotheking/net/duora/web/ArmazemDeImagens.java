@@ -27,6 +27,13 @@ public interface ArmazemDeImagens {
   void apagar(String categoria, UUID id);
 
   /**
+   * Copia as duas variantes ({@code nitida} e {@code borrada}) de {@code categoriaOrigem} para
+   * {@code categoriaDestino}. Idempotente. Devolve {@code false} se a origem não existir (sem
+   * deixar cópia parcial no destino).
+   */
+  boolean copiar(String categoriaOrigem, String categoriaDestino, UUID id);
+
+  /**
    * Uma página dos ids guardados antes de {@code limite} (mtime estritamente anterior), em ordem
    * crescente do id como texto (a mesma do {@code uuid} do Postgres), começando depois do cursor
    * {@code depoisDe} (nulo = do começo). Quem varre pede a próxima página com o último id recebido

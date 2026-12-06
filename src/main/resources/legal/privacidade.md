@@ -1,5 +1,5 @@
 ---
-versao: 2026-12-04
+versao: 2026-12-06
 ---
 
 # Política de privacidade
@@ -8,8 +8,7 @@ Como o Duora trata seus dados, prazos e direitos.
 
 ## Controlador e contato
 
-O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos sobre seus dados,
-escreva para <{{contato}}>.
+O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos sobre seus dados, escreva para <{{contato}}>.
 
 ## O que tratamos e por quê
 
@@ -22,11 +21,9 @@ escreva para <{{contato}}>.
 - **Orientação:** opcional e sensível, com consentimento; não participa do pareamento e só conexões veem, se você permitir.
 - **Localização:** com consentimento, guardamos área de cerca de 5 km, descartando coordenadas exatas; exibimos faixas de distância.
 - **Fila e pareamento:** usamos idade, intenções, ajustes de busca, dados de namoro (com seu consentimento) e a área de cerca de 5 km para achar alguém compatível. Nada disso é copiado para a fila.
-- **Sala:** apelidos, assentos, contas autenticadas, reservas, contatos e atividade permitem continuidade entre servidores. Convite reapresentável fica em claro; credencial de assento, só como resumo criptográfico.
-- **Repetição de pedidos:** resposta copiada evita efeitos duplicados; convite privado inclui encontro, código, cenário e vínculo técnico com a conta.
-- **Conexão:** identificadores de conta, sessão e conexão, validade e revogação controlam acesso. Mensagens temporárias não são reenviadas na reconexão.
-- **Chat, imagens, denúncias e bloqueios:** encontro e proteção. Em conexões, texto persistente; avisos trazem só referências atuais. Voz opcional ao vivo (seção Voz).
-- **Avisos no navegador:** opcionais para compatibilidade, mensagem nova e lembrete. Guardamos endereço de entrega, sem enviar nome, foto ou texto da conversa.
+- **Sala e conexões:** apelidos, assentos, reservas, contatos, sessões e chaves de repetição mantêm a continuidade com segurança. Convite reapresentável fica em claro; credencial de assento, só como resumo criptográfico.
+- **Chat, denúncias e bloqueios:** encontro e proteção. Em conexões, texto persistente; avisos trazem só referências atuais.
+- **Avisos no navegador:** opcionais para compatibilidade e mensagens; guardamos só o endereço de entrega, sem nome, foto ou texto.
 
 ## Verificação de idade
 
@@ -43,20 +40,21 @@ escreva para <{{contato}}>.
 | Sessão | validade de 30 dias sem uso; elegível para coleta ao vencer |
 | Mensagens e imagens do chat do encontro | 30 dias após o fim do encontro |
 | Mensagens da conversa entre conexões | enquanto ativa; coleta após 30 dias desfeita. Excluir conta apaga mensagens próprias |
-| Evidência de mensagem denunciada | cópia independente restrita à moderação; 30 dias após resolução. Pendente não expira |
+| Evidência de denúncia | 30 dias depois de resolvida a denúncia |
+| Clipe de voz de denúncia | 30 dias depois de resolvida a denúncia |
+| Material de abuso infantil preservado | até confirmação e reporte às autoridades |
 | Metadados de avisos de conversa | 30 dias após envio ou descarte |
-| Preferências e controle de avisos | até exclusão; memória de lembrete até resolução. Cotas seguem o prazo dos avisos, contado do dia |
+| Preferências e controle de avisos | até exclusão; memória de lembrete até resolução. Cotas seguem o prazo dos avisos |
 | E-mails e avisos na fila de envio | 7 dias após envio (30 dias se falhar) |
-| Chaves de repetição de pedidos | chaves e respostas, inclusive convite e vínculo técnico da conta, elegíveis após 1 dia. Encerramento e exclusão não removem essa cópia |
-| Avisos de tempo real (fila e encontro) | elegíveis após 1 dia. Exclusão remove os da conta excluída, não os do outro destinatário |
-| Conteúdo ativo da sala | 30 minutos sem ação válida; removido ao encerrar; reserva privada cancela em 60 segundos |
-| Marca técnica de encerramento | até 5 minutos; conserva id, tipo, cenário, tempos, motivo, versão e resumos |
+| Chaves de repetição de pedidos | elegíveis após 1 dia, inclusive convite e vínculo técnico da conta |
+| Avisos de tempo real (fila e encontro) | exclusão apaga os da conta excluída; elegíveis após 1 dia |
+| Conteúdo ativo da sala | 30 minutos sem ação válida; removido ao encerrar; reserva privada em 60 segundos |
+| Marca técnica de encerramento | até 5 minutos |
 | Contato recente no jogo | presença por 15 segundos; registro até encerramento |
 | Conexão de tempo real | máximo 30 minutos (lease de 5 segundos); exclusão remove |
 | Geração de revogação da conta | até exclusão |
-| Mensagens temporárias por conexão | 10 segundos no banco até consumo ou limpeza; sem garantia em bytes já em voo |
+| Mensagens temporárias por conexão | 10 segundos no banco até consumo ou limpeza |
 | Chamada de voz e cotas | chamada encerrada por 10 minutos e cotas de voz por 1 hora |
-| Clipe de voz denunciado | cópia restrita em bytea; 30 dias após resolução. Pendente não expira |
 | Arquivos temporários de imagem | 1 hora |
 | Arquivo de foto trocada, recusada ou removida | removida na hora; resíduos de falha, em 1 dia |
 | Conta, perfil e foto | até exclusão da conta, incluindo aceites |
@@ -76,54 +74,41 @@ escreva para <{{contato}}>.
 | Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
 
-Coleta diária às 03:30 (São Paulo) para chaves, respostas, avisos e sessões vencidas. Replay técnico não revalida idade ou convite; denúncia alheia vale até 30 dias após desfazer. Salas varridas a cada 60 s e conexões/mensagens temporárias a cada 5 s, sem garantia de apagamento imediato em backups/WAL ou anonimização irreversível.
+Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes da resolução. Sem garantia de apagamento imediato em backups ou WAL.
 
-## Voz
+## Voz, evidências e abuso infantil
 
-- **Buffer em RAM:** o aparelho mantém só os últimos 60 segundos do áudio recebido em RAM, sem gravação contínua.
-- **Consentimento explícito:** o trecho só é enviado com denúncia e consentimento marcado (até 10 minutos).
-- **Acesso e retenção:** o áudio fica em `bytea` restrito à moderação autorizada (sem acesso a participantes) por 30 dias após resolução; pendente não expira, mesmo após exclusão da conta.
-- **Limites físicos e WAL:** exclusão ou expiração não garantem apagamento imediato em backups ou WAL.
+- **Clipe de voz:** o aparelho mantém apenas os últimos 60 segundos do áudio recebido em RAM e só envia o trecho com denúncia e consentimento marcado (até 10 minutos). O áudio fica em área restrita à moderação (sem acesso a participantes) por até 30 dias depois de resolvida a denúncia.
+- **Evidência de denúncia:** mensagens, contexto e fotos denunciadas são copiadas para análise restrita e removidas até 30 dias depois de resolvida a denúncia.
+- **Abuso infantil:** material suspeito de exploração ou abuso infantil é isolado imediatamente e preservado apenas até confirmação e reporte às autoridades competentes, sendo apagado logo após o protocolo.
 
-## Registros de acesso
+## Registros de acesso e limites
 
-Por obrigação legal (Marco Civil da Internet), IP, porta e horário de login/renovação ficam
-6 meses, inclusive após exclusão.
-
-## Limites de conta nova
-
-Nos primeiros 7 dias, contamos mensagens, imagens e convites diários, sem copiar conteúdo.
-
-## Menores de idade
-
-O código derivado do e-mail usa chave secreta para impedir recadastro de menores; não permite
-recuperar o endereço.
+Por obrigação legal (Marco Civil da Internet), IP, porta e horário de login/renovação ficam 6 meses, inclusive após exclusão. Nos primeiros 7 dias, contamos mensagens, imagens e convites diários, sem copiar conteúdo. O código derivado de e-mail recusado por idade ou banimento usa chave secreta e não recupera o endereço.
 
 ## Fornecedores e transferência internacional
 
-- **Resend:** envia e-mails sem rastrear abertura ou clique, com tratamento nos Estados Unidos.
-- **Cloudflare Turnstile:** protege contra robôs e pode tratar sinais do navegador fora do Brasil.
+- **Cloudflare:** atua como proxy de todo o tráfego para proteção de rede, aplica o **Cloudflare Turnstile** contra robôs e executa varredura automática contra listas de abuso infantil conhecidas (`CSAM Scanning Tool`), podendo tratar sinais fora do Brasil.
+- **Resend:** envia e-mails sem rastrear abertura ou clique, nos Estados Unidos.
 - **Hostinger:** hospeda o Duora em servidor contratado.
 - **Amazon Web Services:** verifica idade e analisa fotos nos Estados Unidos.
-- **Google, Mozilla, Apple ou Microsoft:** entregam avisos opcionais cifrados; o endereço de entrega pode ser tratado fora do Brasil.
+- **Google, Mozilla, Apple ou Microsoft:** entregam avisos opcionais cifrados, podendo tratar o endereço de entrega fora do Brasil.
 
-## Cookies
+## Cookies e denúncia sem conta
 
-Dois cookies essenciais: sessão e assento no terraço. Sem cookies de publicidade ou análise.
+Usamos dois cookies essenciais (sessão e assento no terraço), sem publicidade ou análise. Qualquer pessoa, mesmo sem conta, pode denunciar em `/denunciar`.
 
-## Denúncia sem conta
+## Incidentes de segurança
 
-Qualquer pessoa, mesmo sem conta, pode denunciar perfil ou conteúdo em /denunciar.
+Em caso de incidente com dados pessoais que possa gerar risco ou dano relevante, comunicamos a Autoridade Nacional de Proteção de Dados (ANPD) e as pessoas afetadas em até 3 dias úteis.
 
-## Encarregado
+## Encarregado e seus direitos
 
 O encarregado pelo tratamento de dados pessoais é {{nome-do-encarregado}}. Contato: <{{encarregado}}>.
 
-## Seus direitos
-
-- Excluir conta (Minha conta) remove acesso, cadastro, perfil, salas, conexões, mensagens próprias e avisos. Evidências têm acesso restrito e prazo próprio; mensagens alheias seguem a conversa. Permanecem cópias conforme estes prazos (marcas técnicas, acessos e replay); a exclusão não apaga todas as cópias de imediato.
+- Excluir conta (Minha conta) remove acesso, cadastro, perfil, salas, conexões, mensagens próprias e avisos. Evidências seguem seus prazos restritos.
 - Para pedir acesso ou correção dos seus dados, escreva para <{{contato}}>.
 
 ## Alterações
 
-Quando esta política mudar, publicaremos uma versão nova identificada pela data.
+Quando esta política mudar, publicaremos nova versão com a data atualizada.

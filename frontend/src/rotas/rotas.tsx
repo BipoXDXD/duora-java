@@ -1,15 +1,22 @@
+import { type ComponentType, useMemo } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
+  Link,
   type LoaderFunctionArgs,
   matchRoutes,
+  Outlet,
   redirectDocument,
   type RouteObject,
   type ShouldRevalidateFunctionArgs,
+  useLocation,
+  useNavigate,
+  useParams,
 } from "react-router";
 import type { CenarioDoConvite } from "../api/encontros";
 import type { Conta } from "../api/estadoDaConta";
 import type { EstadoNaFila, Movimento } from "../api/fila";
 import type { MeuPerfil, SituacaoDaLocalizacao } from "../api/perfil";
+import type { DadosDoRecurso } from "./RotasDeContaIndisponivel";
 import type { DadosDaConfirmacao } from "../telas/conta/ConfirmarEntrada";
 import type { DadosDaVerificacao } from "../telas/verificacao/VerificacaoPagina";
 import { CAMINHO_DA_VERIFICACAO } from "./caminhosDaCasca";
@@ -123,6 +130,14 @@ export function isolarDocumentoDaVerificacao(filhas: RouteObject[], caminhoDaCar
   });
 }
 
+function CascaRaiz() {
+  const { pathname } = useLocation();
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    return <Outlet />;
+  }
+  return <LayoutDeConta />;
+}
+
 /**
  * A árvore da casca: o layout de conta por fora e, dentro dele, cada tela com `lazy` (cada uma no
  * seu chunk). A raiz responde pelas bordas de todas as rotas: o `HydrateFallback` mostra a moldura
@@ -160,7 +175,7 @@ export function criarRotas({
   return [
     {
       path: "/",
-      Component: LayoutDeConta,
+      Component: CascaRaiz,
       HydrateFallback: CarregandoDaCasca,
       ErrorBoundary: ErroDaConta,
       children: isolarDocumentoDaVerificacao(
@@ -202,6 +217,20 @@ export function criarRotas({
             lazy: async () => ({ Component: (await import("../telas/conta/MinhaConta")).MinhaConta }),
           },
           {
+            path: "conta/indisponivel",
+            lazy: async () => ({
+              Component: (await import("./RotasDeContaIndisponivel")).ContaIndisponivelRota,
+            }),
+          },
+          {
+            path: "recurso",
+            loader: (): DadosDoRecurso => ({ token: tomarTokenDoLink() }),
+            shouldRevalidate: () => false,
+            lazy: async () => ({
+              Component: (await import("./RotasDeContaIndisponivel")).PedirRevisaoRota,
+            }),
+          },
+          {
             path: "termos",
             handle: LARGURA_DE_LEITURA,
             lazy: async () => ({ Component: (await import("../telas/legal/DocumentoLegalPagina")).TermosDeUso }),
@@ -211,6 +240,13 @@ export function criarRotas({
             handle: LARGURA_DE_LEITURA,
             lazy: async () => ({
               Component: (await import("../telas/legal/DocumentoLegalPagina")).PoliticaDePrivacidade,
+            }),
+          },
+          {
+            path: "seguranca",
+            handle: LARGURA_DE_LEITURA,
+            lazy: async () => ({
+              Component: (await import("../telas/legal/DocumentoLegalPagina")).CentralDeSeguranca,
             }),
           },
           {
@@ -341,10 +377,71 @@ export function criarRotas({
               Component: (await import("../telas/encontrar/EntrarPorConvite")).EntrarPorConvite,
             }),
           },
+          criarRotaAdmin(),
           { path: "*", Component: NaoEncontrada },
         ],
         caminhoDaCarga,
       ),
     },
   ];
+}
+
+type ModuloAdmin = typeof import("../admin/rotas");
+
+let moduloAdminCarregado: ModuloAdmin | null = null;
+
+function telaAdmin(escolher: (modulo: ModuloAdmin) => ComponentType): ComponentType {
+  return function RotaAdmin() {
+    if (moduloAdminCarregado === null) {
+      throw new Error("Módulo administrativo não carregado");
+    }
+    const Componente = escolher(moduloAdminCarregado);
+    return <Componente />;
+  };
+}
+
+function criarRotaAdmin(): RouteObject {
+  return {
+    path: "admin",
+    lazy: async () => {
+      const modulo = await import("../admin/rotas");
+      moduloAdminCarregado = modulo;
+      const { AdminCasca, ProvedorDeNavegacaoAdmin } = modulo;
+      function AdminCascaDaRota() {
+        const localizacao = useLocation();
+        const navegarRouter = useNavigate();
+        const parametros = useParams();
+        const valor = useMemo(
+          () => ({
+            caminhoAtual: localizacao.pathname,
+            Link,
+            Outlet,
+            navegar: (para: string, opcoes?: { replace?: boolean }) => {
+              void navegarRouter(para, opcoes);
+            },
+            parametroId: () => parametros.id ?? "",
+          }),
+          [localizacao.pathname, navegarRouter, parametros.id],
+        );
+        return (
+          <ProvedorDeNavegacaoAdmin valor={valor}>
+            <AdminCasca />
+          </ProvedorDeNavegacaoAdmin>
+        );
+      }
+      return { Component: AdminCascaDaRota };
+    },
+    children: [
+      { index: true, Component: telaAdmin((m) => m.ResumoDaRota) },
+      { path: "denuncias", Component: telaAdmin((m) => m.DenunciasDaRota) },
+      { path: "denuncias/:id", Component: telaAdmin((m) => m.DenunciaDaRota) },
+      { path: "fotos", Component: telaAdmin((m) => m.FotosDaRota) },
+      { path: "denuncias-publicas", Component: telaAdmin((m) => m.DenunciasPublicasDaRota) },
+      { path: "recursos", Component: telaAdmin((m) => m.RecursosDaRota) },
+      { path: "casos", Component: telaAdmin((m) => m.CasosDaRota) },
+      { path: "casos/:id", Component: telaAdmin((m) => m.CasoDaRota) },
+      { path: "auditoria", Component: telaAdmin((m) => m.AuditoriaDaRota) },
+      { path: "*", Component: telaAdmin((m) => m.NaoEncontradaAdmin) },
+    ],
+  };
 }

@@ -9,4 +9,7 @@ public interface RepositorioDeBloqueios {
 
   /** Bloqueia o resumo; se ele já estava bloqueado, não faz nada. */
   void bloquear(byte[] resumo, String motivo, Instant agora);
+
+  /** Remove o bloqueio apenas se o motivo gravado coincidir com {@code motivo}. */
+  void desbloquearPorMotivo(byte[] resumo, String motivo);
 }

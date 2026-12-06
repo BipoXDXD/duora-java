@@ -119,6 +119,24 @@ class FotosJdbc implements RepositorioDeFotos {
   }
 
   @Override
+  public long contarPendentes() {
+    return jdbc.sql("select count(*) from foto where estado = 'PENDENTE'")
+        .query(Long.class)
+        .single();
+  }
+
+  @Override
+  public Optional<Instant> maisAntigaPendente() {
+    return jdbc.sql("select min(enviada_em) from foto where estado = 'PENDENTE'")
+        .query((rs, _) -> {
+          OffsetDateTime ts = rs.getObject(1, OffsetDateTime.class);
+          return ts == null ? null : ts.toInstant();
+        })
+        .optional()
+        .flatMap(Optional::ofNullable);
+  }
+
+  @Override
   public List<FotoId> apagarDaConta(ContaId conta) {
     return jdbc.sql("delete from foto where conta_id = :conta returning id")
         .param("conta", conta.valor())

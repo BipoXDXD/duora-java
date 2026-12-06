@@ -1,8 +1,15 @@
-import type { ReactElement } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, type ReactElement } from "react";
 import { useRevalidator, useRouteError } from "react-router";
 import { ErroHttp } from "../api/http";
-import { BOTAO_SECUNDARIO_SEM_MARGEM, LINK_DE_ACAO, TITULO_DA_CASCA } from "../componentes/estilos";
+import { BOTAO_SECUNDARIO_SEM_MARGEM, TITULO_DA_CASCA } from "../componentes/estilos";
+import { lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
 import { CONFIRMAR, ERRO_DA_CONTA } from "../telas/conta/textos";
+
+const ContaIndisponivelTela = lazy(() =>
+  import("../conta/ContaIndisponivelTela").then((m) => ({ default: m.ContaIndisponivelTela })),
+);
+import { consultaDasVersoesLegais } from "./consultas";
 import { MolduraDeConta } from "./LayoutDeConta";
 
 const PARAGRAFO = "mt-(--e-4) mb-0 text-texto-2 text-[1.125rem] leading-[1.5]";
@@ -10,22 +17,31 @@ const PARAGRAFO = "mt-(--e-4) mb-0 text-texto-2 text-[1.125rem] leading-[1.5]";
 /**
  * Falha de qualquer rota da casca (o ErrorBoundary fica na raiz "/"): o guarda, o download da tela
  * ou o render dela. Toma o lugar do layout, então desenha a mesma moldura. A conta indisponível
- * (403) tem a mensagem dela, sem cair no fluxo do anônimo; o resto oferece outra tentativa
- * (revalidar refaz o loader e, se a tela não veio, o lazy).
+ * (403) mostra a tela neutra com `situacao` e `motivo`, sem cair no fluxo do anônimo e sem links
+ * protegidos; o resto oferece outra tentativa (revalidar refaz o loader e, se a tela não veio, o
+ * lazy).
  */
 export function ErroDaConta(): ReactElement {
   const erro = useRouteError();
   const revalidador = useRevalidator();
+  const versoes = useQuery({
+    ...consultaDasVersoesLegais,
+    enabled: erro instanceof ErroHttp && erro.codigo === "CONTA_INDISPONIVEL",
+  });
 
   if (erro instanceof ErroHttp && erro.codigo === "CONTA_INDISPONIVEL") {
+    const { situacao, motivo } = lerDetalhesContaIndisponivel(erro.corpo);
     return (
       <MolduraDeConta>
-        <title>{ERRO_DA_CONTA.tituloDaAbaIndisponivel}</title>
-        <h1 className={TITULO_DA_CASCA}>{ERRO_DA_CONTA.tituloIndisponivel}</h1>
-        <p className={PARAGRAFO}>{erro.mensagem ?? CONFIRMAR.contaIndisponivel}</p>
-        <a href="/" className={`mt-(--e-6) ${LINK_DE_ACAO}`}>
-          {ERRO_DA_CONTA.voltarAoTerraco}
-        </a>
+        <Suspense fallback={<p className={PARAGRAFO}>{erro.mensagem ?? CONFIRMAR.contaIndisponivel}</p>}>
+          <ContaIndisponivelTela
+            situacao={situacao}
+            motivo={motivo}
+            mensagemFallback={erro.mensagem ?? CONFIRMAR.contaIndisponivel}
+            contato={versoes.data?.contato ?? null}
+            deErro
+          />
+        </Suspense>
       </MolduraDeConta>
     );
   }

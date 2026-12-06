@@ -175,8 +175,10 @@ class ClipeAdminApiTest extends BancoDeTeste {
             Class.forName("bipotheking.net.duora.conta.web.ExigeSessao")
                 .getDeclaredConstructor(
                     Class.forName("bipotheking.net.duora.conta.web.SessaoDaRequisicao"),
+                    bipotheking.net.duora.conta.ContaIndisponivel.class,
                     List.class),
             null,
+            bipotheking.net.duora.conta.ContaIndisponivel.semMotivoEspecifico(),
             List.of());
 
     // Dispatch ASYNC continua passando direto sem revalidar sessão.

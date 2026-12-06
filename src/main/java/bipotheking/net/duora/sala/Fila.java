@@ -1,6 +1,7 @@
 package bipotheking.net.duora.sala;
 
 import bipotheking.net.duora.conta.ConsultaDeContas;
+import bipotheking.net.duora.conta.ContaBanida;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.conta.ContaSuspensa;
@@ -154,6 +155,11 @@ public class Fila {
 
   @EventListener
   void aoSuspender(ContaSuspensa evento) {
+    repositorio.remover(evento.conta());
+  }
+
+  @EventListener
+  void aoBanir(ContaBanida evento) {
     repositorio.remover(evento.conta());
   }
 

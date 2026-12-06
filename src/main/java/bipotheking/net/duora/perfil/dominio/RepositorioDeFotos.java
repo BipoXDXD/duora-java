@@ -39,6 +39,10 @@ public interface RepositorioDeFotos {
   /** Até {@code limite} pendentes, das mais antigas para as mais novas. */
   List<FotoPendente> pendentes(int limite);
 
+  long contarPendentes();
+
+  Optional<Instant> maisAntigaPendente();
+
   /** Apaga todas as fotos da conta e devolve os ids delas. */
   List<FotoId> apagarDaConta(ContaId conta);
 

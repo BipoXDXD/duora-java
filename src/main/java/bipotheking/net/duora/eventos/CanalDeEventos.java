@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
@@ -203,6 +204,20 @@ public class CanalDeEventos {
   /** Fecha os streams abertos da conta. */
   public void encerrarStreams(ContaId conta) {
     entrega.encerrar(conta);
+  }
+
+  /** Emite um evento terminal nos streams abertos e encerra os streams da conta. */
+  public void encerrarStreamsComAviso(ContaId conta, Evento aviso) {
+    Objects.requireNonNull(conta, "conta");
+    Objects.requireNonNull(aviso, "aviso");
+    entrega.encerrarComAviso(conta, aviso);
+  }
+
+  /** Emite evento terminal e fecha os streams locais da conta (após fencing já commitado). */
+  public void encerrarStreamsLocaisComAviso(ContaId conta, Evento aviso) {
+    Objects.requireNonNull(conta, "conta");
+    Objects.requireNonNull(aviso, "aviso");
+    entrega.encerrarLocalmenteComAviso(conta, aviso);
   }
 
   /** Depois do commit o evento já está gravado: uma falha aqui só atrasa a entrega. */

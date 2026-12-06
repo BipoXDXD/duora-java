@@ -10,6 +10,7 @@ import { Moldura } from "../componentes/Moldura";
 import { Painel } from "../componentes/Painel";
 import { Topo } from "../componentes/Topo";
 import { BOTAO_TEXTO } from "../componentes/estilos";
+import { type ContextoDenuncia, type MotivoDenuncia } from "../api/moderacao";
 import { canal, type Canal } from "../eventos/canal";
 import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
 import { PainelDeVoz } from "../voz/PainelDeVoz";
@@ -42,7 +43,10 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
   const [ceuPintado, definirCeuPintado] = useState(false);
   const [abaCelular, definirAbaCelular] = useState<"cenario" | "conversa">("cenario");
   const [naoLidas, definirNaoLidas] = useState(0);
-  const [imagemDenunciada, definirImagemDenunciada] = useState<string | null>(null);
+  const [denunciaChat, definirDenunciaChat] = useState<{
+    contexto: ContextoDenuncia;
+    motivoInicial?: MotivoDenuncia;
+  } | null>(null);
   const abaAtualRef = useRef<"cenario" | "conversa">("cenario");
   const painelCenarioId = useId();
   const painelConversaId = useId();
@@ -283,7 +287,13 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
                 recarregar();
               }}
               aoDenunciarImagem={(imagemId) => {
-                definirImagemDenunciada(imagemId);
+                definirDenunciaChat({ contexto: { tipo: "IMAGEM_ENCONTRO", id: imagemId } });
+              }}
+              aoDenunciarMensagem={(mensagemId) => {
+                definirDenunciaChat({
+                  contexto: { tipo: "MENSAGEM_ENCONTRO", id: mensagemId },
+                  motivoInicial: "SPAM_OU_GOLPE",
+                });
               }}
               aoReceberMensagem={(mensagem) => {
                 if (!mensagem.minha && abaAtualRef.current !== "conversa") {
@@ -296,13 +306,14 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
       </div>
 
       <DenunciarDialogo
-        aberto={imagemDenunciada !== null}
-        contexto={{ tipo: "IMAGEM_ENCONTRO", id: imagemDenunciada ?? "imagem" }}
+        aberto={denunciaChat !== null}
+        contexto={denunciaChat?.contexto ?? { tipo: "IMAGEM_ENCONTRO", id: "imagem" }}
+        motivoInicial={denunciaChat?.motivoInicial}
         aoConcluir={() => {
           navegar("/encontrar?aviso=denuncia");
         }}
         aoFechar={() => {
-          definirImagemDenunciada(null);
+          definirDenunciaChat(null);
         }}
       />
     </ProvedorDeCenario>

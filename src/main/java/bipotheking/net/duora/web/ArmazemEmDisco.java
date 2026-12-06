@@ -104,6 +104,49 @@ class ArmazemEmDisco implements ArmazemDeImagens {
   }
 
   @Override
+  public boolean copiar(String categoriaOrigem, String categoriaDestino, UUID id) {
+    Path origemPasta = pasta(categoriaOrigem, id);
+    Path destinoPasta = pasta(categoriaDestino, id);
+    Path origemNitida = arquivo(origemPasta, id, Variante.NITIDA);
+    Path origemBorrada = arquivo(origemPasta, id, Variante.BORRADA);
+    if (!Files.isRegularFile(origemNitida) || !Files.isRegularFile(origemBorrada)) {
+      return false;
+    }
+    Path destinoNitida = arquivo(destinoPasta, id, Variante.NITIDA);
+    Path destinoBorrada = arquivo(destinoPasta, id, Variante.BORRADA);
+    try {
+      Files.createDirectories(destinoPasta, PASTA_SO_DO_DONO);
+      copiarVariante(origemNitida, destinoNitida);
+      try {
+        copiarVariante(origemBorrada, destinoBorrada);
+      } catch (IOException | RuntimeException e) {
+        apagarSemFalhar(destinoNitida, e instanceof IOException io ? io : new IOException(e));
+        throw e;
+      }
+      return true;
+    } catch (IOException e) {
+      throw new UncheckedIOException("Não foi possível copiar a imagem", e);
+    }
+  }
+
+  private static void copiarVariante(Path origem, Path destino) throws IOException {
+    Path temporario = Files.createTempFile(destino.getParent(), ".copia-", ".webp");
+    try {
+      Files.copy(origem, temporario, StandardCopyOption.REPLACE_EXISTING);
+      Files.setPosixFilePermissions(temporario, SO_DONO_LE);
+      Files.move(
+          temporario, destino, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException | RuntimeException e) {
+      try {
+        Files.deleteIfExists(temporario);
+      } catch (IOException ignored) {
+        // preserva falha original
+      }
+      throw e;
+    }
+  }
+
+  @Override
   public List<UUID> guardadasAntesDe(
       String categoria, Instant limite, @Nullable UUID depoisDe, int maximo) {
     if (maximo < 1) {

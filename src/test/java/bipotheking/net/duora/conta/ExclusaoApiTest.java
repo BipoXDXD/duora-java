@@ -28,7 +28,9 @@ import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.UUID;
 import java.util.random.RandomGenerator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -175,7 +177,7 @@ class ExclusaoApiTest extends BancoDeTeste {
     assertThat(linha.get("email")).isEqualTo(emailDe(conta));
     assertThat(linha.get("excluida_em")).isNull();
     assertThat(sessoesDa(conta)).as("a revogação do gancho foi desfeita").isOne();
-    assertThat(aceitesDa(conta)).isEqualTo(DocumentoLegal.values().length);
+    assertThat(aceitesDa(conta)).isEqualTo(DocumentoLegal.aceitaveis().size());
     assertThat(linksDo(emailDe(conta))).isOne();
     mvc.perform(get("/api/teste/so-ativa").cookie(cookieDe(conta))).andExpect(status().isOk());
     assertThat(saida.getOut())
@@ -231,7 +233,7 @@ class ExclusaoApiTest extends BancoDeTeste {
     assertThat(linha.get("email")).isEqualTo(emailDe(outra));
     assertThat(linha.get("data_nascimento")).isNotNull();
     assertThat(sessoesDa(outra)).isOne();
-    assertThat(aceitesDa(outra)).isEqualTo(DocumentoLegal.values().length);
+    assertThat(aceitesDa(outra)).isEqualTo(DocumentoLegal.aceitaveis().size());
     assertThat(linksDo(emailDe(outra))).isOne();
     assertThat(
             jdbc.sql("select count(*) from outbox where carga->>'para' = :email")
@@ -315,6 +317,52 @@ class ExclusaoApiTest extends BancoDeTeste {
     assertThat(sessoesDa(conta)).as("a revogação do gancho foi desfeita").isOne();
   }
 
+  @Test
+  void exclusaoZeraDetalheDasDenunciasFeitas() throws Exception {
+    ContaDeTeste ana = contas.criarAtiva();
+    ContaDeTeste bia = contas.criarAtiva();
+    UUID feitaPorAna = UUID.randomUUID();
+    UUID contraAna = UUID.randomUUID();
+    OffsetDateTime agora = OffsetDateTime.ofInstant(INICIO, ZoneOffset.UTC);
+    jdbc.sql(
+            """
+            insert into denuncia (
+                id, origem, denunciante, denunciado, motivo, detalhe, contexto_tipo, contexto_ref,
+                situacao, criada_em
+            )
+            values
+                (:id1, 'PESSOA', :ana, :bia, 'ASSEDIO', 'Detalhe feito por Ana', 'ENCONTRO', :ref1, 'PENDENTE', :agora),
+                (:id2, 'PESSOA', :bia, :ana, 'OUTRO', 'Detalhe contra Ana', 'ENCONTRO', :ref2, 'PENDENTE', :agora)
+            """)
+        .param("id1", feitaPorAna)
+        .param("id2", contraAna)
+        .param("ana", ana.id().valor())
+        .param("bia", bia.id().valor())
+        .param("ref1", UUID.randomUUID().toString())
+        .param("ref2", UUID.randomUUID().toString())
+        .param("agora", agora)
+        .update();
+
+    excluir(ana, CONFIRMO).andExpect(status().isNoContent());
+
+    Map<String, Object> linhaFeitaPorAna =
+        jdbc.sql("select denunciante, denunciado, detalhe, situacao from denuncia where id = :id")
+            .param("id", feitaPorAna)
+            .query()
+            .singleRow();
+    assertThat(linhaFeitaPorAna.get("denunciante")).isEqualTo(ana.id().valor());
+    assertThat(linhaFeitaPorAna.get("denunciado")).isEqualTo(bia.id().valor());
+    assertThat(linhaFeitaPorAna.get("detalhe")).isNull();
+    assertThat(linhaFeitaPorAna.get("situacao")).isEqualTo("PENDENTE");
+
+    Map<String, Object> linhaContraAna =
+        jdbc.sql("select detalhe from denuncia where id = :id")
+            .param("id", contraAna)
+            .query()
+            .singleRow();
+    assertThat(linhaContraAna.get("detalhe")).isEqualTo("Detalhe contra Ana");
+  }
+
   /** Roda e commita numa transação própria, como outra requisição concorrente. */
   private void emOutraTransacao(Runnable acao) {
     TransactionTemplate outra = new TransactionTemplate(transacoes);
@@ -332,7 +380,7 @@ class ExclusaoApiTest extends BancoDeTeste {
   }
 
   private void aceitar(ContaDeTeste conta) {
-    for (DocumentoLegal documento : DocumentoLegal.values()) {
+    for (DocumentoLegal documento : DocumentoLegal.aceitaveis()) {
       aceites.gravar(conta.id(), documento, documentos.atual(documento), INICIO);
     }
   }

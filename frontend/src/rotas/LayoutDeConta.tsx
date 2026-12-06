@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
-import { Link, Outlet, useLocation, useMatches } from "react-router";
+import { Link, Outlet, useLocation, useMatches, useNavigate } from "react-router";
 import { Rodape } from "../componentes/Rodape";
+import { guardarContaIndisponivel, lerDetalhesContaIndisponivel } from "../conta/estadoIndisponivel";
+import { canal, type Canal } from "../eventos/canal";
+import { useEvento } from "../eventos/useEvento";
 import { CASCA } from "../telas/conta/textos";
 import { renovarAvisos } from "../notificacao/avisos";
 import { ChamadaRecebida } from "../voz/ChamadaRecebida";
-import { consultaDaConta, consultaDasVersoesLegais } from "./consultas";
+import { consultaDaConta, consultaDasVersoesLegais, esquecerASessao } from "./consultas";
 
 /** handle da rota de um texto longo (os documentos legais): a coluna abre para a largura de leitura. */
 export const LARGURA_DE_LEITURA = { largura: "leitura" } as const;
@@ -64,18 +67,60 @@ function useRenovacaoDosAvisos() {
   }, [conta]);
 }
 
-function ObservadorDeChamadaRecebida() {
+function ObservadorDeChamadaRecebida({ canalEventos }: { canalEventos: Canal }) {
   const { data: conta } = useQuery({ ...consultaDaConta, enabled: false });
   const localizacao = useLocation();
-  return <ChamadaRecebida ativa={conta?.estado === "ATIVA"} caminhoAtual={localizacao.pathname} />;
+  return (
+    <ChamadaRecebida
+      ativa={conta?.estado === "ATIVA"}
+      caminhoAtual={localizacao.pathname}
+      canalEventos={canalEventos}
+    />
+  );
+}
+
+function OuvinteModeracaoConta({
+  canalEventos,
+  aoReceber,
+}: {
+  canalEventos: Canal;
+  aoReceber: (dados: unknown) => void;
+}): null {
+  useEvento<unknown>("moderacao.conta", aoReceber, canalEventos);
+  return null;
+}
+
+function ObservadorDeModeracaoDaConta({ canalEventos }: { canalEventos: Canal }) {
+  const { data: conta } = useQuery({ ...consultaDaConta, enabled: false });
+  const clienteDeConsulta = useQueryClient();
+  const navegar = useNavigate();
+  const podeAssinar = conta?.estado === "ATIVA" && (canalEventos !== canal || typeof EventSource !== "undefined");
+
+  if (!podeAssinar) {
+    return null;
+  }
+
+  return (
+    <OuvinteModeracaoConta
+      canalEventos={canalEventos}
+      aoReceber={(dados) => {
+        const detalhes = lerDetalhesContaIndisponivel(dados);
+        canalEventos.encerrar?.();
+        guardarContaIndisponivel(detalhes);
+        esquecerASessao(clienteDeConsulta);
+        void navegar("/conta/indisponivel", { replace: true, state: detalhes });
+      }}
+    />
+  );
 }
 
 /** O layout da rota "/": cada tela da casca entra no main da moldura. */
-export function LayoutDeConta() {
+export function LayoutDeConta({ canalEventos = canal }: { canalEventos?: Canal } = {}) {
   useRenovacaoDosAvisos();
   return (
     <MolduraDeConta>
-      <ObservadorDeChamadaRecebida />
+      <ObservadorDeModeracaoDaConta canalEventos={canalEventos} />
+      <ObservadorDeChamadaRecebida canalEventos={canalEventos} />
       <Outlet />
     </MolduraDeConta>
   );

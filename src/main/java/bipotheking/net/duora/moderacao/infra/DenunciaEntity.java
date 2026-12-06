@@ -48,6 +48,9 @@ class DenunciaEntity {
   @Column(name = "resolvida_em")
   private @Nullable Instant resolvidaEm;
 
+  @Column(name = "resolvida_por")
+  private @Nullable UUID resolvidaPor;
+
   @Version
   @Column(name = "versao", nullable = false)
   private @Nullable Long versao;
