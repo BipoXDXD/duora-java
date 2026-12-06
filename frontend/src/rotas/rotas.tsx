@@ -1,5 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { type LoaderFunctionArgs, redirectDocument, type RouteObject } from "react-router";
+import {
+  type LoaderFunctionArgs,
+  matchRoutes,
+  redirectDocument,
+  type RouteObject,
+  type ShouldRevalidateFunctionArgs,
+} from "react-router";
 import type { CenarioDoConvite } from "../api/encontros";
 import type { Conta } from "../api/estadoDaConta";
 import type { EstadoNaFila, Movimento } from "../api/fila";
@@ -27,6 +33,7 @@ import { ErroDaConta } from "./ErroDaConta";
 import { comContaAtiva, exigirConta } from "./guardas";
 import { CarregandoDaCasca, LARGURA_DE_LEITURA, LayoutDeConta } from "./LayoutDeConta";
 import { NaoEncontrada } from "./NaoEncontrada";
+import { marcarNavegacaoEntreDocumentos } from "./navegacaoNoDocumento";
 
 export interface ContextoDaCasca {
   clienteDeConsulta: QueryClient;
@@ -40,7 +47,7 @@ export interface ContextoDaCasca {
    * segunda chamada devolve null. Fora de /convite, sempre null.
    */
   tomarConviteDoLink: () => string | null;
-  /** O pathname em que o documento foi carregado; decide o isolamento da verificação. */
+  /** O pathname da carga, antes de qualquer SPA: decide a política de segurança do documento. */
   caminhoDaCarga: string;
 }
 
@@ -68,25 +75,51 @@ export interface DadosDoConvite {
 }
 
 /** Loader que troca a navegação pelo roteador por uma carga nova do documento, no mesmo endereço. */
-function recarregarODocumento({ request }: LoaderFunctionArgs): never {
-  const { pathname, search } = new URL(request.url);
-  throw redirectDocument(pathname + search);
+function recarregarODocumento({ url }: LoaderFunctionArgs): never {
+  marcarNavegacaoEntreDocumentos(url.pathname);
+  throw redirectDocument(url.pathname + url.search + url.hash);
+}
+
+const CONVERSA_COM_VOZ = /^\/conexoes\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+function politicaDoDocumento(caminho: string): "normal" | "voz" | "verificacao" {
+  if (caminho === CAMINHO_DA_VERIFICACAO) return "verificacao";
+  if (caminho === "/encontro" || CONVERSA_COM_VOZ.test(caminho)) return "voz";
+  return "normal";
 }
 
 /**
- * A verificação vive num documento próprio: só ele recebe a CSP e a Permissions-Policy da prova de
- * vida, e só por ele o detector carrega. Num documento aberto em outro caminho, a navegação pelo
- * roteador até a verificação recarrega o documento; no documento da verificação, a navegação para
- * qualquer outra rota (com ou sem loader) também. A rota trocada fica só com o path e o loader da
- * recarga; quem fica no documento certo não muda.
+ * A verificação e a voz têm políticas próprias, recebidas na carga do documento. Atravessar uma
+ * dessas fronteiras recarrega a página, inclusive ao sair; a URL trocada por SPA não muda a policy.
+ * Fora da rota já carregada, a recarga dispensa o lazy do destino para não depender do download de
+ * um chunk que este documento não vai mostrar. Na conversa já aberta, o loader confere o caminho
+ * concreto: outro UUID válido usa SPA, mas caminho inválido sai do documento de voz. A carga direta
+ * de um ID inválido continua normal e não entra em loop de recarga.
  */
 export function isolarDocumentoDaVerificacao(filhas: RouteObject[], caminhoDaCarga: string): RouteObject[] {
-  const cargaNaVerificacao = caminhoDaCarga === CAMINHO_DA_VERIFICACAO;
+  const politicaDaCarga = politicaDoDocumento(caminhoDaCarga);
   return filhas.map((filha) => {
-    const ehVerificacao = `/${filha.path ?? ""}` === CAMINHO_DA_VERIFICACAO;
+    const conversa = filha.path === "conexoes/:id";
+    const caminhoDaRota = `/${filha.path ?? ""}`;
+    // O router reconhece segmentos decodificados; a policy acima continua usando o caminho bruto.
+    if (conversa && matchRoutes([filha], caminhoDaCarga) !== null) {
+      const original = filha.loader;
+      const revalidar = filha.shouldRevalidate;
+      return {
+        ...filha,
+        shouldRevalidate: (argumentos: ShouldRevalidateFunctionArgs) =>
+          politicaDoDocumento(argumentos.nextUrl.pathname) !== politicaDaCarga ||
+          (revalidar?.(argumentos) ?? argumentos.defaultShouldRevalidate),
+        loader: (argumentos: LoaderFunctionArgs) => {
+          if (politicaDoDocumento(argumentos.url.pathname) !== politicaDaCarga) recarregarODocumento(argumentos);
+          return typeof original === "function" ? original(argumentos) : null;
+        },
+      };
+    }
+    const politicaDaRota = conversa ? "voz" : politicaDoDocumento(caminhoDaRota);
     // Só o path e o loader: com o lazy, o roteador esperaria o chunk de uma tela que este documento
     // nunca mostra antes de recarregar, e a falha desse download viraria o erro da casca.
-    return ehVerificacao === cargaNaVerificacao ? filha : { path: filha.path, loader: recarregarODocumento };
+    return politicaDaRota === politicaDaCarga ? filha : { path: filha.path, loader: recarregarODocumento };
   });
 }
 
@@ -97,7 +130,7 @@ export function isolarDocumentoDaVerificacao(filhas: RouteObject[], caminhoDaCar
  * a falha de qualquer rota (guarda, download do chunk ou render da tela), também na moldura. O contexto chega às telas que precisam do cliente de consulta ou do token do link. As
  * rotas que exigem conta têm o guarda no loader, fora do chunk da tela. O React Router roda o loader
  * e o `lazy` em paralelo: o chunk pode baixar mesmo quando o guarda redireciona, mas a tela só
- * aparece depois que o guarda a libera. As filhas passam pelo isolamento do documento da verificação.
+ * aparece depois que o guarda a libera. As filhas passam pelo isolamento das políticas do documento.
  */
 export function criarRotas({
   clienteDeConsulta,
@@ -281,6 +314,21 @@ export function criarRotas({
                 clienteDeConsulta.query(consultaDaDecisao(params.encontroId ?? "")),
               ),
             lazy: async () => ({ Component: (await import("../telas/encontrar/DecisaoPagina")).DecisaoPagina }),
+          },
+          {
+            path: "conexoes",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/ConexoesTela")).ConexoesTela }),
+          },
+          {
+            path: "conexoes/:id",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/ConversaTela")).ConversaTela }),
+          },
+          {
+            path: "conexoes/:id/perfil",
+            loader: () => comContaAtiva(clienteDeConsulta, () => Promise.resolve(null)),
+            lazy: async () => ({ Component: (await import("../conexao/PerfilDaConexaoTela")).PerfilDaConexaoTela }),
           },
           {
             // Aberta também sem sessão: quem não pode usar o convite agora o leva guardado para

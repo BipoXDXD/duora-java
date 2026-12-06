@@ -53,6 +53,8 @@ jobs:
       # baixada antes deixa o tempo do download fora dos testes.
       - name: Baixar a imagem do Postgres 18
         run: docker pull postgres:18
+      - name: Baixar a imagem do Coturn (testes TURN)
+        run: docker pull coturn/coturn:4.19.2-r0
       # Todo contexto Spring exige libvips >= 8.15 (ProcessadorDeImagemVips); o 24.04 traz o 8.15.1.
       - name: Instalar o libvips (processamento de fotos)
         run: |
@@ -108,7 +110,8 @@ jobs:
     needs: verify
     # Referências históricas macOS; runner padrão arm64, sem variante large/xlarge.
     runs-on: xcode-27
-    timeout-minutes: 20
+    # No run 47586396959 todos os testes, checagens JUnit, uploads e cleanup passaram em <20min e o job foi cancelado em 20m14s no post-save do cache do Playwright.
+    timeout-minutes: 30
     env:
       # Banco sintético efêmero; test/test preserva também as conexões diretas das fixtures.
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:55432/duora
@@ -301,12 +304,28 @@ jobs:
       # baixada antes deixa o tempo do download fora dos testes.
       - name: Baixar a imagem do Postgres 18
         run: docker pull postgres:18
+      - name: Baixar a imagem do Coturn (testes TURN)
+        run: docker pull coturn/coturn:4.19.2-r0
       # Todo contexto Spring exige libvips >= 8.15 (ProcessadorDeImagemVips); o 24.04 traz o 8.15.1.
       - name: Instalar o libvips (processamento de fotos)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
+      # Firefox (cubeb) em Ubuntu 24.04 headless precisa de sink de áudio para o AudioContext/AudioWorklet rodar.
+      - name: Preparar saída de áudio virtual (PulseAudio null sink) para o Firefox
+        if: matrix.navegador == 'firefox'
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulse_dir="$(mktemp -d /tmp/duora-pulse.XXXXXX)"
+          chmod 700 "$pulse_dir"
+          pulseaudio --daemonize=yes --exit-idle-time=-1 --disable-shm=yes -n \
+            -L "module-native-protocol-unix socket=${pulse_dir}/native auth-anonymous=1" \
+            -L "module-null-sink sink_name=duora_null"
+          echo "PULSE_SERVER=unix:${pulse_dir}/native" >> "$GITHUB_ENV"
+          PULSE_SERVER="unix:${pulse_dir}/native" pactl set-default-sink duora_null
+          PULSE_SERVER="unix:${pulse_dir}/native" pactl info
+          PULSE_SERVER="unix:${pulse_dir}/native" pactl list short sinks
       # O Chromium completo entra em todos os jobs: o InstalabilidadeIT sempre o usa.
       # Mesma versão do POM via JARs em ~/.m2, sem acionar exec-maven-plugin.
       - name: Instalar o navegador do Playwright, o Chromium e as dependências do sistema

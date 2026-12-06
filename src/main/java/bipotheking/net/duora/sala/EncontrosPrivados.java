@@ -3,6 +3,7 @@ package bipotheking.net.duora.sala;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.LimitesDeContaNova;
 import bipotheking.net.duora.conta.TipoDeLimiteNovo;
+import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
@@ -14,8 +15,11 @@ import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * O encontro privado: uma conta cria o convite de uso único e outra entra por ele. Os dois passos
@@ -47,6 +51,7 @@ public class EncontrosPrivados {
   private final LimiteDeTaxa limiteDeTaxa;
   private final ConfigDoPareamento config;
   private final RepositorioDaFila repositorioDaFila;
+  private final CanalDeEventos eventos;
 
   EncontrosPrivados(
       Idempotencia idempotencia,
@@ -60,7 +65,8 @@ public class EncontrosPrivados {
       LimitesDeContaNova limitesDeContaNova,
       LimiteDeTaxa limiteDeTaxa,
       ConfigDoPareamento config,
-      RepositorioDaFila repositorioDaFila) {
+      RepositorioDaFila repositorioDaFila,
+      CanalDeEventos eventos) {
     this.idempotencia = idempotencia;
     this.perfis = perfis;
     this.encontros = encontros;
@@ -73,6 +79,7 @@ public class EncontrosPrivados {
     this.limiteDeTaxa = limiteDeTaxa;
     this.config = config;
     this.repositorioDaFila = repositorioDaFila;
+    this.eventos = eventos;
   }
 
   /**
@@ -94,9 +101,17 @@ public class EncontrosPrivados {
   }
 
   private ConvitePrivado abrir(ContaId conta, Optional<String> cenarioId) {
-    limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     repositorioDaFila.travarContasParaEncontro(List.of(conta));
     encontros.travarEstado();
+    eventos.reunirNaTransacao();
+    encontros.prepararPrivadosNaTransacao();
+    return criarNaTransacao(conta, cenarioId);
+  }
+
+  /** Efeitos do privado; o orquestrador já adquiriu A/R antes de qualquer conexão. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public ConvitePrivado criarNaTransacao(ContaId conta, Optional<String> cenarioId) {
+    limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     if (perfis.publico(conta).isEmpty()) {
       throw CodigoSala.PERFIL_INCOMPLETO.erro();
     }
@@ -109,7 +124,7 @@ public class EncontrosPrivados {
     limitesDeContaNova.consumir(conta, TipoDeLimiteNovo.CONVITE);
     fila.desistir(conta);
     String cenario = cenarioId.orElseGet(() -> escolha.sortearPara(conta));
-    return encontros.abrirPrivado(conta, cenario);
+    return encontros.abrirPrivadoNaTransacao(conta, cenario);
   }
 
   /**
@@ -143,11 +158,39 @@ public class EncontrosPrivados {
       throw CodigoSala.CONVITE_INVALIDO.erro();
     }
     repositorioDaFila.travarContasParaEncontro(List.of(criador.orElseThrow(), convidado));
-    // A exclusão pode ter terminado enquanto a requisição esperava a barreira.
+    encontros.travarEstado();
+    eventos.reunirNaTransacao();
+    encontros.prepararPrivadosNaTransacao();
+    return aceitarProtegido(
+        criador.orElseThrow(), convidado, () -> encontros.entrarPrivado(convite, convidado));
+  }
+
+  /** O vínculo CONVITE e o par já foram autorizados; nenhuma guarda é adquirida aqui. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public EncontroAberto aceitarPorIdNaTransacao(
+      String encontroId, ContaId criador, ContaId convidado) {
+    if (criador.equals(convidado)
+        || encontros
+            .convitePorId(encontroId, criador)
+            .filter(AberturaDeEncontro.ConvitePorId::disponivel)
+            .isEmpty()) {
+      throw CodigoSala.CONVITE_INVALIDO.erro();
+    }
+    return aceitarProtegido(
+        criador, convidado, () -> encontros.entrarPrivadoPorId(encontroId, criador, convidado));
+  }
+
+  private EncontroAberto aceitarProtegido(
+      ContaId criador, ContaId convidado, Supplier<EncontroAberto> aceitar) {
+    // A exclusão/moderação podem ter concluído enquanto o chamador esperava A/R.
     if (perfis.publico(convidado).isEmpty()) {
       throw CodigoSala.PERFIL_INCOMPLETO.erro();
     }
-    if (perfis.publico(criador.orElseThrow()).isEmpty()) {
+    if (perfis.publico(criador).isEmpty()
+        || vetos
+            .motivo(ParDeContas.de(criador, convidado))
+            .filter(motivo -> motivo != MotivoVeto.CONECTADOS)
+            .isPresent()) {
       throw CodigoSala.CONVITE_INVALIDO.erro();
     }
     if (encontros.encontroAtivoDe(convidado).isPresent()) {
@@ -156,16 +199,8 @@ public class EncontrosPrivados {
     if (ocupacao.ativos() >= config.maximoSimultaneos()) {
       throw new CapacidadeCheia();
     }
-    encontros.travarEstado();
-    // O estado/convite é relido pela fachada depois da espera da guarda.
-    if (perfis.publico(convidado).isEmpty()) {
-      throw CodigoSala.PERFIL_INCOMPLETO.erro();
-    }
-    if (perfis.publico(criador.orElseThrow()).isEmpty()) {
-      throw CodigoSala.CONVITE_INVALIDO.erro();
-    }
     fila.desistir(convidado);
-    EncontroAberto aberto = encontros.entrarPrivado(convite, convidado);
+    EncontroAberto aberto = aceitar.get();
     historico.registrar(aberto.a(), aberto.cenarioId());
     historico.registrar(aberto.b(), aberto.cenarioId());
     return aberto;

@@ -91,5 +91,6 @@ describe("DecisaoTela", () => {
     });
 
     expect(await screen.findByRole("heading", { name: "Vocês se conectaram." })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ver conexões" })).toHaveAttribute("href", "/conexoes");
   });
 });

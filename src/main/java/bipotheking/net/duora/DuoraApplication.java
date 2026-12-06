@@ -9,7 +9,8 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
     basePackages = {
       "bipotheking.net.duora.chat.infra",
       "bipotheking.net.duora.moderacao.infra",
-      "bipotheking.net.duora.conexao.infra"
+      "bipotheking.net.duora.conexao.infra",
+      "bipotheking.net.duora.voz.infra"
     })
 public class DuoraApplication {
 

@@ -51,11 +51,55 @@ interface ConexaoJpaRepository extends JpaRepository<ConexaoEntity, UUID> {
       """)
   Optional<ConexaoEntity> ativaPorId(@Param("id") UUID id, @Param("conta") UUID conta);
 
+  @Query(
+      """
+      select c from ConexaoEntity c
+      where c.id = :id and (c.contaMenor = :conta or c.contaMaior = :conta)
+      """)
+  Optional<ConexaoEntity> porIdParticipada(@Param("id") UUID id, @Param("conta") UUID conta);
+
+  @Query(
+      value =
+          """
+          select * from conexao where id = :id and desfeita_em is null
+            and :conta in (conta_menor, conta_maior) for update
+          """,
+      nativeQuery = true)
+  Optional<ConexaoEntity> ativaPorIdParaAtualizar(@Param("id") UUID id, @Param("conta") UUID conta);
+
+  @Query(
+      value =
+          """
+          select * from conexao where conta_menor = :menor and conta_maior = :maior
+            and desfeita_em is null for update
+          """,
+      nativeQuery = true)
+  Optional<ConexaoEntity> ativaEntreParaAtualizar(
+      @Param("menor") UUID menor, @Param("maior") UUID maior);
+
+  @Query(
+      value =
+          """
+          select * from conexao where :conta in (conta_menor, conta_maior)
+            and desfeita_em is null order by id for update
+          """,
+      nativeQuery = true)
+  List<ConexaoEntity> ativasDaContaParaAtualizar(@Param("conta") UUID conta);
+
+  @Query(
+      value =
+          """
+          select id from conexao where :conta in (conta_menor, conta_maior)
+          order by id for update
+          """,
+      nativeQuery = true)
+  List<UUID> travarTodasDaConta(@Param("conta") UUID conta);
+
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       value =
           """
-          update conexao set desfeita_em = :agora
+          update conexao set desfeita_em = :agora, versao = versao + 1
           where id = :id and desfeita_em is null and :quem in (conta_menor, conta_maior)
           """,
       nativeQuery = true)
@@ -65,7 +109,7 @@ interface ConexaoJpaRepository extends JpaRepository<ConexaoEntity, UUID> {
   @Query(
       value =
           """
-          update conexao set desfeita_em = :agora
+          update conexao set desfeita_em = :agora, versao = versao + 1
           where desfeita_em is null and (conta_menor = :conta or conta_maior = :conta)
           """,
       nativeQuery = true)

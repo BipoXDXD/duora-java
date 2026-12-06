@@ -6,6 +6,7 @@ import {
   BOTAO_SECUNDARIO_SEM_MARGEM,
   ERRO_DE_CAMPO,
   FOCAVEL_POR_SCRIPT,
+  LINK_DE_ACAO,
   TITULO_DA_CASCA,
 } from "../componentes/estilos";
 import { canal, type Canal } from "../eventos/canal";
@@ -98,6 +99,9 @@ export function DecisaoTela({
             Vocês se conectaram.
           </h1>
           <p className="m-0 text-texto-2 text-[1.125rem] leading-[1.5]">{apelido} agora faz parte das suas conexões.</p>
+          <a href="/conexoes" className={LINK_DE_ACAO}>
+            Ver conexões
+          </a>
         </div>
       ) : respostaLocal !== null ? (
         <div className="grid gap-(--e-3)" role="status" aria-live="polite">

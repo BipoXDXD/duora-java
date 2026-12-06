@@ -20,6 +20,9 @@ public interface RepositorioDeSessoes {
 
   Optional<SessaoGravada> porResumo(byte[] resumo);
 
+  /** Relê sessão e estado da conta por identidade, sem lock de linha nem renovação. */
+  Optional<SessaoGravada> porId(UUID id, ContaId conta);
+
   /**
    * Relê a sessão por identidade e segura a linha contra DELETE até o commit. Exige transação; não
    * trava a linha da conta, cuja exclusão adquire antes as guardas dos módulos.

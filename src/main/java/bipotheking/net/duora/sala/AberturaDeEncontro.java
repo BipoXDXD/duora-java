@@ -16,6 +16,9 @@ public interface AberturaDeEncontro {
   record AcompanhamentoDoEncontro(
       boolean ativo, boolean canceladoPorAusencia, Set<ContaId> presentes) {}
 
+  /** Metadados internos do privado; não incluem o token nem concedem acesso ao encontro. */
+  record ConvitePorId(String cenarioId, boolean disponivel) {}
+
   /** Guarda global das salas, na transação corrente e antes de travar fila/histórico. */
   void travarEstado();
 
@@ -25,8 +28,20 @@ public interface AberturaDeEncontro {
   /** Abre um encontro privado à espera de quem receber o convite. */
   ConvitePrivado abrirPrivado(ContaId criador, String cenarioId);
 
+  /** Varre os prazos sob A/R herdadas, antes de o escritor adquirir C. */
+  void prepararPrivadosNaTransacao();
+
+  /** Efeito da abertura, sem adquirir novamente as guardas de contas ou registry. */
+  ConvitePrivado abrirPrivadoNaTransacao(ContaId criador, String cenarioId);
+
   /** Põe o convidado no encontro do convite, que deixa de valer. */
   EncontroAberto entrarPrivado(String convite, ContaId convidado);
+
+  /** Aceite por vínculo autorizado, sob A/R herdadas; o id não funciona como credencial. */
+  EncontroAberto entrarPrivadoPorId(String encontroId, ContaId criador, ContaId convidado);
+
+  /** O chamador autoriza o vínculo CONVITE antes de consultar estes metadados. */
+  Optional<ConvitePorId> convitePorId(String encontroId, ContaId criador);
 
   /** Quem criou o convite, enquanto ele estiver aberto; usado, encerrado ou inexistente, vazio. */
   Optional<ContaId> criadorDoConvite(String convite);

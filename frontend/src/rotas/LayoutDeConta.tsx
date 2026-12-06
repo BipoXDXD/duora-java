@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef } from "react";
-import { Link, Outlet, useMatches } from "react-router";
+import { Link, Outlet, useLocation, useMatches } from "react-router";
 import { Rodape } from "../componentes/Rodape";
 import { CASCA } from "../telas/conta/textos";
 import { renovarAvisos } from "../notificacao/avisos";
+import { ChamadaRecebida } from "../voz/ChamadaRecebida";
 import { consultaDaConta, consultaDasVersoesLegais } from "./consultas";
 
 /** handle da rota de um texto longo (os documentos legais): a coluna abre para a largura de leitura. */
@@ -63,11 +64,18 @@ function useRenovacaoDosAvisos() {
   }, [conta]);
 }
 
+function ObservadorDeChamadaRecebida() {
+  const { data: conta } = useQuery({ ...consultaDaConta, enabled: false });
+  const localizacao = useLocation();
+  return <ChamadaRecebida ativa={conta?.estado === "ATIVA"} caminhoAtual={localizacao.pathname} />;
+}
+
 /** O layout da rota "/": cada tela da casca entra no main da moldura. */
 export function LayoutDeConta() {
   useRenovacaoDosAvisos();
   return (
     <MolduraDeConta>
+      <ObservadorDeChamadaRecebida />
       <Outlet />
     </MolduraDeConta>
   );

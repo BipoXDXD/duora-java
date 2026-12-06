@@ -5,6 +5,7 @@ import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.eventos.EntregaDeEventos;
 import bipotheking.net.duora.eventos.EstadoInicial;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.eventos.FiltroDeEventoEfemero;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Registro;
@@ -16,6 +17,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
@@ -29,6 +31,7 @@ import java.util.random.RandomGenerator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.http.HttpStatus;
@@ -74,6 +77,35 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
       @Value("${duora.eventos.coordenacao}") Duration intervalo,
       @Value("${duora.eventos.lease}") Duration lease,
       @Value("${duora.eventos.validade-efemero}") Duration validadeEfemero) {
+    this(
+        eventos,
+        repositorio,
+        estadosIniciais,
+        List.of(),
+        json,
+        aleatorio,
+        metricas,
+        duracaoMaxima,
+        batimento,
+        intervalo,
+        lease,
+        validadeEfemero);
+  }
+
+  @Autowired
+  StreamsSse(
+      RepositorioDeEventos eventos,
+      RepositorioDeStreams repositorio,
+      List<EstadoInicial> estadosIniciais,
+      List<FiltroDeEventoEfemero> filtrosEfemeros,
+      JsonMapper json,
+      RandomGenerator aleatorio,
+      MeterRegistry metricas,
+      @Value("${duora.eventos.duracao-maxima}") Duration duracaoMaxima,
+      @Value("${duora.eventos.batimento}") Duration batimento,
+      @Value("${duora.eventos.coordenacao}") Duration intervalo,
+      @Value("${duora.eventos.lease}") Duration lease,
+      @Value("${duora.eventos.validade-efemero}") Duration validadeEfemero) {
     this.eventos = eventos;
     this.repositorio = repositorio;
     this.aleatorio = aleatorio;
@@ -85,7 +117,13 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
     Counter estouros = Counter.builder("duora.eventos.estouros").register(metricas);
     ambiente =
         new Stream.Ambiente(
-            eventos, repositorio, List.copyOf(estadosIniciais), json, batimento, estouros);
+            eventos,
+            repositorio,
+            List.copyOf(estadosIniciais),
+            List.copyOf(filtrosEfemeros),
+            json,
+            batimento,
+            estouros);
     Gauge.builder("duora.eventos.streams", locais, Map::size)
         .description("Streams SSE desta instância")
         .register(metricas);
@@ -93,13 +131,17 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
 
   /** Reserva só SQL; providers de estado inicial e rede executam depois de soltar os locks. */
   SseEmitter abrir(SessaoAtiva sessao, OptionalLong ultimo) {
+    return abrir(sessao, ultimo, Optional.empty());
+  }
+
+  SseEmitter abrir(SessaoAtiva sessao, OptionalLong ultimo, Optional<UUID> clienteId) {
     UUID dono = instancia;
     if (!rodando) {
       throw indisponivel();
     }
     Registro registro =
         repositorio.abrir(
-            UUID.randomUUID(), dono, sessao.conta(), sessao.id(), lease, duracaoMaxima);
+            UUID.randomUUID(), dono, sessao.conta(), sessao.id(), clienteId, lease, duracaoMaxima);
     Stream novo;
     try {
       novo =
@@ -177,6 +219,11 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
       encerrarLocalmente(conta);
       registrarFalha(falha);
     }
+  }
+
+  @Override
+  public void efemeroParaCliente(ContaId conta, UUID sessaoId, UUID clienteId, Evento evento) {
+    repositorio.publicarEfemeroParaCliente(conta, sessaoId, clienteId, evento, validadeEfemero);
   }
 
   @Override

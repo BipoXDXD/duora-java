@@ -2,7 +2,9 @@
 
 Decisões transversais que todos os planos a partir da Etapa 1a seguem. Este arquivo vale sobre qualquer plano que o contrarie. Para mudar um contrato, primeiro edite este arquivo, depois o plano.
 
-Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1 → 1a → 1b → 1c → 2 → 3 → 4 → 7 → 5 → 6; a 8 corre junto da 5, a 9 fecha antes da 10, e a 9b corre em paralelo a partir da 1c.
+**Conciliação de 2026-12-04:** as regras abaixo incorporam ADR 0012, ADR 0010 e as decisões Q1–Q8 do [desenho atual da Etapa 6](../specs/2026-12-04-etapa-6-conexoes-chat-e-voz-design.md). Trata-se de atualização documental; não comprova execução, produção ou ativação de push/voz.
+
+Spec original: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. A ordem histórica previa voz antes da Etapa 5; o checkpoint atual registra a Etapa 5B entregue. A sequência vigente é núcleo de conexões/chat da Etapa 6 → extensões da Etapa 6 → fundação ausente da Etapa 7 e integração de voz. Os demais grupos mantêm seu escopo; este ajuste não inicia a Etapa 8.
 
 ## Back-end
 - Java 25 LTS e Spring Boot 4.2.0. Um módulo Maven só, com Maven Wrapper. Compilação com `-Xlint:all -Werror`, Spotless e JaCoCo.
@@ -11,7 +13,7 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
   - `nucleo/` (Java puro): `ErroDeNegocio`, `CodigoDeErro` e `TipoDeErro`, que não conhecem HTTP. Só o `web/TratamentoDeErros` traduz para status.
   - Dentro de cada módulo, a raiz é a API pública e os casos de uso; `dominio/` fica sem Spring web, JDBC nem Jackson; `web/` e `infra/` guardam os adapters.
   - A `Outbox` (`registrar`, `ProcessadorDeOutbox`) fica em `notificacao/`. Cada `PoliticaDeRetencao` expõe `tamanho()` para a métrica.
-  - `ParDeContas` (par ordenado `menor`/`maior`) é tipo compartilhado em `nucleo/`.
+  - `pareamento.ParDeContas` (par ordenado `menor`/`maior`) é o tipo compartilhado existente; novos fluxos o reutilizam, sem cópia ou movimentação incidental para `nucleo/`.
   - A tabela de denúncia e bloqueio nasce na Etapa 5 (`moderacao/`), e a Etapa 8 só acrescenta sobre ela. A suspensão de conta é `conta.SuspensaoDeContas.suspender(ContaId, String motivo)`.
   - `piloto/` (Etapa 11): `sala.LimiteDeSimultaneidade` e `conta.PortaoDeCadastro`, que fica fechado em produção até a abertura. As métricas vêm de portas `Estatisticas*`, uma por módulo dono dos dados, com `nucleo.IntervaloDeDia`.
   - O banimento é `BanimentoDeContas`: publica o evento `ContaBanida`, tratado na mesma transação, e chama `CanalDeEventos.encerrarStreams`.
@@ -20,13 +22,15 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
   - Verificação de idade (Etapa 2): AWS em `us-east-1` (Rekognition Face Liveness e DetectFaces), chamada só pelo back-end com o usuário IAM `duora-java-verificacao`; o navegador recebe credencial curta do papel `duora-java-liveness-captura`. Na faixa de dúvida (`Low < 21` e `High ≥ 18`), o documento (RG ou CNH) e a comparação de rosto ficam na **AWS**: Textract `AnalyzeDocument` com Queries lê a data e Rekognition `CompareFaces` compara a frente com a selfie, com bytes inline e sem S3 (dono, 2026-11-28, DOC-AWS, substitui a Didit; o `AnalyzeID` só lê documentos dos EUA). Selfie e documento nunca vão para disco, log nem S3. O estado de conta `AGUARDANDO_VERIFICACAO` fica entre `PENDENTE` e `ATIVA`, e `ContaResumo.verificada()` alimenta o selo "verificado".
   - `conta.LimitesDeContaNova` (Etapa 2) é consumida pelo chat e pelas imagens do encontro (Etapa 5) e pelo convite privado (Etapa 4).
   - de infraestrutura: `web/` (filtros, cabeçalhos, MIME, erros, ids, `Clock`, limite de taxa, pipeline de imagens).
-- Faixas do Flyway por etapa (sem out-of-order): 2 → V1–V19, 3 → V20–V39, 9 → V40–V49, 4 → V50–V69, 7 → V70–V79, 5 → V80–V99, 6 → V100–V119, 8 → V120–V139, 11 → V140–V159. A faixa de uma etapa fecha quando a etapa seguinte entra em produção: dali em diante, correção de esquema daquela etapa usa o próximo número livre da faixa da etapa em andamento, porque o Flyway sem out-of-order recusa versão menor que a última aplicada.
+- Faixas históricas do Flyway (sem out-of-order): 2 → V1–V19, 3 → V20–V39, 9 → V40–V49, 4 → V50–V69, 7 → V70–V79, 5 → V80–V99, 6 → V100–V119, 8 → V120–V139, 11 → V140–V159. A faixa fecha quando a etapa seguinte entra em produção; não inserir versões abaixo da já aplicada. V70–V79 está fechada, e não receberá agora a fundação ausente da Etapa 7. A última migration real observada é V86; não renumerar histórico.
+- **Faixa operacional conciliada em 2026-12-04:** V100 mensagens; V101 leituras; V102 evidência textual de denúncia e `denuncia.resolvida_em`; V103 preferências; V104 claims/cadência/lembretes; V105 chamadas; V106 ocupação de voz; V107 clipes. V108–V119 permanecem livres. Núcleo, extensões e voz seguem essa ordem crescente; ela substitui números propostos em planos anteriores, sem alterar migrations existentes. V100–V104 já foram criadas e verificadas em ambientes locais de teste; V105–V107 permanecem reservadas para voz. Esse estado não comprova aplicação em produção.
 - O acesso é negado por padrão: o interceptor `ExigeSessao` cobre `/api/**`, com uma allowlist em `RotasPublicas` (o terraço anônimo `/api/sala(s)/**` fica nela até a Etapa 5).
 - O link mágico leva o token no fragmento (`#t=`) e o consome por POST, então o token nunca chega ao log do servidor nem ao cabeçalho Referer.
 - `duora.sessao.cookie-seguro` (padrão `true`) só pode ficar `false` em testes e2e locais por http, porque o WebKit descarta o cookie `Secure`.
 - **Banco:**
   - PostgreSQL 18 com Flyway, migrações em `src/main/resources/db/migration/V<n>__<descricao>.sql`, e números novos sempre crescentes.
-  - Acesso por Spring Data JDBC (agregados) e `JdbcClient` (consultas próprias). Sem JPA.
+  - Conforme [ADR 0012](../../adr/0012-jpa-e-hibernate-em-modulos-novos.md), módulos novos a partir da Etapa 5B (`chat`, `moderacao`, `conexao` e novos domínios posteriores) usam Spring Data JPA/Hibernate. Entidades e repositórios ficam apenas em `..infra..`; domínio puro e DTOs na fronteira, OSIV desabilitado, `ddl-auto=validate`, Flyway exclusivo, concorrência explícita e planos de consulta verificados.
+  - Módulos consolidados (`conta`, `perfil`, `pareamento`, `sala`, `encontro`) preservam Spring Data JDBC/`JdbcClient`. Cada tabela tem um único dono de escrita; integração transacional JPA/JDBC exige datasource/gerenciador compartilhados comprovados, sem duas tecnologias escrevendo a mesma tabela.
   - Testes com Testcontainers (`postgres:18`), uma suíte com Docker por vez na máquina.
 - **IDs e tempo:**
   - IDs são UUID v7 gerados na aplicação, guardados em colunas `uuid`.
@@ -36,10 +40,10 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
   - Controllers recebem `ContaId` por um argument resolver anotado com `@ContaAtual`. Sem sessão, a resposta é 401 `NAO_AUTENTICADO`.
   - A CSRF continua coberta pelos filtros atuais `MesmaOrigem` e `X-Duora`.
 - **Erros:** `application/problem+json` (RFC 9457) com os campos extras `codigo` (`<CODIGO_EM_MAIUSCULAS>`) e `mensagem` (pt-BR, igual a `detail`) pelo `TratamentoDeErros` existente. 422 para regra de negócio, 409 para conflito ou versão, 429 para limite de taxa (com `Retry-After`).
-- **Limite de taxa:** Bucket4j core em memória (uma instância só), chave por IP e por conta ou e-mail, configurada em `application.properties`.
+- **Limite de taxa:** o `web.LimiteDeTaxa` atual usa Bucket4j/Caffeine em memória, por JVM, com chave por IP/conta/e-mail e configuração em `application.properties`; esse mecanismo não comprova limite global entre instâncias. Preservá-lo nos fluxos existentes. Cotas, exclusividade, cadência e claims novos de conexões/avisos/voz usam PostgreSQL compartilhado e testes de concorrência/reinício; não atribuir ao bucket local garantias que ele não oferece.
 - **Tempo real:**
-  - Um único stream SSE por sessão em `GET /api/eventos`. Os eventos têm nome com prefixo do domínio: `fila.*`, `encontro.*`, `chat.*`, `voz.*`, `conexao.*`, `moderacao.*`.
-  - Comandos vão por `POST` no domínio dono. Reconexão com `Last-Event-ID`, que é o `seq` da tabela `evento_conta` (eventos gravados, com a ordem por conta garantida por lock por conta na gravação). Os eventos efêmeros, como a sinalização da voz, saem por `publicarEfemero` sem gravar. O polling com ETag fica como plano B só no encontro.
+  - SSE em `GET /api/eventos` segue [ADR 0010](../../adr/0010-estado-compartilhado-de-salas-e-streams.md) e a implementação compartilhada: sessão, geração, lease e presença são consultados no PostgreSQL; mapa local guarda emissores, sem autoridade sobre elegibilidade. Preservar os limites/expulsão de streams existentes. Eventos usam prefixos `fila.*`, `encontro.*`, `chat.*`, `voz.*`, `conexao.*`, `moderacao.*`.
+  - Comandos HTTP ficam no domínio dono. Reconexão com `Last-Event-ID`, o `seq` de `evento_conta`, preserva ordem por conta com lock até o commit. Efêmeros usam `publicarEfemero` e mailbox compartilhada com TTL, sem histórico/replay durável de sinalização. Novo chat publica referências mínimas; resolver mensagem exige ACL/sessão atuais, inclusive em replay/retry. O polling com ETag permanece no encontro.
 - **E-mail:**
   - A interface `EnvioDeEmail` tem duas implementações: `EmailResend`, pela API HTTP do Resend via `RestClient`, e `EmailNoLog`, para desenvolvimento e testes, que escreve o link no log.
   - A chave fica em variável de ambiente e nunca entra no Git.
@@ -47,7 +51,7 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
 - **Imagens enviadas:**
   - O servidor reprocessa com libvips (CLI `vips`, presente na imagem Docker e na CI): remove metadados, gera WebP q88 nítido, máximo de 1600 px no maior lado, e a versão borrada.
   - Os arquivos ficam no disco em `duora.imagens.dir`, um volume na VPS, servidos por um controller que confere a permissão. Nunca são estáticos públicos.
-- **Voz:** WebRTC 1:1 só de áudio. coturn com credenciais TURN REST (HMAC-SHA1, TTL de 10 min). A sinalização usa o SSE e o POST acima.
+- **Voz:** WebRTC 1:1 só de áudio. coturn com credenciais TURN REST (HMAC-SHA1, TTL de 10 min). A sinalização usa o SSE e o POST acima. Tipos de contexto/estado usados pelos donos ficam na API pública Java pura de voz, com DTOs sem ContaId. Os donos autorizam/cortam pela porta pública; voz não importa eventos de seus donos. Aviso CHAMADA usa porta UUID/JDK de notificacao implementada em voz.infra, mantendo o writer de conexão e evitando push→voz. Fachada recebe SessaoAtiva real e clienteId do documento em RAM; GET/filtro usam consulta fresca sem locks, mutações conferem sessão antes das ocupações. A coleta de exclusão e os testes de ordem/legado detalhados no plano de voz ainda aguardam implementação/prova; não são garantia já obtida.
 - **Push:** Web Push com VAPID. As chaves ficam em variável de ambiente; a biblioteca é escolhida no plano da Etapa 4, conferida pelo Context7.
 
 ## Front (a partir da Etapa 1a)
@@ -76,7 +80,7 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
   - Edição, render e export: Blender local (MCP ou headless).
   - Fliperama: Godot 4 pelo MCP Godot-AI, com export web single-thread.
 - **Provas no Android:** emulador local (`scripts/android/`). Playtests são feitos por agentes. Ao dono só chegam escolhas, nunca tarefas.
-- **Máquina:** comandos pesados (Maven, Blender, Docker, emulador) correm um por vez, com a trava `mkdir /private/tmp/claude-501/duora-pesado.lock` e `caffeinate -dims`.
+- **Máquina:** comandos pesados (Maven, Blender, Docker, emulador) correm um por vez, em janela coordenada, com `.claude/locks/duora-pesado.lock` na raiz original e `caffeinate -dims`, conforme [gates](../../gates-de-merge.md). Antes de bootstrap/gates, medir bytes livres/swap e estimar pico+folga; só iniciar se `livre - pico - folga > 140.000.000.000`. Evidências/temporários ficam na raiz original; não remover locks/consumidores alheios. Encerrar com limpeza seletiva de gerados reconstruíveis liberados ou retenção atribuída, preservando fontes, Git, bancos e evidências.
 
 ## Cenários (a partir da Etapa 1b; ADR 0003)
 - **Caminho canônico:** `src/main/resources/static/assets/cenarios/<id>/`, com `cenario.json` (apresentação, escrita à mão), `cena/` (sprites e `cena.json`, a geometria gerada pelo `cena.py`), `ceu/` e `audio/`. URL pública: `/assets/cenarios/<id>/cenario.json` (e `/assets/cenarios/<id>/cena/cena.json`).
@@ -94,9 +98,9 @@ Spec: `docs/superpowers/specs/2026-11-21-duora-social-design.md`. Ordem: 0 → 1
 - **Nomes de exibição:** o terraço chama-se **Terraço das Estrelas Cadentes**; o nome de cada cenário novo é decidido pelo dono depois de construí-lo (Etapa 9b), sem padrão único.
 
 ## Processo
-- **Planos:** um plano por etapa (ou grupo) em `docs/superpowers/plans/2026-11-22-etapa-<n>-<tema>.md`, no formato da skill writing-plans.
-- **Execução:** pela skill subagent-driven-development, com agentes Opus High e no máximo 4 simultâneos.
-- **Commits:** Conventional Commits em pt-BR, com o trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Planos:** um plano por entrega coesa, em `docs/superpowers/plans/AAAA-MM-DD-<tema>.md`, no formato da skill writing-plans; especificação e contratos acompanham a execução. A coordenação atual está no [índice operacional](2026-12-04-etapa-6-plano-operacional.md), com [núcleo](2026-12-04-etapa-6-nucleo-operacional.md), [extensões](2026-12-04-etapa-6-extensoes-operacional.md) e [fundação de voz](2026-12-04-fundacao-voz-operacional.md), conciliados com o complemento JPA e o legado.
+- **Execução:** subagent-driven-development, conforme orientação atual do usuário: exclusivamente `gpt-6.1-sol`/`xhigh` em todos os papéis, com 2–4 autores de implementação em áreas/worktrees internas isoladas e sem escrita simultânea no mesmo arquivo. Quatro vagas totais incluem o coordenador: até três subagentes simultâneos, em ondas quando necessário. Autores recebem contratos e entregas concretas; revisão independente não conta como implementação. Respeitar dependências e transferência explícita de autoria; a ordem atual do usuário prevalece sobre padrões históricos das skills.
+- **Commits:** Conventional Commits em pt-BR; eventual `Co-Authored-By` identifica autoria real verificada, sem atribuir automaticamente o modelo/autor histórico. Revisão independente, gates completos e evidências devem corresponder ao head/base atuais.
 - **Decisões do dono:** um plano que precise de uma escolha que só o dono pode fazer (fornecedor, custo, algo irreversível) a lista numa seção "Decisões do dono", com opções e uma recomendação, e não bloqueia o resto.
 
 ## Princípios de engenharia (pedido do dono, 2026-11-22)
@@ -134,9 +138,9 @@ Valem as regras de `~/.claude/knowledge/regras-globais.md`: Qualidade de código
   - invariantes viram constraints, por exemplo um encontro ativo por conta com índice único parcial e um par já decidido "não" com `UNIQUE (menor_id, maior_id)`;
   - o pareamento retira da fila com `SELECT ... FOR UPDATE SKIP LOCKED` numa transação curta.
 - **Ordem e tempo:**
-  - o `Last-Event-ID` do SSE e a ordem do chat vêm de uma sequência do banco, nunca de timestamp;
+  - o `Last-Event-ID` do SSE e a ordem do chat vêm de sequências coordenadas no banco, nunca de timestamp; o chat serializa atribuição e confirmação por conversa até commit/rollback, pois sequência isolada não garante ordem de commit;
   - instantes em `timestamptz` UTC;
-  - durações medidas com relógio monotônico.
+  - durações locais usam relógio monotônico; deadlines/cotas compartilhados usam instantes persistidos e relógio do banco, revalidados entre instâncias, sem autoridade de relógio/mapa JVM.
 - **Robustez:**
   - timeout em toda chamada externa (Resend, Turnstile, Push, libvips via processo);
   - filas, pools e consultas limitados;

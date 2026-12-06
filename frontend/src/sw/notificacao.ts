@@ -1,4 +1,4 @@
-// As notificações do Duora (H4): o push traz só {"tipo":"..."}, e título, corpo, tag e destino são
+// As notificações do Duora: o push traz tipo e referência opcional, e título, corpo, tag e destino são
 // textos fixos daqui. Nenhum outro campo do payload chega à notificação: a tela bloqueada não mostra
 // nada pessoal, e o clique nunca abre um endereço vindo de fora.
 
@@ -7,6 +7,7 @@ export const MENSAGEM_DE_CAPACIDADES = "duora.capacidades";
 
 const TITULO = "Duora";
 const ICONE = "/assets/icones/icone-192.png";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** O renotify ainda vale no Chrome, mas saiu do NotificationOptions do TypeScript. */
 export interface OpcoesDaNotificacao extends NotificationOptions {
@@ -30,17 +31,25 @@ interface TextosDoTipo {
 
 const POR_TIPO: Readonly<Record<string, TextosDoTipo>> = {
   compativel: { corpo: "Alguém compatível está esperando agora.", tag: "duora-compativel", url: "/encontrar" },
+  mensagem: { corpo: "Você tem uma mensagem nova no Duora.", tag: "duora-mensagem", url: "/conexoes" },
+  lembrete: { corpo: "Uma conversa está esperando você no Duora.", tag: "duora-lembrete", url: "/conexoes" },
+  chamada: { corpo: "Abra o Duora para ver a novidade.", tag: "duora-chamada", url: "/conexoes" },
 };
 
 const GENERICA: TextosDoTipo = { corpo: "Abra o Duora para ver a novidade.", tag: "duora", url: "/" };
 
 /** Monta a notificação a partir do texto do push; vazio, inválido ou tipo desconhecido vira a genérica. */
 export function notificacaoDoPush(texto: string | null): NotificacaoDoDuora {
-  const { corpo, tag, url } = textosDoTipo(lerTipo(texto));
+  const dados = lerPayload(texto);
+  const { corpo, tag, url: generica } = textosDoTipo(dados?.tipo ?? null);
+  const url =
+    dados !== null && (dados.tipo === "mensagem" || dados.tipo === "chamada") && dados.conexaoId !== null
+      ? `/conexoes/${dados.conexaoId}`
+      : generica;
   return { titulo: TITULO, opcoes: { body: corpo, tag, renotify: false, icon: ICONE, data: { url } } };
 }
 
-function lerTipo(texto: string | null): string | null {
+function lerPayload(texto: string | null): { tipo: string; conexaoId: string | null } | null {
   if (!texto) {
     return null;
   }
@@ -53,7 +62,12 @@ function lerTipo(texto: string | null): string | null {
   if (typeof dados !== "object" || dados === null || !("tipo" in dados) || typeof dados.tipo !== "string") {
     return null;
   }
-  return dados.tipo;
+  const conexaoId = "conexaoId" in dados ? dados.conexaoId : null;
+  const estrito = Object.keys(dados).every((chave) => chave === "tipo" || chave === "conexaoId");
+  return {
+    tipo: dados.tipo,
+    conexaoId: estrito && typeof conexaoId === "string" && UUID.test(conexaoId) ? conexaoId : null,
+  };
 }
 
 function textosDoTipo(tipo: string | null): TextosDoTipo {

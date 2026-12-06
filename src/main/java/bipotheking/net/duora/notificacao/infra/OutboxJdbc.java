@@ -7,7 +7,9 @@ import java.sql.Types;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.Objects;
+import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -75,6 +77,23 @@ class OutboxJdbc implements Outbox {
         .param("agora", agora())
         .param("erro", TITULAR_ESQUECIDO)
         .param("titular", titular)
+        .update();
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public int esquecerIntencoesDeAviso(Collection<UUID> intencoes) {
+    if (intencoes.isEmpty()) return 0;
+    return jdbc.sql(
+            """
+            update outbox set carga = null, reservada_ate = null, falhou_em = :agora,
+              ultimo_erro = :erro
+            where tipo in ('aviso-de-conversa','lembrete-de-conversa') and carga is not null
+              and carga ->> 'intencaoId' in (:ids)
+            """)
+        .param("agora", agora())
+        .param("erro", TITULAR_ESQUECIDO)
+        .param("ids", intencoes.stream().map(UUID::toString).toList())
         .update();
   }
 

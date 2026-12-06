@@ -5,7 +5,10 @@ package bipotheking.net.duora.push;
  * service worker, e nada pessoal aparece na tela bloqueada.
  */
 public enum TipoDePush {
-  COMPATIVEL("compativel");
+  COMPATIVEL("compativel"),
+  MENSAGEM("mensagem"),
+  LEMBRETE("lembrete"),
+  CHAMADA("chamada");
 
   private final String valor;
 

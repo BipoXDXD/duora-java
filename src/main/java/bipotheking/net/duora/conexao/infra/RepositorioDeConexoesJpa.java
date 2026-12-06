@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 class RepositorioDeConexoesJpa implements RepositorioDeConexoes {
@@ -51,13 +53,45 @@ class RepositorioDeConexoesJpa implements RepositorioDeConexoes {
   }
 
   @Override
+  public Optional<Conexao> porIdParticipada(UUID id, ContaId participante) {
+    return jpa.porIdParticipada(id, participante.valor()).map(this::visao);
+  }
+
+  @Override
+  public Optional<Conexao> ativaPorIdParaAtualizar(UUID id, ContaId participante) {
+    return jpa.ativaPorIdParaAtualizar(id, participante.valor()).map(this::visao);
+  }
+
+  @Override
+  public Optional<Conexao> ativaEntreParaAtualizar(ParDeContas par) {
+    return jpa.ativaEntreParaAtualizar(par.menor().valor(), par.maior().valor()).map(this::visao);
+  }
+
+  @Override
+  public List<Conexao> ativasDaContaParaAtualizar(ContaId conta) {
+    return jpa.ativasDaContaParaAtualizar(conta.valor()).stream().map(this::visao).toList();
+  }
+
+  @Override
   public boolean desfazer(UUID id, ContaId quem, Instant agora) {
     return jpa.desfazer(id, quem.valor(), agora) == 1;
   }
 
   @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void travarTodasDaConta(ContaId conta) {
+    jpa.travarTodasDaConta(conta.valor());
+  }
+
+  @Override
   public int desfazerTodasDaConta(ContaId conta, Instant agora) {
-    return jpa.desfazerTodasDaConta(conta.valor(), agora);
+    int esperadas = ativasDaContaParaAtualizar(conta).size();
+    int alteradas = jpa.desfazerTodasDaConta(conta.valor(), agora);
+    if (alteradas != esperadas) {
+      throw new IllegalStateException(
+          "Quantidade de conexões revogadas divergiu das linhas travadas");
+    }
+    return alteradas;
   }
 
   private Conexao visao(ConexaoEntity entity) {

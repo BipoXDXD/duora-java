@@ -114,6 +114,10 @@ public class InscricoesDePush {
     return repositorio.semAvisoDesde(desde, depoisDe, maximo);
   }
 
+  public List<InscricaoDePush> daConta(ContaId conta) {
+    return repositorio.daConta(conta);
+  }
+
   public Optional<InscricaoDePush> porId(UUID id) {
     return repositorio.porId(id);
   }

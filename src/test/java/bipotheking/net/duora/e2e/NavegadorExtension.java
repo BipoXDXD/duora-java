@@ -7,9 +7,17 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
 import com.microsoft.playwright.options.ReducedMotion;
 import com.microsoft.playwright.options.ServiceWorkerPolicy;
+import java.io.IOException;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
@@ -24,6 +32,10 @@ import org.junit.jupiter.api.extension.ParameterResolver;
 final class NavegadorExtension
     implements BeforeAllCallback, AfterAllCallback, AfterEachCallback, ParameterResolver {
 
+  @Retention(RetentionPolicy.RUNTIME)
+  @Target(ElementType.TYPE)
+  @interface ComAudioSimulado {}
+
   private static final ExtensionContext.Namespace ESPACO =
       ExtensionContext.Namespace.create(NavegadorExtension.class);
 
@@ -32,13 +44,26 @@ final class NavegadorExtension
     // O polling consulta a cada 2 s; a folga cobre máquinas lentas sem mascarar falhas.
     PlaywrightAssertions.setDefaultAssertionTimeout(10_000);
     Playwright playwright = Playwright.create();
+    Path tempAudio = null;
     try {
+      Browser browser;
+      if (contexto.getRequiredTestClass().isAnnotationPresent(ComAudioSimulado.class)) {
+        tempAudio = Files.createTempDirectory("duora-e2e-audio-");
+        Path wav = Navegador.criarWavSenoidalTemporario(tempAudio);
+        browser = Navegador.abrirComAudioSimulado(playwright, wav);
+      } else {
+        browser = Navegador.abrir(playwright);
+      }
       contexto
           .getStore(ESPACO)
-          .put(Participantes.class, new Participantes(playwright, Navegador.abrir(playwright)));
-    } catch (RuntimeException falha) {
+          .put(Participantes.class, new Participantes(playwright, browser, tempAudio));
+    } catch (RuntimeException | IOException falha) {
       playwright.close();
-      throw falha;
+      apagarDiretorioSilenciosamente(tempAudio);
+      if (falha instanceof RuntimeException runtime) {
+        throw runtime;
+      }
+      throw new IllegalStateException("Falha ao preparar navegador E2E", falha);
     }
   }
 
@@ -85,11 +110,14 @@ final class NavegadorExtension
 
     private final Playwright playwright;
     private final Browser browser;
+    private final @Nullable Path diretorioTemporario;
     private final List<BrowserContext> contextos = new ArrayList<>();
 
-    private Participantes(Playwright playwright, Browser browser) {
+    private Participantes(
+        Playwright playwright, Browser browser, @Nullable Path diretorioTemporario) {
       this.playwright = playwright;
       this.browser = browser;
+      this.diretorioTemporario = diretorioTemporario;
     }
 
     /** Tela de 1440×900 com movimento reduzido: nada fica no meio de uma transição. */
@@ -146,7 +174,7 @@ final class NavegadorExtension
               .setServiceWorkers(ServiceWorkerPolicy.ALLOW));
     }
 
-    private TerracoPagina novo(Browser.NewContextOptions opcoes, Consumer<Page> preparar) {
+    TerracoPagina novo(Browser.NewContextOptions opcoes, Consumer<Page> preparar) {
       if (opcoes.reducedMotion == null) {
         opcoes.setReducedMotion(ReducedMotion.REDUCE);
       }
@@ -160,14 +188,48 @@ final class NavegadorExtension
       return new TerracoPagina(page);
     }
 
+    void permitirMicrofone(TerracoPagina pagina) {
+      if ("chromium".equals(Navegador.NOME)) {
+        pagina.page().context().grantPermissions(List.of("microphone"));
+      }
+    }
+
+    void limparPermissoes(TerracoPagina pagina) {
+      pagina.page().context().clearPermissions();
+    }
+
     private void fecharContextos() {
       contextos.forEach(BrowserContext::close);
       contextos.clear();
     }
 
     private void fechar() {
-      browser.close();
-      playwright.close();
+      try {
+        browser.close();
+      } finally {
+        try {
+          playwright.close();
+        } finally {
+          apagarDiretorioSilenciosamente(diretorioTemporario);
+        }
+      }
+    }
+  }
+
+  private static void apagarDiretorioSilenciosamente(@Nullable Path diretorio) {
+    if (diretorio == null) {
+      return;
+    }
+    try (var caminhos = Files.walk(diretorio)) {
+      caminhos
+          .sorted((a, b) -> b.compareTo(a))
+          .forEach(p -> {
+            try {
+              Files.deleteIfExists(p);
+            } catch (IOException ignored) {
+            }
+          });
+    } catch (IOException ignored) {
     }
   }
 }

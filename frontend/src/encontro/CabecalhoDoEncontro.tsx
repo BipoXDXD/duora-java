@@ -1,12 +1,15 @@
 import type { ReactElement } from "react";
 import type { Visao } from "../dominio/visao";
 import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
+import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
 import { Cronometro } from "./Cronometro";
 import { FotoDoPar } from "./FotoDoPar";
 
 export interface PropsCabecalhoDoEncontro {
   visao: Visao;
   enviandoSaida?: boolean;
+  clipe?: ClipeDeVoz;
+  aoRegistrarDenuncia?: () => void;
   aoSair: () => void;
   aoDenunciar: () => void;
   aoBloquear: () => void;
@@ -17,6 +20,8 @@ export interface PropsCabecalhoDoEncontro {
 export function CabecalhoDoEncontro({
   visao,
   enviandoSaida = false,
+  clipe,
+  aoRegistrarDenuncia,
   aoSair,
   aoDenunciar,
   aoBloquear,
@@ -47,6 +52,8 @@ export function CabecalhoDoEncontro({
         contexto={{ tipo: "ENCONTRO", id: encontroId }}
         apelido={apelido}
         saindo={enviandoSaida}
+        clipe={clipe}
+        aoRegistrarDenuncia={aoRegistrarDenuncia}
         aoSair={aoSair}
         aoDenunciar={aoDenunciar}
         aoBloquear={aoBloquear}

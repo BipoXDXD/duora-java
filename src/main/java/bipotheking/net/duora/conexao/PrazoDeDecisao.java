@@ -11,6 +11,7 @@ import bipotheking.net.duora.encontro.ConsultaDeEncontros;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.pareamento.VetosDePar;
+import bipotheking.net.duora.sala.AberturaDeEncontro;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -35,18 +36,21 @@ public class PrazoDeDecisao {
   private final VetosDePar vetos;
   private final Clock relogio;
   private final TransactionTemplate transacao;
+  private final AberturaDeEncontro abertura;
 
   PrazoDeDecisao(
       RepositorioDeDecisoes repositorio,
       ConsultaDeEncontros encontros,
       VetosDePar vetos,
       Clock relogio,
-      TransactionTemplate transacao) {
+      TransactionTemplate transacao,
+      AberturaDeEncontro abertura) {
     this.repositorio = repositorio;
     this.encontros = encontros;
     this.vetos = vetos;
     this.relogio = relogio;
     this.transacao = transacao;
+    this.abertura = abertura;
   }
 
   public int executar() {
@@ -69,6 +73,7 @@ public class PrazoDeDecisao {
   private int processarEncontro(UUID encontroId) {
     Integer processado =
         transacao.execute(_ -> {
+          abertura.travarEstado();
           repositorio.travarEncontro(encontroId);
           JanelaDeDecisao janela = repositorio.janela(encontroId).orElse(null);
           if (janela == null || janela.concluida() || relogio.instant().isBefore(janela.prazo())) {

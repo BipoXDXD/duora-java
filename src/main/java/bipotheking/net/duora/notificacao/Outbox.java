@@ -1,5 +1,8 @@
 package bipotheking.net.duora.notificacao;
 
+import java.util.Collection;
+import java.util.UUID;
+
 /**
  * Porta da outbox transacional: a mensagem entra na transação do fato e sai depois, pelo
  * despachante, com retry e backoff. Quem registra não sabe como nem quando ela é entregue.
@@ -27,4 +30,7 @@ public interface Outbox {
    * @return quantas mensagens pendentes foram esquecidas
    */
   int esquecerTitular(String titular);
+
+  /** Cancela apenas as intenções indicadas, preservando cancelamento contra workers antigos. */
+  int esquecerIntencoesDeAviso(Collection<UUID> intencoes);
 }

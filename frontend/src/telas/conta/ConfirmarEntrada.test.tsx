@@ -63,7 +63,7 @@ function renderizar(token: string | null = TOKEN) {
       <RouterProvider router={roteador} />
     </QueryClientProvider>,
   );
-  return { navegarParaPagina, roteador };
+  return { navegarParaPagina, roteador, cliente };
 }
 
 function botaoEntrar(): HTMLElement {
@@ -76,6 +76,27 @@ afterEach(() => {
 });
 
 describe("ConfirmarEntrada", () => {
+  it("novoLoginLimpaConexoesENamespaceAnteriorPreservandoConfiguracaoELegal", async () => {
+    prepararFetch({ status: 200, corpo: { cadastroConcluido: true } });
+    const { cliente, navegarParaPagina } = renderizar();
+    cliente.setQueryData(["conexoes", "anterior", "mensagens"], [{ texto: "conversa anterior" }]);
+    cliente.setQueryData(["conta", "configuracao"], { chaveDoSiteTurnstile: "publica" });
+    cliente.setQueryData(["legal", "versoes"], { versao: "vigente" });
+    localStorage.setItem("duora.conexoes.sugestao.sessao", "11111111-1111-4111-8111-111111111111");
+    localStorage.setItem(
+      "duora.conexoes.sugestao.11111111-1111-4111-8111-111111111111.anterior.terraco",
+      "1797000000000",
+    );
+    await userEvent.click(botaoEntrar());
+    await vi.waitFor(() => {
+      expect(navegarParaPagina).toHaveBeenCalledWith("/");
+    });
+    expect(cliente.getQueriesData({ queryKey: ["conexoes"] })).toEqual([]);
+    expect(localStorage.getItem("duora.conexoes.sugestao.sessao")).toBeNull();
+    expect(cliente.getQueryData(["conta", "configuracao"])).toEqual({ chaveDoSiteTurnstile: "publica" });
+    expect(cliente.getQueryData(["legal", "versoes"])).toEqual({ versao: "vigente" });
+  });
+
   it("naoPostaSemClique", async () => {
     const { urls } = prepararFetch({ status: 200, corpo: { cadastroConcluido: true } });
     renderizar();

@@ -224,9 +224,11 @@ e job Chromium evidencia tempo adicional de setup e publicação. Os 30 minutos 
 para esse trabalho e para a variação entre os motores. Isso não é prova de execução do
 próximo commit: a matriz inteira precisa concluir e publicar os relatórios.
 
-O timeout visual permanece em 20 minutos. A execução visual desse run revelou uma falha de
-herança do lifecycle, corrigida controlando a execução `default`; aumentar seu prazo não
-corrigiria a seleção e a ordem.
+O timeout visual foi ampliado para 30 minutos (no run 47586396959 todos os testes, checagens JUnit,
+uploads e cleanup passaram dentro de 20 minutos, mas o job foi cancelado em 20m14s durante o
+post-save do cache do Playwright). No run 46557248676, a execução visual havia revelado uma falha de
+herança do lifecycle, corrigida controlando a execução `default`; aumentar o prazo sem essa correção
+não teria resolvido a seleção e a ordem.
 
 ## Ambiente do gate visual histórico
 
@@ -258,8 +260,9 @@ das três fontes web e log do PostgreSQL, inclusive em falha. O diagnóstico SQL
 `datlocprovider`, `datcollate`, `datctype`, `datlocale` e a codificação pelo
 [catálogo `pg_database` do PostgreSQL 18](https://www.postgresql.org/docs/18/catalog-pg-database.html),
 com `pg_encoding_to_char(encoding)`. A consulta mantém `ON_ERROR_STOP`; o cluster usa UTF-8/locale C
-e não pressupõe igualdade de collation com a imagem Debian usada no Linux. O prazo inicial continua em
-20 minutos; só a execução real pode demonstrar que cobre preparação e gate completos.
+e não pressupõe igualdade de collation com a imagem Debian usada no Linux. O prazo inicial de
+20 minutos foi ajustado para 30 minutos após o run 47586396959 concluir testes, uploads e cleanup e
+estourar aos 20m14s apenas no post-save do cache do Playwright.
 As referências, os 22 hashes e os limites 32/0,001 permanecem intocados. Destaques temporários
 controlados por JavaScript ainda podem variar por tempo de execução; essa hipótese exige
 inspeção se houver reprovação, sem mascarar elementos ou aceitar uma nova baseline.

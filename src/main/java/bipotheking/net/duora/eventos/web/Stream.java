@@ -1,8 +1,10 @@
 package bipotheking.net.duora.eventos.web;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.eventos.ContextoDeStream;
 import bipotheking.net.duora.eventos.EstadoInicial;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.eventos.FiltroDeEventoEfemero;
 import bipotheking.net.duora.eventos.dominio.EventoGravado;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
@@ -74,9 +76,20 @@ final class Stream {
       RepositorioDeEventos repositorio,
       RepositorioDeStreams streams,
       List<EstadoInicial> estadosIniciais,
+      List<FiltroDeEventoEfemero> filtrosEfemeros,
       JsonMapper json,
       Duration batimento,
-      Counter estouros) {}
+      Counter estouros) {
+    Ambiente(
+        RepositorioDeEventos repositorio,
+        RepositorioDeStreams streams,
+        List<EstadoInicial> estadosIniciais,
+        JsonMapper json,
+        Duration batimento,
+        Counter estouros) {
+      this(repositorio, streams, estadosIniciais, List.of(), json, batimento, estouros);
+    }
+  }
 
   private final ContaId conta;
   private final Registro registro;
@@ -226,7 +239,11 @@ final class Stream {
             puxarPendente.set(false);
             puxar();
           }
-          case Efemero efemero -> enviar(efemero.nome(), efemero.dadosJson(), null);
+          case Efemero efemero -> {
+            if (efemeroPermitido(efemero.nome(), efemero.dadosJson())) {
+              enviar(efemero.nome(), efemero.dadosJson(), null);
+            }
+          }
           case Fim fim -> {
             if (fim.aviso() != null && !concluido.get()) {
               enviar(fim.aviso(), VAZIO, null);
@@ -331,6 +348,32 @@ final class Stream {
       primeiroEnviado = true;
     }
     emissor.send(evento.data(dadosJson));
+  }
+
+  private boolean efemeroPermitido(String nome, String dadosJson) throws IOException {
+    if (ambiente.filtrosEfemeros().isEmpty()) {
+      return true;
+    }
+    verificarEnvelope(false);
+    ContextoDeStream contexto =
+        new ContextoDeStream(
+            registro.id(),
+            registro.instancia(),
+            registro.conta(),
+            registro.sessao(),
+            registro.geracao(),
+            registro.clienteId());
+    for (FiltroDeEventoEfemero filtro : ambiente.filtrosEfemeros()) {
+      try {
+        if (!filtro.permite(contexto, nome, dadosJson)) {
+          return false;
+        }
+      } catch (RuntimeException falha) {
+        LOG.warn("Filtro de evento efêmero falhou ({})", falha.getClass().getSimpleName());
+        return false;
+      }
+    }
+    return true;
   }
 
   private void verificarEnvelope(boolean terminal) throws IOException {

@@ -4,4 +4,9 @@ package bipotheking.net.duora.push;
 public interface EnvioDePush {
 
   ResultadoDoEnvio enviar(InscricaoDePush inscricao, TipoDePush tipo);
+
+  /** Adaptadores legados continuam válidos; os transportes atuais preservam também a referência. */
+  default ResultadoDoEnvio enviar(InscricaoDePush inscricao, ConteudoDePush conteudo) {
+    return enviar(inscricao, conteudo.tipo());
+  }
 }

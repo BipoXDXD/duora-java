@@ -58,15 +58,24 @@ class SessoesJdbc implements RepositorioDeSessoes {
   }
 
   @Override
+  public Optional<SessaoGravada> porId(UUID id, ContaId conta) {
+    return buscarPorId(id, conta, false);
+  }
+
+  @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<SessaoGravada> travar(UUID id, ContaId conta) {
+    return buscarPorId(id, conta, true);
+  }
+
+  private Optional<SessaoGravada> buscarPorId(UUID id, ContaId conta, boolean travar) {
     return jdbc.sql(
             """
             select s.id, s.conta_id, c.estado, s.expira_em, s.renovada_em
             from sessao s join conta c on c.id = s.conta_id
             where s.id = :id and s.conta_id = :conta
-            for share of s
-            """)
+            """
+                + (travar ? " for share of s" : ""))
         .param("id", id)
         .param("conta", conta.valor())
         .query((rs, linha) ->

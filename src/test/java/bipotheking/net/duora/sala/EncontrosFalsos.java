@@ -75,6 +75,26 @@ public class EncontrosFalsos implements AberturaDeEncontro, OcupacaoDeEncontros 
   }
 
   @Override
+  public void prepararPrivadosNaTransacao() {
+    throw new UnsupportedOperationException("fora da fila");
+  }
+
+  @Override
+  public ConvitePrivado abrirPrivadoNaTransacao(ContaId criador, String cenarioId) {
+    throw new UnsupportedOperationException("fora da fila");
+  }
+
+  @Override
+  public EncontroAberto entrarPrivadoPorId(String id, ContaId criador, ContaId convidado) {
+    throw new UnsupportedOperationException("fora da fila");
+  }
+
+  @Override
+  public Optional<ConvitePorId> convitePorId(String id, ContaId criador) {
+    throw new UnsupportedOperationException("fora da fila");
+  }
+
+  @Override
   public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
     throw new UnsupportedOperationException("fora da fila");
   }

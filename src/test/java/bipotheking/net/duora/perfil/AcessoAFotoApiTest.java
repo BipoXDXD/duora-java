@@ -8,21 +8,28 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import bipotheking.net.duora.conexao.Conexoes;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.moderacao.Bloqueios;
+import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.Variante;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -44,6 +51,8 @@ class AcessoAFotoApiTest extends BancoDeTeste {
   @Autowired private FotosDoPerfil fotos;
   @Autowired private EncontrosDeTeste encontros;
   @Autowired private EntregaEspia entrega;
+  @Autowired private Conexoes conexoes;
+  @Autowired private Bloqueios bloqueios;
 
   @BeforeEach
   void prepararFixture() {
@@ -145,7 +154,81 @@ class AcessoAFotoApiTest extends BancoDeTeste {
     MockHttpServletResponse resposta =
         resposta(pedir(titular, UrlDaFoto.de(foto, Variante.NITIDA)).andExpect(status().isOk()));
 
-    assertThat(resposta.getHeaders(HttpHeaders.CACHE_CONTROL)).containsExactly("no-store");
+    assertThat(resposta.getHeaders(HttpHeaders.CACHE_CONTROL)).containsExactly("private, no-store");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"desfeita", "bloqueada", "SUSPENSA", "BANIDA"})
+  void fotoNitidaRevogada404(String motivo) throws Exception {
+    ContaDeTeste titular = contas.criar("Titular", LocalDate.of(1990, 5, 10));
+    ContaDeTeste par = contas.criar("Par", LocalDate.of(1990, 5, 10));
+    FotoId foto = fotosDeTeste.enviarAprovada(titular.id());
+    UUID conexao = inserirConexao(titular, par);
+    String urlGuardada = UrlDaFoto.de(foto, Variante.NITIDA);
+    MockHttpServletResponse permitida =
+        resposta(pedir(par, urlGuardada).andExpect(status().isOk()));
+    assertThat(permitida.getHeaders(HttpHeaders.CACHE_CONTROL))
+        .containsExactly("private, no-store");
+
+    switch (motivo) {
+      case "desfeita" -> conexoes.desfazer(conexao, titular.id());
+      case "bloqueada" -> bloqueios.bloquear(titular.id(), par.id());
+      default ->
+          jdbc.sql("update conta set estado = :estado where id = :conta")
+              .param("estado", motivo)
+              .param("conta", titular.id().valor())
+              .update();
+    }
+
+    pedir(par, urlGuardada)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+    if (motivo.equals("desfeita") || motivo.equals("bloqueada")) {
+      pedir(titular, urlGuardada).andExpect(status().isOk());
+    }
+  }
+
+  @Test
+  void conexaoNaoLiberaFotoPendente() throws Exception {
+    ContaDeTeste titular = contas.criarAtiva();
+    ContaDeTeste par = contas.criarAtiva();
+    FotoId foto = fotosDeTeste.enviar(titular.id());
+    inserirConexao(titular, par);
+
+    pedir(par, UrlDaFoto.de(foto, Variante.NITIDA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void bloqueioDiretoImpedeNitidaSemDependerDaRevogacao(boolean invertido) throws Exception {
+    ContaDeTeste titular = contas.criarAtiva();
+    ContaDeTeste par = contas.criarAtiva();
+    FotoId foto = fotosDeTeste.enviarAprovada(titular.id());
+    UUID conexao = inserirConexao(titular, par);
+    jdbc.sql("insert into bloqueio (quem, alvo, criado_em) values (:quem,:alvo,:em)")
+        .param("quem", (invertido ? titular : par).id().valor())
+        .param("alvo", (invertido ? par : titular).id().valor())
+        .param("em", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
+        .update();
+
+    assertThat(conexoes.ativaPorId(conexao, par.id())).isPresent();
+    pedir(par, UrlDaFoto.de(foto, Variante.NITIDA))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("FOTO_INEXISTENTE"));
+  }
+
+  private UUID inserirConexao(ContaDeTeste a, ContaDeTeste b) {
+    UUID id = UUID.randomUUID();
+    ParDeContas par = ParDeContas.de(a.id(), b.id());
+    jdbc.sql("insert into conexao (id, conta_menor, conta_maior, criada_em) values (:id,:a,:b,:em)")
+        .param("id", id)
+        .param("a", par.menor().valor())
+        .param("b", par.maior().valor())
+        .param("em", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
+        .update();
+    return id;
   }
 
   @Test

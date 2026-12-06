@@ -58,6 +58,36 @@ Docker Desktop aberto antes de rodar `./mvnw verify`, `./mvnw -Pe2e verify` ou
 - Em produção (`prod`), a conexão vem de `DUORA_DB_URL`, `DUORA_DB_USUARIO` e `DUORA_DB_SENHA`, sem
   valor padrão, e o compose fica desligado.
 
+## TURN local
+
+A fundação TURN usa `coturn/coturn:4.19.2-r0` no profile Compose `voz`. O boot habitual
+continua subindo apenas o banco. O serviço publica 3478 TCP/UDP e 49160–49200 UDP somente no
+loopback; o adapter permanece desligado com `duora.turn.habilitado=false`.
+
+A base `infra/coturn/turnserver.conf` não contém segredo nem libera peers privados. A fixture de
+`CoturnTest` cria uma cópia privada e acrescenta somente os peers exatos do teste. Ela mantém o
+segredo em RAM e em arquivo 0600, dentro de diretório 0700, montado como somente leitura. O
+container executa com o UID/GID do dono e sem logs. O teste remove seus próprios recursos ao sair.
+Não acrescente exceções locais à base compartilhada.
+
+Para uma configuração local autorizada, use os caminhos de `.env.exemplo`; o arquivo completo do
+coturn deve ser privado e informar `static-auth-secret`. O Spring lê o mesmo segredo pelo arquivo
+privado `duora.turn.segredo` em `DUORA_TURN_SEGREDOS_DIR` (diretório terminado em `/`). Gere ao menos
+32 caracteres aleatórios e crie diretório 0700/arquivos 0600 desde o início. Informe somente
+caminhos e UID/GID ao processo; não coloque o segredo em variável de ambiente, argumento, Git ou
+log. Ativar TURN sem segredo válido impede o boot. O profile é explícito:
+
+```sh
+docker compose --profile voz up --detach --no-deps coturn
+```
+
+A emissão usa HMAC-SHA1/Base64, username `expiraUnix:nonce` e TTL de 600 segundos a partir do
+instante fornecido pelo chamador (PG no fluxo integrado). A expiração recusa novas alocações e não
+promete interromper mídia já autorizada. A [evidência local do spike](docs/evidencias/voz/turn-spike.md),
+o [ADR 0013](docs/adr/0013-voz-webrtc-e-coturn.md), a [API de voz](docs/api-voz.md) e o quadro
+de [validação da voz](docs/evidencias/voz/validacao.md) registram contrato, provas locais e limites;
+TURN público, microfone real e 4G permanecem fora dessa prova (Etapa 10).
+
 ## Front
 
 O front fica em `frontend/` (React 19, TypeScript, Tailwind e Vite). O `./mvnw` baixa Node e pnpm
@@ -116,15 +146,18 @@ scripts/android/emulador.sh descer     # desliga o emulador
 
 ./mvnw spring-boot:run                 # em outro terminal; a porta padrão é 8080
 node scripts/android/pwa-check.mjs --porta 8080
+node scripts/android/voz-check.mjs --porta 8080 --sessao <arquivo-0600.json>
 ```
 
 O `pwa-check.mjs` abre o app no Chrome do emulador, confere a instalabilidade pelo DevTools, exige o
 terraço na largura 1800 com o aparelho em pé, captura a tela em pé e deitada (e devolve a rotação de
 antes), instala o app, abre o app instalado e exige o modo standalone, sem a barra do navegador. O
 resultado (JSON e as capturas `-em-pe`, `-deitado`, `-standalone` e `-home`) fica em
-`target/android/`. A ordem dos passos e a volta da rotação têm testes que rodam sem emulador:
-`node --test 'scripts/android/*.test.mjs'`. Eles ficam fora do `./mvnw verify`: a CI os roda num
-passo próprio, depois do verify, com o Node que ele baixou em `frontend/node`.
+`target/android/`. O `voz-check.mjs` lê a sessão apenas de arquivo `0600` (sem cookie em argumento ou
+log), valida chamada de voz WebRTC/TURN no emulador e grava apenas agregados em
+`target/android/voz-relatorio.json`. A ordem dos passos e a volta da rotação têm testes que rodam sem
+emulador: `node --test 'scripts/android/*.test.mjs'`. Eles ficam fora do `./mvnw verify`: a CI os roda
+num passo próprio, depois do verify, com o Node que ele baixou em `frontend/node`.
 
 Atenção: `emulador.sh instalar` aceita sozinho as licenças do Android SDK (`sdkmanager
 --licenses`). Leia as licenças antes de rodar se isso importa para você.

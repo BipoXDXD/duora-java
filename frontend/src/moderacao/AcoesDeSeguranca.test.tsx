@@ -1,12 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bloquear, denunciar } from "../api/moderacao";
+import { bloquear, denunciar, enviarClipe } from "../api/moderacao";
+import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
 import { AcoesDeSeguranca } from "./AcoesDeSeguranca";
 
 vi.mock("../api/moderacao", () => ({
   denunciar: vi.fn(),
   bloquear: vi.fn(),
+  enviarClipe: vi.fn(),
 }));
 
 afterEach(() => {
@@ -75,7 +77,46 @@ describe("AcoesDeSeguranca", () => {
       motivo: "ASSEDIO",
       detalhe: "Ofensas no chat",
       contexto: { tipo: "ENCONTRO", id: "encontro-1" },
+      sinal: expect.any(AbortSignal) as AbortSignal,
     });
+    expect(aoDenunciar).toHaveBeenCalledTimes(1);
+  });
+
+  it("transportaClipeEAoRegistrarNaDenuncia", async () => {
+    const usuario = userEvent.setup();
+    const audio = new Blob(["wav"], { type: "audio/wav" });
+    const clipe: ClipeDeVoz = {
+      ligar: () => Promise.resolve(),
+      temAudio: () => true,
+      exportarWav: () => Promise.resolve(audio),
+      descartar: vi.fn(),
+    };
+    const aoRegistrarDenuncia = vi.fn();
+    const aoDenunciar = vi.fn();
+    vi.mocked(denunciar).mockResolvedValueOnce({ registrada: true, id: "denuncia-2" });
+    vi.mocked(enviarClipe).mockResolvedValueOnce(undefined);
+
+    render(
+      <AcoesDeSeguranca
+        contexto={{ tipo: "CONEXAO", id: "con-1" }}
+        apelido="Bia"
+        clipe={clipe}
+        aoRegistrarDenuncia={aoRegistrarDenuncia}
+        aoSair={vi.fn()}
+        aoDenunciar={aoDenunciar}
+      />,
+    );
+
+    await usuario.click(screen.getByRole("button", { name: "Denunciar" }));
+    const dialogo = screen.getByRole("dialog", { name: "Denunciar comportamento" });
+    await usuario.click(within(dialogo).getByRole("radio", { name: "Assédio ou ofensa" }));
+    await usuario.click(
+      within(dialogo).getByRole("checkbox", { name: "Enviar os últimos 60 segundos do áudio que recebi" }),
+    );
+    await usuario.click(within(dialogo).getByRole("button", { name: "Enviar denúncia" }));
+
+    expect(aoRegistrarDenuncia).toHaveBeenCalledTimes(1);
+    expect(enviarClipe).toHaveBeenCalledWith("denuncia-2", audio, true, expect.any(AbortSignal));
     expect(aoDenunciar).toHaveBeenCalledTimes(1);
   });
 });

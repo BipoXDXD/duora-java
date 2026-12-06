@@ -30,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 function rotasDaCasca(
@@ -164,9 +165,9 @@ describe("criarRotas", () => {
     const caminhos = caminhosDasRotas(raiz?.children ?? []);
 
     expect(caminhos.filter((caminho) => !caminho.includes(":"))).toEqual([...CAMINHOS_DA_CASCA]);
-    expect(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))).toEqual([
-      ...PREFIXOS_DA_CASCA,
-    ]);
+    expect([
+      ...new Set(caminhos.filter((caminho) => caminho.includes(":")).map((caminho) => caminho.replace(/:.*$/, ""))),
+    ]).toEqual([...PREFIXOS_DA_CASCA]);
   });
 
   it("encontrarAnonimoVaiParaEntrar", async () => {
@@ -315,6 +316,38 @@ describe("criarRotas", () => {
     expect(fetchFalso.mock.calls.map(([entrada]) => entrada)).toContain("/api/perfis/conta-da-ana");
   });
 
+  it("recarregarUrlDaConversaFunciona", async () => {
+    // O jsdom não fornece o transporte SSE; o canal continua real, sobre esta fonte sem rede.
+    vi.stubGlobal(
+      "EventSource",
+      class extends EventTarget {
+        readyState = 0;
+        close() {
+          this.readyState = 2;
+        }
+      },
+    );
+    responderAPI({
+      "/api/conta": contaNoEstado("ATIVA"),
+      "/api/conexoes/conexao-lua/perfil": {
+        apelido: "Lua",
+        idade: 28,
+        intencao: ["AMIZADE"],
+        bio: "",
+        fotoUrl: null,
+        pronomes: null,
+        orientacao: null,
+        verificado: true,
+      },
+      "/api/conexoes/conexao-lua/mensagens": { mensagens: [] },
+    });
+
+    abrirEm("/conexoes/conexao-lua");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Conversa com Lua" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ver perfil" })).toHaveAttribute("href", "/conexoes/conexao-lua/perfil");
+  });
+
   it("perfisComIdMalformadoMostraPerfilIndisponivel", async () => {
     // O back recusa o id que não é UUID com 400 REQUISICAO_INVALIDA: a tela é a mesma do 404.
     const recusa = { codigo: "REQUISICAO_INVALIDA", mensagem: "Requisição inválida" };
@@ -426,5 +459,199 @@ describe("isolarDocumentoDaVerificacao", () => {
     isoladas.forEach((rota, indice) => {
       expect(rota).toBe(filhas[indice]);
     });
+  });
+});
+
+describe("isolamento dos documentos de voz", () => {
+  const conversaA = "/conexoes/3f2a9c1e-0000-4000-8000-000000000001";
+  const conversaB = "/conexoes/3f2a9c1e-0000-4000-8000-000000000002";
+  const conversaCodificada = "/%63onexoes/3f2a9c1e-0000-4000-8000-000000000001";
+  const conversaInvalidaCodificada = "/%63onexoes/nao-e-uuid";
+
+  function documentos(): RouteObject[] {
+    return [
+      { path: "conexoes", loader: () => "lista" },
+      { path: "conexoes/:id", loader: () => "conversa" },
+      { path: "conexoes/:id/perfil", loader: () => "perfil" },
+      { path: "verificacao", loader: () => "verificação" },
+      { path: "*", loader: () => "não encontrada" },
+    ];
+  }
+
+  // Quebra: a troca por SPA conserva uma Permissions Policy diferente da exigida pelo destino.
+  it.each([
+    ["lista para voz", "/conexoes", `${conversaA}?aba=voz#mensagens`],
+    ["voz para lista", conversaA, "/conexoes?origem=conversa#lista"],
+    ["voz para perfil", conversaA, `${conversaA}/perfil?aba=perfil#foto`],
+    ["voz para verificação", conversaA, "/verificacao?origem=conta#prova"],
+    ["verificação para voz", "/verificacao", `${conversaA}?aba=voz#mensagens`],
+    ["voz para UUID inválido", conversaA, "/conexoes/nao-e-uuid"],
+    ["UUID inválido para voz", "/conexoes/nao-e-uuid", conversaA],
+    ["voz para prefixo codificado sem permissão", conversaA, `${conversaCodificada}?aba=voz#mensagens`],
+  ])("%s recarrega o documento preservando query e hash", async (_caso, origem, destino) => {
+    const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+    const { roteador, recarregar } = roteadorComJanela(filhas, origem);
+    try {
+      await roteador.navigate(destino);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  // Quebra: o router reconhece a rota decodificada, mas o isolamento recarrega a própria URL bruta.
+  it.each([conversaCodificada, conversaInvalidaCodificada])(
+    "carga direta em %s executa o loader sem recarregar a si propria",
+    async (origem) => {
+      const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+      const { roteador, recarregar } = roteadorComJanela(filhas, `${origem}?aba=voz#mensagens`);
+      try {
+        await vi.waitFor(() => {
+          expect(roteador.state.initialized || recarregar.mock.calls.length > 0).toBe(true);
+        });
+
+        expect(recarregar).not.toHaveBeenCalled();
+        expect(Object.values(roteador.state.loaderData)).toContain("conversa");
+        expect(roteador.state.errors).toBeNull();
+      } finally {
+        roteador.dispose();
+      }
+    },
+  );
+
+  // Quebra: decodificar também a classe de policy trata a carga codificada como voz já autorizada.
+  it.each([conversaCodificada, conversaInvalidaCodificada])(
+    "de %s para conversa canonica troca o documento preservando query e hash",
+    async (origem) => {
+      const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+      const { roteador, recarregar } = roteadorComJanela(filhas, `${origem}?aba=voz#mensagens`);
+      try {
+        await vi.waitFor(() => {
+          expect(roteador.state.initialized || recarregar.mock.calls.length > 0).toBe(true);
+        });
+        expect(recarregar).not.toHaveBeenCalled();
+
+        const destino = `${conversaA}?aba=voz#mensagens`;
+        await roteador.navigate(destino);
+
+        expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
+        expect(roteador.state.errors).toBeNull();
+      } finally {
+        roteador.dispose();
+      }
+    },
+  );
+
+  // Quebra: com UUID/query iguais, o router pula o loader por reconhecer o mesmo match decodificado.
+  it("deConversaCanonicaParaPrefixoCodificadoComMesmaQueryTrocaODocumento", async () => {
+    const filhas = isolarDocumentoDaVerificacao(documentos(), conversaA);
+    const { roteador, recarregar } = roteadorComJanela(filhas, `${conversaA}?aba=voz#mensagens`);
+    try {
+      await vi.waitFor(() => {
+        expect(roteador.state.initialized).toBe(true);
+      });
+      const destino = `${conversaCodificada}?aba=voz#mensagens`;
+
+      await roteador.navigate(destino);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(destino);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  // Quebra: a classificação por rota dinâmica confunde duas conversas autorizadas da mesma classe.
+  it("entreConversasValidasMantemNavegacaoSpaEExecutaOLoaderDoDestino", async () => {
+    const filhas = isolarDocumentoDaVerificacao(documentos(), conversaA);
+    const { roteador, recarregar } = roteadorComJanela(filhas, conversaA);
+    try {
+      await roteador.navigate(`${conversaB}?aba=voz#mensagens`);
+
+      expect(recarregar).not.toHaveBeenCalled();
+      expect(roteador.state.location).toMatchObject({
+        pathname: conversaB,
+        search: "?aba=voz",
+        hash: "#mensagens",
+      });
+      expect(Object.values(roteador.state.loaderData)).toContain("conversa");
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  // Quebra: o classificador aceita UUID abreviado/segmento adicional e ignora a policy real da carga.
+  it.each(["/conexoes/nao-e-uuid", "/conexoes/1-1-1-1-1", "/conexoes/3f2a9c1e-0000-4000-8000-000000000001/"])(
+    "carga em %s nao entra em loop de recarga",
+    async (origem) => {
+      const filhas = isolarDocumentoDaVerificacao(documentos(), origem);
+      const { roteador, recarregar } = roteadorComJanela(filhas, origem);
+      try {
+        await roteador.navigate(`${origem}?reler=1`);
+
+        expect(recarregar).not.toHaveBeenCalled();
+        expect(Object.values(roteador.state.loaderData)).toContain("conversa");
+        expect(roteador.state.errors).toBeNull();
+      } finally {
+        roteador.dispose();
+      }
+    },
+  );
+
+  // Quebra: o lazy do destino falha antes do redirect e prende a navegação no documento sem mic.
+  it("entradaNaVozRecarregaMesmoSeOChunkDaConversaFalhar", async () => {
+    const filhas = isolarDocumentoDaVerificacao(
+      [{ path: "conexoes" }, { path: "conexoes/:id", lazy: chunkQueFalha }],
+      "/conexoes",
+    );
+    const { roteador, recarregar } = roteadorComJanela(filhas, "/conexoes");
+    try {
+      await roteador.navigate(conversaA);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(conversaA);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  it("entradaNaVozMarcaPathnameDeChegadaNoSessionStorage", async () => {
+    const filhas = isolarDocumentoDaVerificacao(
+      [{ path: "conexoes" }, { path: "conexoes/:id", lazy: chunkQueFalha }],
+      "/conexoes",
+    );
+    const { roteador, recarregar } = roteadorComJanela(filhas, "/conexoes");
+    try {
+      await roteador.navigate(`${conversaA}?aba=voz#topo`);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(`${conversaA}?aba=voz#topo`);
+      expect(sessionStorage.getItem("duora:chegada-por-recarga")).toBe(conversaA);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
+  });
+
+  // Quebra: o lazy de uma rota normal impede a saída do documento com mic liberado.
+  it("saidaDaVozRecarregaMesmoSeOChunkDoPerfilFalhar", async () => {
+    const filhas = isolarDocumentoDaVerificacao(
+      [
+        { path: "conexoes/:id", loader: () => null },
+        { path: "conexoes/:id/perfil", lazy: chunkQueFalha },
+      ],
+      conversaA,
+    );
+    const { roteador, recarregar } = roteadorComJanela(filhas, conversaA);
+    try {
+      await roteador.navigate(`${conversaA}/perfil`);
+
+      expect(recarregar).toHaveBeenCalledExactlyOnceWith(`${conversaA}/perfil`);
+      expect(roteador.state.errors).toBeNull();
+    } finally {
+      roteador.dispose();
+    }
   });
 });

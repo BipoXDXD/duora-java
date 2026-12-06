@@ -36,6 +36,7 @@ public class Sessoes {
   private final RegistroDeAcessos acessos;
   private final TransactionTemplate transacao;
   private final List<AoEncerrarSessoes> aoEncerrar;
+  private final GuardaAntesDeRevogarSessoes guardaAntesDeRevogar;
 
   Sessoes(
       RepositorioDeSessoes repositorio,
@@ -44,7 +45,8 @@ public class Sessoes {
       RandomGenerator aleatorio,
       RegistroDeAcessos acessos,
       TransactionTemplate transacao,
-      List<AoEncerrarSessoes> aoEncerrar) {
+      List<AoEncerrarSessoes> aoEncerrar,
+      GuardaAntesDeRevogarSessoes guardaAntesDeRevogar) {
     this.repositorio = repositorio;
     this.relogio = relogio;
     this.geradorDeIds = geradorDeIds;
@@ -52,6 +54,7 @@ public class Sessoes {
     this.acessos = acessos;
     this.transacao = transacao;
     this.aoEncerrar = List.copyOf(aoEncerrar);
+    this.guardaAntesDeRevogar = java.util.Objects.requireNonNull(guardaAntesDeRevogar);
   }
 
   /**
@@ -88,12 +91,39 @@ public class Sessoes {
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public void conferir(SessaoAtiva contexto) {
+    exigirVigente(repositorio.travar(contexto.id(), contexto.conta()));
+  }
+
+  /**
+   * Autoriza uma leitura ou replay com a sessão atual, sem renovação ou lock de linha. A resposta
+   * pode concluir em voo após esta leitura; um efeito novo ainda deve chamar {@link #conferir}
+   * depois das guardas do contexto, na transação da escrita.
+   */
+  public void conferirSemTravar(SessaoAtiva contexto) {
+    exigirVigente(repositorio.porId(contexto.id(), contexto.conta()));
+  }
+
+  /**
+   * Consulta sem lock nem renovação se a sessão informada da conta segue vigente e pertence a uma
+   * conta disponível com cadastro concluído.
+   */
+  public boolean vigente(java.util.UUID sessaoId, ContaId conta) {
+    java.util.Objects.requireNonNull(sessaoId, "sessaoId");
+    java.util.Objects.requireNonNull(conta, "conta");
+    return repositorio.porId(sessaoId, conta).filter(this::estaVigente).isPresent();
+  }
+
+  private boolean estaVigente(SessaoGravada atual) {
+    return atual.expiraEm().isAfter(relogio.instant())
+        && atual.estado().disponivel()
+        && atual.estado().cadastroConcluido();
+  }
+
+  private void exigirVigente(Optional<SessaoGravada> leitura) {
     SessaoGravada atual =
-        repositorio
-            .travar(contexto.id(), contexto.conta())
-            .orElseThrow(
-                () -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar."));
-    // O lock pode ter esperado uma revogação ou renovação: leia o relógio só depois dele.
+        leitura.orElseThrow(
+            () -> new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar."));
+    // Havendo lock, ele pode ter esperado revogação/renovação: o relógio vem depois da leitura.
     if (!atual.expiraEm().isAfter(relogio.instant())) {
       throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
     }
@@ -112,16 +142,18 @@ public class Sessoes {
     repositorio.apagar(Token.de(token).resumo());
   }
 
-  /** Logout: apaga a sessão do token, que é da conta, e avisa os ganchos. */
+  /** Logout: toma a guarda da conta, apaga a sessão do token e avisa os ganchos. */
   @Transactional
   public void sair(ContaId conta, String token) {
+    guardaAntesDeRevogar.travar(conta);
     encerrar(token);
     avisar(conta);
   }
 
-  /** Apaga todas as sessões da conta e avisa os ganchos. */
+  /** Toma a guarda da conta, apaga todas as sessões dela e avisa os ganchos. */
   @Transactional
   public void revogarTodas(ContaId conta) {
+    guardaAntesDeRevogar.travar(conta);
     repositorio.apagarDaConta(conta);
     avisar(conta);
   }

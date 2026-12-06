@@ -1,9 +1,13 @@
 package bipotheking.net.duora.conta;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.BancoDeTeste;
+import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -149,6 +153,44 @@ class SessoesTest extends BancoDeTeste {
     assertThat(sessoes.validar(token(a), OrigemDeTeste.LOCAL)).isEmpty();
     assertThat(sessoes.validar(segundaDeA, OrigemDeTeste.LOCAL)).isEmpty();
     assertThat(sessoes.validar(token(b), OrigemDeTeste.LOCAL)).isPresent();
+  }
+
+  @Test
+  void conferenciaSemTravaNaoRenovaNemImpedeRevogacao() {
+    var conta = contas.criarAtiva();
+    String token = token(conta);
+    SessaoAtiva sessao = sessoes.validar(token, OrigemDeTeste.LOCAL).orElseThrow();
+    relogio.avancar(UM_DIA.plus(UM_SEGUNDO));
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      transacao.executeWithoutResult(_ -> {
+        sessoes.conferirSemTravar(sessao);
+        assertThat(renovadaEm(token)).isEqualTo(utc(INICIO));
+        assertThat(expiraEm(token)).isEqualTo(utc(INICIO.plus(TRINTA_DIAS)));
+        assertThat(renovacoesRegistradas()).isZero();
+        var revogando = executor.submit(() -> sessoes.sair(conta.id(), token));
+        assertThatCode(() -> revogando.get(5, TimeUnit.SECONDS))
+            .as("a leitura não segura a sessão até o commit da transação externa")
+            .doesNotThrowAnyException();
+      });
+    }
+    assertThat(sessoes.validar(token, OrigemDeTeste.LOCAL)).isEmpty();
+  }
+
+  @Test
+  void conferenciaSemTravaExigeIdentidadeDaSessaoEDaConta() {
+    var a = contas.criarAtiva();
+    var b = contas.criarAtiva();
+    SessaoAtiva sessao = sessoes.validar(token(a), OrigemDeTeste.LOCAL).orElseThrow();
+    for (SessaoAtiva invalida :
+        List.of(
+            new SessaoAtiva(sessao.id(), b.id(), EstadoConta.ATIVA, false),
+            new SessaoAtiva(UUID.randomUUID(), a.id(), EstadoConta.ATIVA, false))) {
+      assertThatThrownBy(() -> sessoes.conferirSemTravar(invalida))
+          .isInstanceOfSatisfying(
+              ErroDeNegocio.class,
+              erro -> assertThat(erro.codigo()).isEqualTo(CodigoWeb.NAO_AUTENTICADO));
+    }
   }
 
   /**

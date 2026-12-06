@@ -34,12 +34,16 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
   private static final String CATEGORIA = "perfil";
 
   /**
-   * Tabelas com {@code conta_id} de outros módulos, cada um com a sua guarda de exclusão. {@code
-   * DuasInstanciasTest.exclusaoRedigeSalaRemotaSemRessuscitarReplay} cria e remove
-   * sala_conta_ativa, stream_conta e stream_sse pelo HTTP real. A guarda {@code
+   * Tabelas com {@code conta_id} de outros módulos, cada um com a sua guarda de exclusão ou
+   * retenção. {@code DuasInstanciasTest.exclusaoRedigeSalaRemotaSemRessuscitarReplay} cria e remove
+   * {@code sala_conta_ativa}, {@code stream_conta} e {@code stream_sse} pelo HTTP real; {@code
    * ConcorrenciaDeStreamsTest.exclusaoRemovePrimeiraGeracaoELeaseQueEstavamInvisiveis} comprova
-   * ainda geração/lease/mailbox positivos antes e ausentes depois, inclusive o cascade de
-   * stream_efemero a partir do lease (a conta continua como lápide).
+   * geração/lease/mailbox positivos antes e ausentes depois; {@code
+   * ExclusaoDeMetadadosDaConversaTest} comprova remoção real de {@code preferencia_conversa} e
+   * {@code leitura_conexao} na exclusão de conta (inclusive rollback); {@code RevogacaoDeVozTest} e
+   * {@code ColetaDeCortesDeVozTest} comprovam drenagem de {@code ocupacao_voz}; {@code
+   * CotasDeVozTest} e {@code VozJpaConfig} cobrem a retenção de 1 hora de {@code voz_consumo_taxa}
+   * (análogo a {@code uso_conta_nova}).
    */
   private static final Set<String> DE_OUTROS_MODULOS =
       Set.of(
@@ -58,7 +62,11 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "push_inscricao",
           "participante_encontro",
           "imagem_oculta",
-          "decisao_encontro");
+          "decisao_encontro",
+          "leitura_conexao",
+          "preferencia_conversa",
+          "ocupacao_voz",
+          "voz_consumo_taxa");
 
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private ContasDeTeste contas;

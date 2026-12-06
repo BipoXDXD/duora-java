@@ -1,5 +1,6 @@
 package bipotheking.net.duora.notificacao.infra;
 
+import bipotheking.net.duora.notificacao.AdiarMensagemDaOutbox;
 import bipotheking.net.duora.notificacao.ProcessadorDeOutbox;
 import bipotheking.net.duora.nucleo.Correlacao;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
@@ -169,6 +170,9 @@ public class DespachanteDaOutbox {
     }
     try {
       processar(processador, mensagem);
+    } catch (AdiarMensagemDaOutbox espera) {
+      adiar(mensagem, espera);
+      return false;
     } catch (CargaIlegivel ilegivel) {
       // Determinístico: tentar de novo daria o mesmo erro.
       RuntimeException causa = ilegivel.causa();
@@ -191,6 +195,17 @@ public class DespachanteDaOutbox {
       throw new CargaIlegivel(erro);
     }
     processador.processar(carga, mensagem.id());
+  }
+
+  private void adiar(Mensagem mensagem, AdiarMensagemDaOutbox espera) {
+    jdbc.sql(
+            """
+            update outbox set proxima_tentativa_em = :proxima, reservada_ate = null
+            where id = :id and carga is not null
+            """)
+        .param("proxima", OffsetDateTime.ofInstant(espera.tentarApos(), ZoneOffset.UTC))
+        .param("id", mensagem.id())
+        .update();
   }
 
   private void marcarEnviada(Mensagem mensagem) {

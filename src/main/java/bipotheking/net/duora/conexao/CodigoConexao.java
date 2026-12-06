@@ -8,7 +8,8 @@ import bipotheking.net.duora.nucleo.TipoDeErro;
 public enum CodigoConexao implements CodigoDeErro {
   DECISAO_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Decisão não encontrada."),
   DECISAO_JA_REGISTRADA(TipoDeErro.CONFLITO, "Sua decisão já foi registrada."),
-  CONEXAO_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Conexão não encontrada.");
+  CONEXAO_INEXISTENTE(TipoDeErro.NAO_ENCONTRADO, "Conexão não encontrada."),
+  MENSAGEM_INVALIDA(TipoDeErro.REGRA_DE_NEGOCIO, "Mensagem inválida.");
 
   private final TipoDeErro tipo;
   private final String titulo;

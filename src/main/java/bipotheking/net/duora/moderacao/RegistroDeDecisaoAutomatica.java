@@ -1,4 +1,4 @@
-package bipotheking.net.duora.conexao;
+package bipotheking.net.duora.moderacao;
 
 import bipotheking.net.duora.conta.ContaId;
 

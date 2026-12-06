@@ -2,7 +2,6 @@ package bipotheking.net.duora.eventos.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.OrigemDeTeste;
 import bipotheking.net.duora.conta.SessaoAtiva;
@@ -40,13 +39,9 @@ class StreamsEntreNosBaselineTest extends BancoDeTeste {
     b.start();
     try {
       Method abrir =
-          java.util.Arrays.stream(StreamsSse.class.getDeclaredMethods())
-              .filter(metodo -> metodo.getName().equals("abrir"))
-              .findFirst()
-              .orElseThrow();
+          StreamsSse.class.getDeclaredMethod("abrir", SessaoAtiva.class, OptionalLong.class);
       abrir.setAccessible(true);
-      Object identidade = abrir.getParameterTypes()[0].equals(ContaId.class) ? conta.id() : sessao;
-      abrir.invoke(a, identidade, OptionalLong.empty());
+      abrir.invoke(a, sessao, OptionalLong.empty());
 
       assertThat(b.conectada(conta.id())).as("presença visível em outro registro").isTrue();
     } finally {

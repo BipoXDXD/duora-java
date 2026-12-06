@@ -45,6 +45,9 @@ class DenunciaEntity {
   @Column(name = "criada_em", nullable = false, updatable = false)
   private Instant criadaEm;
 
+  @Column(name = "resolvida_em")
+  private @Nullable Instant resolvidaEm;
+
   @Version
   @Column(name = "versao", nullable = false)
   private @Nullable Long versao;

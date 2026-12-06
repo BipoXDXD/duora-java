@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 // Os clientes da API que validam respostas com valibot (Etapas 3, 4 e 5); nenhum importa a casca.
-const CLIENTES_COM_VALIBOT = "src/api/{lerResposta,perfil,fila,encontros,push,chat,moderacao,decisao}.ts";
+const CLIENTES_COM_VALIBOT = "src/api/{lerResposta,perfil,fila,encontros,push,chat,moderacao,decisao,conexoes}.ts";
 const MENSAGEM_DO_VALIBOT = `Só src/cenario/ler.ts (cenário) e ${CLIENTES_COM_VALIBOT} (respostas da API) importam o valibot.`;
 const VALIBOT = { name: "valibot", message: MENSAGEM_DO_VALIBOT };
 const VALIBOT_SUBMODULOS = { group: ["valibot/*"], message: MENSAGEM_DO_VALIBOT };
@@ -16,6 +16,16 @@ const CASCA = ["react-router", "react-router-dom"].map((name) => ({
   message: MENSAGEM_DA_CASCA,
 }));
 const CASCA_SUBMODULOS = { group: ["react-router/*", "@tanstack/*"], message: MENSAGEM_DA_CASCA };
+// Telas/hooks N6 entram por lazy routes: Query/Router continuam fora do JS inicial do terraço.
+const CASCA_DE_CONEXOES = [
+  "src/conexao/{ConexoesTela,ConversaTela,PerfilDaConexaoTela,useConversa}.{ts,tsx}",
+  "src/conexao/{ConexoesTela,ConversaTela,PerfilDaConexaoTela,useConversa}.test.tsx",
+  "src/conexao/PreferenciasDaConversa.test.tsx",
+  "src/conexao/ProximoPassoCartao.tsx",
+  "src/conexao/LinkParaConexoes.tsx",
+  "src/conexao/ConvitesDaConversa.test.tsx",
+  "src/teste/conexao.tsx",
+];
 const DETECTOR_AMPLIFY = "src/telas/verificacao/DetectorAmplify.tsx";
 const MENSAGEM_DO_AMPLIFY = "Amplify só em src/telas/verificacao/DetectorAmplify.tsx (carregado sob demanda)";
 // Import de tipo some no build e não puxa o Amplify para o chunk (os textos do detector usam o tipo).
@@ -53,7 +63,7 @@ export default defineConfig([
     files: ["**/*.{ts,tsx}"],
     // Os clientes de perfil (Etapa 3) e de fila, encontros e push (Etapa 4) leem as respostas com
     // valibot; não importam a casca.
-    ignores: ["src/cenario/ler.ts", CLIENTES_COM_VALIBOT, "src/rotas/**", "src/telas/**"],
+    ignores: ["src/cenario/ler.ts", CLIENTES_COM_VALIBOT, "src/rotas/**", "src/telas/**", ...CASCA_DE_CONEXOES],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -70,7 +80,7 @@ export default defineConfig([
   },
   {
     // Na casca vale só a regra do valibot.
-    files: ["src/rotas/**/*.{ts,tsx}", "src/telas/**/*.{ts,tsx}"],
+    files: ["src/rotas/**/*.{ts,tsx}", "src/telas/**/*.{ts,tsx}", ...CASCA_DE_CONEXOES],
     rules: {
       "no-restricted-imports": ["error", { paths: [VALIBOT], patterns: [VALIBOT_SUBMODULOS] }],
     },

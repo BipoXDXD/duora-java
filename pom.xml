@@ -37,6 +37,8 @@
         <skipUnitTests>false</skipUnitTests>
         <!-- Motor das jornadas E2E: chromium, firefox ou webkit (-Dnavegador=...) -->
         <navegador>chromium</navegador>
+        <e2e.exclui.turn>**/NenhumExcluidoPorNavegador.java</e2e.exclui.turn>
+        <e2e.exclui.android>**/VozAndroidIT.java</e2e.exclui.android>
         <!-- Versões fora do BOM do Spring Boot (conferidas no Maven Central em 2026-11-23) -->
         <bucket4j.version>8.23.0</bucket4j.version>
         <commonmark.version>0.33.0</commonmark.version>
@@ -479,6 +481,16 @@
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <!-- O job visual roda em macOS arm64 (xcode-27) sem daemon Docker; CoturnTest é obrigatório no verify e nos jobs E2E Linux. -->
+                            <excludes>
+                                <exclude>**/CoturnTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <executions>
                             <execution>
@@ -557,6 +569,10 @@
                                 <!-- Serviços reais (AWS, com custo): rodam só com
                                      -Pe2e -Dit.test=VerificacaoAwsSmokeIT verify -->
                                 <exclude>**/VerificacaoAwsSmokeIT.java</exclude>
+                                <!-- Relay Coturn roda em Chromium; Firefox/WebKit ativam perfil abaixo -->
+                                <exclude>${e2e.exclui.turn}</exclude>
+                                <!-- Emulador Android real: roda só com -Pe2e -Dit.test=VozAndroidIT -Dandroid=true -->
+                                <exclude>${e2e.exclui.android}</exclude>
                             </excludes>
                             <systemPropertyVariables>
                                 <navegador>${navegador}</navegador>
@@ -582,6 +598,42 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <profile>
+            <id>e2e-firefox</id>
+            <activation>
+                <property>
+                    <name>navegador</name>
+                    <value>firefox</value>
+                </property>
+            </activation>
+            <properties>
+                <e2e.exclui.turn>**/VozTurnIT.java</e2e.exclui.turn>
+            </properties>
+        </profile>
+        <profile>
+            <id>e2e-webkit</id>
+            <activation>
+                <property>
+                    <name>navegador</name>
+                    <value>webkit</value>
+                </property>
+            </activation>
+            <properties>
+                <e2e.exclui.turn>**/VozTurnIT.java</e2e.exclui.turn>
+            </properties>
+        </profile>
+        <profile>
+            <id>e2e-android</id>
+            <activation>
+                <property>
+                    <name>android</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <e2e.exclui.android>**/NenhumExcluidoPorAndroid.java</e2e.exclui.android>
+            </properties>
         </profile>
     </profiles>
 </project>

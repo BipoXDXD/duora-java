@@ -4,12 +4,16 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -30,9 +34,9 @@ public class CanalDeEventos {
   private static final Logger LOG = LoggerFactory.getLogger(CanalDeEventos.class);
 
   /**
-   * A ordem do {@code uuid} no PostgreSQL: os bytes sem sinal, da esquerda para a direita. Toda
-   * transação trava as contas nesta ordem, e duas publicações com as mesmas contas não se travam
-   * mutuamente.
+   * A ordem do {@code uuid} no PostgreSQL: os bytes sem sinal, da esquerda para a direita. Na
+   * coleta a união dos destinatários é travada uma vez, depois dos efeitos; na exclusão isso inclui
+   * todos os ganchos e o CAS final da conta.
    */
   private static final Comparator<ContaId> ORDEM_DO_BANCO =
       Comparator.<ContaId, Long>comparing(
@@ -60,9 +64,12 @@ public class CanalDeEventos {
     if (envios.isEmpty()) {
       return;
     }
-    SortedSet<ContaId> contas = new TreeSet<>(ORDEM_DO_BANCO);
-    envios.forEach(envio -> contas.add(envio.para()));
-    contas.forEach(repositorio::travarConta);
+    Optional<ColetaDaTransacao> coleta = coletaAtual();
+    if (coleta.isPresent()) {
+      coleta.get().adicionar(envios, relogio.instant());
+      return;
+    }
+    SortedSet<ContaId> contas = travarDestinatarios(envios);
     Instant agora = relogio.instant();
     envios.forEach(envio -> repositorio.gravar(envio.para(), envio.evento(), agora));
     TransactionSynchronizationManager.registerSynchronization(
@@ -72,6 +79,91 @@ public class CanalDeEventos {
             contas.forEach(CanalDeEventos.this::acordar);
           }
         });
+  }
+
+  /** Reúne publicações desta transação e trava a união de destinatários somente no beforeCommit. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void reunirNaTransacao() {
+    iniciarColeta();
+  }
+
+  /** Ativado antes dos ganchos; reaproveita a coleta e exclui os avisos da própria conta. */
+  void reunirNaExclusao(ContaId conta) {
+    iniciarColeta().excluidas.add(conta);
+  }
+
+  private ColetaDaTransacao iniciarColeta() {
+    return coletaAtual()
+        .orElseGet(() -> {
+          ColetaDaTransacao nova = new ColetaDaTransacao();
+          TransactionSynchronizationManager.registerSynchronization(nova);
+          return nova;
+        });
+  }
+
+  private Optional<ColetaDaTransacao> coletaAtual() {
+    return TransactionSynchronizationManager.getSynchronizations().stream()
+        .filter(ColetaDaTransacao.class::isInstance)
+        .map(ColetaDaTransacao.class::cast)
+        .filter(coleta -> coleta.canal() == this)
+        .findFirst();
+  }
+
+  private SortedSet<ContaId> travarDestinatarios(List<Envio> envios) {
+    SortedSet<ContaId> contas = new TreeSet<>(ORDEM_DO_BANCO);
+    envios.forEach(envio -> contas.add(envio.para()));
+    contas.forEach(repositorio::travarConta);
+    return contas;
+  }
+
+  private record Publicacao(Envio envio, Instant em) {}
+
+  /**
+   * A lista de sincronizações é suspensa/restaurada pelo TransactionManager em REQUIRES_NEW; não há
+   * ThreadLocal próprio que possa misturar a transação interna com a coleta externa.
+   */
+  private final class ColetaDaTransacao implements TransactionSynchronization {
+
+    private final Set<ContaId> excluidas = new HashSet<>();
+    private final List<Publicacao> pendentes = new ArrayList<>();
+    private Set<ContaId> acordar = Set.of();
+    private boolean encerrada;
+
+    CanalDeEventos canal() {
+      return CanalDeEventos.this;
+    }
+
+    void adicionar(List<Envio> envios, Instant agora) {
+      if (encerrada) {
+        throw new IllegalStateException("Publicação após o fechamento da coleta da transação");
+      }
+      envios.forEach(envio -> pendentes.add(new Publicacao(envio, agora)));
+    }
+
+    @Override
+    public void beforeCommit(boolean readOnly) {
+      encerrada = true;
+      List<Publicacao> finais =
+          pendentes.stream()
+              .filter(publicacao -> !excluidas.contains(publicacao.envio().para()))
+              .toList();
+      acordar = travarDestinatarios(finais.stream().map(Publicacao::envio).toList());
+      finais.forEach(publicacao ->
+          repositorio.gravar(
+              publicacao.envio().para(), publicacao.envio().evento(), publicacao.em()));
+    }
+
+    @Override
+    public void afterCommit() {
+      acordar.forEach(CanalDeEventos.this::acordar);
+    }
+
+    @Override
+    public void afterCompletion(int status) {
+      pendentes.clear();
+      excluidas.clear();
+      acordar = Set.of();
+    }
   }
 
   /**
@@ -87,6 +179,15 @@ public class CanalDeEventos {
   /** Publica em mailbox temporária dos streams existentes, sem {@code id} nem replay durável. */
   public void publicarEfemero(ContaId conta, Evento evento) {
     entrega.efemero(conta, evento);
+  }
+
+  /**
+   * Publica em mailbox temporária apenas nos streams do par {@code (sessaoId, clienteId)}, sem
+   * {@code id} nem replay durável.
+   */
+  public void publicarEfemeroParaCliente(
+      ContaId conta, UUID sessaoId, UUID clienteId, Evento evento) {
+    entrega.efemeroParaCliente(conta, sessaoId, clienteId, evento);
   }
 
   /** Se a conta tem algum stream válido em qualquer instância. */

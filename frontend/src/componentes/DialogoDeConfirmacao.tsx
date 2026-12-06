@@ -65,6 +65,11 @@ export function DialogoDeConfirmacao({
   }
 
   function aoFechar() {
+    // O close é enfileirado: se já reabriu, ele pertence à abertura anterior.
+    // Não cancelar a nova confirmação nem devolver seu foco ao invocador antigo.
+    if (dialogo.current?.open) {
+      return;
+    }
     // O navegador pode fechar sem perguntar (um segundo Esc seguido ignora o preventDefault): o estado
     // de quem usa acompanha.
     if (abertoAtual.current) {

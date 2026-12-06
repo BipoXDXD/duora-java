@@ -32,6 +32,7 @@ class LimpezaDeConta {
   private final Outbox outbox;
   private final Sessoes sessoes;
   private final RepositorioDeVerificacoes verificacoes;
+  private final GuardaAntesDeRevogarSessoes guardaAntesDeRevogar;
 
   LimpezaDeConta(
       RepositorioDeContas contas,
@@ -41,7 +42,8 @@ class LimpezaDeConta {
       ResumoDeEmail resumoDeEmail,
       Outbox outbox,
       Sessoes sessoes,
-      RepositorioDeVerificacoes verificacoes) {
+      RepositorioDeVerificacoes verificacoes,
+      GuardaAntesDeRevogarSessoes guardaAntesDeRevogar) {
     this.contas = contas;
     this.aceites = aceites;
     this.bloqueios = bloqueios;
@@ -50,22 +52,26 @@ class LimpezaDeConta {
     this.outbox = outbox;
     this.sessoes = sessoes;
     this.verificacoes = verificacoes;
+    this.guardaAntesDeRevogar = java.util.Objects.requireNonNull(guardaAntesDeRevogar);
   }
 
   /**
-   * Trava o e-mail, bloqueia-o e exclui a conta: depois do commit, um pedido de link do mesmo
+   * Toma a guarda da conta (reentrante na recusa da verificação, antecipada na recusa de cadastro),
+   * trava o e-mail, bloqueia-o e exclui a conta: depois do commit, um pedido de link do mesmo
    * e-mail vê o bloqueio e não grava link. O bloqueio vale mesmo se a conta já saiu dos estados
    * disponíveis numa transação concorrente.
    */
   void excluirEBloquear(ContaId id, Email email, String motivo, Instant agora) {
+    guardaAntesDeRevogar.travar(id);
     String titular = travar(email);
     bloqueios.bloquear(resumoDeEmail.de(email), motivo, agora);
     apagar(id, email, titular, agora);
   }
 
   /**
-   * Trava o e-mail e exclui a conta, sem bloquear o e-mail: um pedido de link que esperava a trava
-   * grava, depois do commit, um link para uma conta nova, sem nada da excluída.
+   * Fluxo legado da exclusão voluntária (herda a guarda da conta dos ganchos iniciais): trava o
+   * e-mail e exclui a conta, sem bloquear o e-mail; um pedido de link que esperava a trava grava,
+   * depois do commit, um link para uma conta nova, sem nada da excluída.
    *
    * @return se a conta ainda estava num estado disponível e foi excluída; se não, o chamador decide
    *     o que desfazer

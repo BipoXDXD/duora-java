@@ -841,6 +841,26 @@ class CicloDePareamentoTest extends BancoDeTeste {
     }
 
     @Override
+    public void prepararPrivadosNaTransacao() {
+      real.prepararPrivadosNaTransacao();
+    }
+
+    @Override
+    public ConvitePrivado abrirPrivadoNaTransacao(ContaId criador, String cenarioId) {
+      return real.abrirPrivadoNaTransacao(criador, cenarioId);
+    }
+
+    @Override
+    public EncontroAberto entrarPrivadoPorId(String id, ContaId criador, ContaId convidado) {
+      return real.entrarPrivadoPorId(id, criador, convidado);
+    }
+
+    @Override
+    public Optional<ConvitePorId> convitePorId(String id, ContaId criador) {
+      return real.convitePorId(id, criador);
+    }
+
+    @Override
     public EncontroAberto entrarPrivado(String convite, ContaId convidado) {
       return real.entrarPrivado(convite, convidado);
     }

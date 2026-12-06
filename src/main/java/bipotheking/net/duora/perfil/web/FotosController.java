@@ -23,15 +23,16 @@ import org.springframework.web.bind.annotation.RestController;
  * não existe, a sem permissão, o id malformado e a variante desconhecida (por isso os dois chegam
  * como texto: a conversão do Spring daria 400).
  *
- * <p>O filtro de segurança já pôs {@code Cache-Control: no-store}, que vale para a nítida. A
- * borrada troca o valor por cache privado curto, separado por sessão. Os dois cabeçalhos entram por
- * {@code setHeader}, que substitui: a resposta sai com um só {@code Cache-Control}.
+ * <p>A nítida explicita {@code Cache-Control: private, no-store}. A borrada troca o valor por cache
+ * privado curto, separado por sessão. Os dois cabeçalhos entram por {@code setHeader}, que
+ * substitui: a resposta sai com um só {@code Cache-Control}.
  */
 @RestController
 class FotosController {
 
   static final MediaType WEBP = MediaType.parseMediaType("image/webp");
   static final String CACHE_DA_BORRADA = "private, max-age=300";
+  static final String CACHE_DA_NITIDA = "private, no-store";
 
   private final FotosDoPerfil fotos;
 
@@ -51,6 +52,8 @@ class FotosController {
     if (pedida == Variante.BORRADA) {
       resposta.setHeader(HttpHeaders.CACHE_CONTROL, CACHE_DA_BORRADA);
       resposta.setHeader(HttpHeaders.VARY, HttpHeaders.COOKIE);
+    } else {
+      resposta.setHeader(HttpHeaders.CACHE_CONTROL, CACHE_DA_NITIDA);
     }
     return ResponseEntity.ok().contentType(WEBP).body(imagem);
   }

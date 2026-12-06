@@ -8,6 +8,7 @@ import type { EstadoNaFila, Movimento } from "../../api/fila";
 import type { MeuPerfil, Pendencia } from "../../api/perfil";
 import type { DadosDoEncontrar } from "../../rotas/rotas";
 import { Encontrar } from "./Encontrar";
+import { canalDaConexao } from "../../teste/conexao";
 
 const PERFIL: MeuPerfil = {
   versao: 3,
@@ -76,7 +77,7 @@ function renderizar({
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const roteador = createMemoryRouter(
     [
-      { path: "/encontrar", loader: () => dados, Component: Encontrar },
+      { path: "/encontrar", loader: () => dados, element: <Encontrar canalEventos={canalDaConexao().canal} /> },
       { path: "/encontrar/fila", element: <h1>Tela da fila</h1> },
       { path: "/origem", element: <p>Tela anterior</p> },
     ],
@@ -156,7 +157,9 @@ describe("Encontrar", () => {
     fireEvent.click(botao);
     await screen.findByRole("button", { name: "Entrando…" });
 
-    expect(espiao).toHaveBeenCalledTimes(1);
+    expect(espiao.mock.calls.filter(([url, opcoes]) => url === "/api/fila" && opcoes?.method === "POST")).toHaveLength(
+      1,
+    );
   });
 
   it("jaEmEncontroOfereceVoltar", async () => {
@@ -208,5 +211,38 @@ describe("Encontrar", () => {
     await botaoEntrar();
 
     expect(screen.queryByText(/Horários com mais gente/)).toBeNull();
+  });
+
+  it("abreConexoesPelaEncontrar", async () => {
+    renderizar();
+    expect(await screen.findByRole("link", { name: "Minhas conexões" })).toHaveAttribute("href", "/conexoes");
+  });
+
+  it("contadorPrincipalExcluiOcultasMesmoSeServidorMisturarSecoes", async () => {
+    const resumo = {
+      id: "11111111-1111-4111-8111-111111111111",
+      apelido: "Lua",
+      fotoUrl: null,
+      naoLidas: 3,
+      ultimaMensagemEm: null,
+      ultimaMensagem: null,
+      oculta: false,
+      avisos: true,
+      lembrete: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          json(200, [resumo, { ...resumo, id: "22222222-2222-4222-8222-222222222222", oculta: true, naoLidas: 99 }]),
+        ),
+      ),
+    );
+    renderizar();
+    expect(await screen.findByRole("link", { name: "Minhas conexões, 3 mensagens não lidas" })).toHaveAttribute(
+      "href",
+      "/conexoes",
+    );
+    expect(screen.queryByText("102")).not.toBeInTheDocument();
   });
 });
