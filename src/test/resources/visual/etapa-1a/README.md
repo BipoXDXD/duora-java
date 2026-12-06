@@ -1,14 +1,16 @@
 # Referência histórica do terraço
 
-Os 22 PNGs de `antes/` são uma cópia byte a byte da referência histórica preservada do terraço,
-conferida com o manifesto original `antes.sha256` em 30/11/2026. O pacote de origem estava
-preservado desde 27/11/2026. As capturas foram produzidas no macOS; são 11 estados em 1440×900
-e 390×844, com DPR 1, movimento reduzido e o link de convite mascarado.
+Os 22 PNGs de `antes/` preservam a referência histórica do terraço autenticada pelo manifesto
+`antes.sha256`. Os 18 PNGs das telas internas/do terraço permanecem inalterados desde a base
+original de 27/11/2026; os 4 PNGs de entrada (`entrada-*.png` e `entrada-convite-*.png`) foram
+atualizados em 06/12/2026 após inspeção do diff do CI para refletir a inclusão deliberada do link
+`Segurança` (`/seguranca`) em `Rodape.tsx` (Etapa 9 Tarefa 4). São 11 estados em 1440×900 e
+390×844, com DPR 1, movimento reduzido e o link de convite mascarado.
 
-SHA-256 do manifesto original:
+SHA-256 do manifesto autenticado:
 
 ```text
-1d9f6bb59ce8019186131ba579adc4b84effb02f27aa22849dccc1354b1a5d51
+9af48124fa811cf4f65de5a036b91f1a5b3bc9972350a701a3ea3bf953bb2f47
 ```
 
 O gate autentica o manifesto e cada PNG antes de comparar. A referência não é gerada nem
