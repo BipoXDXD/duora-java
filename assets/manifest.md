@@ -13,6 +13,19 @@ Status: `PROVISÓRIO`, `Candidato a FINAL` (gerado, aguarda o aceite visual do d
 | `cenarios/terraco/cena/{telescopio-esq,telescopio-dir,banco,manta,radio,lanterna,garrafa}-{crepusculo,noite}-{900,1800,2700}.webp` | `source/modelos/*.glb` (Hi3D) importados pelo `cena.py`, malha reduzida a 8% | Hi3D (imagem Nano-Banana 2 → 3D v3.0, PBR) + Blender 5.3 | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL (aguarda aceite) |
 | `cenarios/terraco/ceu/ceu-{crepusculo,noite}-{1280,2560}.webp` (1280×720 e 2560×1440, WebP q88, `source/ceu/exportar.sh`, 2026-11-22) | `source/ceu/ceu-{crepusculo,noite}-4k.png` | Tripo `chat_image_2.5_sunburst`, quality high (noite: texto→imagem; crepúsculo: edição da noite). Lua descida ~480 px no master por edição local (PIL), igual nas duas | CC BY 4.0 (gerado pelo autor no Tripo) | Candidato a FINAL |
 
+### Exports 3D em tempo real — `terraco` (WebGL2 / Three.js, 2026-12-07)
+
+| Export | Origem / Task ID | Ferramenta | Orçamento medido | Licença | Status |
+|---|---|---|---|---|---|
+| `cenarios/terraco/modelos/telescopio.glb` | `source/modelos/telescopio.glb` (`5f383de263694d8cb4f2eb5e2a3b234`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.790 tris, 1 draw call, 287,3 KB (294.216 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/modelos/banco.glb` | `source/modelos/banco.glb` (`78c7c23d5e5f4c8da932e882609657c9`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.800 tris, 1 draw call, 297,4 KB (304.504 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/modelos/manta.glb` | `source/modelos/manta.glb` (`c7ff06a295fc41de9972c732934e1ae9`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.800 tris, 1 draw call, 311,0 KB (318.508 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/modelos/radio.glb` | `source/modelos/radio.glb` (`46fb35db6ff44ca099e189ad6710c734`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.784 tris, 1 draw call, 299,9 KB (307.136 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/modelos/lanterna.glb` | `source/modelos/lanterna.glb` (`59aab75697574146958193e9674e7e02`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.800 tris, 1 draw call, 277,1 KB (283.784 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/modelos/garrafa.glb` | `source/modelos/garrafa.glb` (`c78c45b976c1455b9447f4797a692435`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.800 tris, 1 draw call, 233,6 KB (239.212 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/miniaturas/{telescopio,banco,manta,radio,lanterna,garrafa}.webp` | Modelos `.glb` do `terraco` | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 128×128 WebP q88 (1,9–4,9 KB cada) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/terraco/posters/poster-{crepusculo,noite}.webp` | `terraco/cena/cena3d.json` + `.glb`s | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 1280×720 WebP q88 (13,7 KB / 7,7 KB) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+
 ### Gerações Hi3D (pela assinatura/OAuth)
 
 | Asset | Tarefa de imagem (4 pts) | Tarefa 3D (45 pts) | Master local |
