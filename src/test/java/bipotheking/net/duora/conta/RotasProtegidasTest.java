@@ -90,6 +90,7 @@ class RotasProtegidasTest extends BancoDeTeste {
             "GET /api/legal/{documento}",
             "POST /api/denuncias-publicas",
             "POST /api/recursos",
+            "POST /api/metricas/cena",
             "GET /api/saude");
   }
 

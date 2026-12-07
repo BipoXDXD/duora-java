@@ -7,6 +7,11 @@ import bipotheking.net.duora.sala.dominio.SorteioDeCenario;
 import java.util.List;
 import java.util.Set;
 import java.util.random.RandomGenerator;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -16,25 +21,51 @@ import org.springframework.stereotype.Service;
 @Service
 public class EscolhaDeCenario {
 
+  private static final Logger LOG = LoggerFactory.getLogger(EscolhaDeCenario.class);
+
   private final CatalogoDeCenarios catalogo;
   private final HistoricoDeCenarios historico;
   private final RandomGenerator aleatorio;
+  private final @Nullable ApplicationEventPublisher eventos;
 
   EscolhaDeCenario(
       CatalogoDeCenarios catalogo, HistoricoDeCenarios historico, RandomGenerator aleatorio) {
+    this(catalogo, historico, aleatorio, null);
+  }
+
+  @Autowired
+  EscolhaDeCenario(
+      CatalogoDeCenarios catalogo,
+      HistoricoDeCenarios historico,
+      RandomGenerator aleatorio,
+      @Nullable ApplicationEventPublisher eventos) {
     this.catalogo = catalogo;
     this.historico = historico;
     this.aleatorio = aleatorio;
+    this.eventos = eventos;
   }
 
   /** O cenário do encontro pareado: o sorteável jogado por menos pessoas do par. */
   public String sortearPara(ContaId a, ContaId b) {
-    return SorteioDeCenario.sortear(historico.jogados(a), historico.jogados(b), ids(), aleatorio);
+    String sorteado =
+        SorteioDeCenario.sortear(historico.jogados(a), historico.jogados(b), ids(), aleatorio);
+    registrarSorteio(sorteado, "pareamento");
+    return sorteado;
   }
 
   /** O cenário do convite privado sem escolha: o sorteio só conhece o histórico de quem cria. */
   public String sortearPara(ContaId criador) {
-    return SorteioDeCenario.sortear(historico.jogados(criador), Set.of(), ids(), aleatorio);
+    String sorteado =
+        SorteioDeCenario.sortear(historico.jogados(criador), Set.of(), ids(), aleatorio);
+    registrarSorteio(sorteado, "privado");
+    return sorteado;
+  }
+
+  private void registrarSorteio(String cenarioId, String origem) {
+    LOG.info("Cenário sorteado (cenario={}, origem={})", cenarioId, origem);
+    if (eventos != null) {
+      eventos.publishEvent(new CenarioSorteado(cenarioId, origem));
+    }
   }
 
   public boolean sorteavel(String cenarioId) {

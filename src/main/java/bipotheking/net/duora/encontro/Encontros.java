@@ -188,7 +188,7 @@ class Encontros {
           new Encontro(Segredos.novoIdDeSala(), a, convite, cenario, relogio(agora), limites);
       Visao visao = sala.consultar(Assento.A);
       repositorio.gravar(sala.registro());
-      registrarCriacao(sala.id(), "ANONIMA");
+      registrarCriacao(sala.id(), "ANONIMA", cenario.id());
       return new Entrada(token, visao);
     });
   }
@@ -234,7 +234,7 @@ class Encontros {
           retrato,
           agora,
           Optional.of(terminaEm));
-      registrarCriacao(id, "PAREADA");
+      registrarCriacao(id, "PAREADA", cenario.id());
       return id;
     });
   }
@@ -288,7 +288,7 @@ class Encontros {
         retrato,
         agora,
         Optional.empty());
-    registrarCriacao(id, "PRIVADA");
+    registrarCriacao(id, "PRIVADA", cenario.id());
     return new Privada(id, convite);
   }
 
@@ -1296,7 +1296,8 @@ class Encontros {
                           ParDeContas.de(pA.conta(), pB.conta()),
                           motivoEvento(motivo),
                           quem,
-                          em));
+                          em,
+                          gravado.cenarioId()));
                 }
                 publicarParaParticipantes(
                     retrato,
@@ -1485,12 +1486,15 @@ class Encontros {
     return Clock.fixed(agora, ZoneOffset.UTC);
   }
 
-  private static void registrarCriacao(String id, String tipo) {
+  private void registrarCriacao(String id, String tipo, String cenarioId) {
+    if (eventos != null) {
+      eventos.publishEvent(new EncontroCriado(id, tipo, cenarioId));
+    }
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            LOG.info("Encontro {} criada ({})", id, tipo);
+            LOG.info("Encontro {} criada (tipo={}, cenario={})", id, tipo, cenarioId);
           }
         });
   }
