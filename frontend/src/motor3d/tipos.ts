@@ -11,6 +11,7 @@ export interface OpcoesMotor3D {
   cenario: CenarioFront;
   momentoInicial: Momento;
   ladoEventoInicial: string | null;
+  inicioCargaMs?: number;
   movimentoReduzido: () => boolean;
   aoProjetar: (posicoes: Readonly<Record<string, Ponto>>) => void;
   aoEventoPeriodico: () => void;

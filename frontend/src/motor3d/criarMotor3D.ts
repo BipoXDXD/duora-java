@@ -1,12 +1,36 @@
 import * as THREE from "three";
+import type { CenarioFront } from "../cenario/tipos";
 import type { Momento, Ponto } from "../dominio/dados";
 import type { Visao } from "../dominio/visao";
+import type { Cena3DInterna } from "./cenas/base";
 import { criarCenaGreybox } from "./cenas/greybox";
+import { criarCenaPraia } from "./cenas/praia";
+import { criarCenaTerraco } from "./cenas/terraco";
+import { registrarMetricaCena } from "./metricasCena";
 import { coordenadasFallback, projetarPonto3D } from "./projecao";
-import { criarCarregadorModelos } from "./recursos";
+import { type CarregadorModelos, criarCarregadorModelos } from "./recursos";
 import type { MotorCena3D, OpcoesMotor3D } from "./tipos";
 
+/** Seleciona a fábrica de cena 3D por id do cenário com fallback seguro em greybox. */
+export function criarCenaDoCenario(
+  scene: THREE.Scene,
+  cenario: CenarioFront,
+  carregador: CarregadorModelos,
+  solicitarRender: () => void,
+  aoEventoPeriodico: () => void,
+): Cena3DInterna {
+  switch (cenario.id) {
+    case "terraco":
+      return criarCenaTerraco(scene, cenario, carregador, solicitarRender, aoEventoPeriodico);
+    case "praia":
+      return criarCenaPraia(scene, cenario, carregador, solicitarRender, aoEventoPeriodico);
+    default:
+      return criarCenaGreybox(scene, cenario, carregador, solicitarRender);
+  }
+}
+
 function semWebGL(opcoes: OpcoesMotor3D): MotorCena3D {
+  registrarMetricaCena({ cenario: opcoes.cenario.id, evento: "fallback" });
   opcoes.aoMudarEstadoWebGL?.("fallback");
   opcoes.aoProjetar(coordenadasFallback(opcoes.cenario.geometria));
   opcoes.aoFicarPronto();
@@ -90,6 +114,9 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     renderer.render(scene, camera);
     if (!prontoEmitido) {
       prontoEmitido = true;
+      const inicio = opcoes.inicioCargaMs;
+      const duracaoMs = inicio !== undefined ? performance.now() - inicio : undefined;
+      registrarMetricaCena({ cenario: cenario.id, evento: "carga", duracaoMs });
       aoMudarEstadoWebGL?.("pronto");
       aoFicarPronto();
     }
@@ -109,13 +136,14 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     if (movimentoReduzido()) {
       atualizarCamera();
       emitirProjecao();
+      cena.atualizar(0, 0, true);
       renderizarFrame();
       return;
     }
     agendarTick();
   }
 
-  const cena = criarCenaGreybox(scene, cenario, carregador, solicitarRender);
+  const cena = criarCenaDoCenario(scene, cenario, carregador, solicitarRender, opcoes.aoEventoPeriodico);
   cena.definirMomento(opcoes.momentoInicial, true);
   cena.atualizarLadoEvento(opcoes.ladoEventoInicial);
 
@@ -129,7 +157,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     tempoAcumulado += delta;
     atualizarCamera();
     emitirProjecao();
-    const animando = cena.atualizar(tempoAcumulado, delta);
+    const animando = cena.atualizar(tempoAcumulado, delta, false);
     renderizarFrame();
     if (!movimentoReduzido() && animando) {
       agendarTick();
@@ -165,6 +193,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
+    registrarMetricaCena({ cenario: cenario.id, evento: "contexto_perdido" });
     aoMudarEstadoWebGL?.("contexto_perdido");
     aoProjetar(coordenadasFallback(cenario.geometria));
   };
@@ -189,7 +218,11 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
 
   atualizarCamera();
   emitirProjecao();
+  cena.atualizar(0, 0, movimentoReduzido());
   renderizarFrame();
+  if (!movimentoReduzido()) {
+    agendarTick();
+  }
 
   return {
     atualizarVisao(visao: Visao | null, _marcas) {
@@ -208,7 +241,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
       if (movimentoReduzido()) {
         parallaxX = 0;
         parallaxY = 0;
-        cena.atualizar(0, 0);
+        cena.atualizar(0, 0, true);
       }
       solicitarRender();
     },
