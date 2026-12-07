@@ -2,12 +2,18 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { enviarDecisao } from "../api/decisao";
+import { obterSituacaoFeedback } from "../api/feedback";
 import type { Canal } from "../eventos/canal";
 import { DecisaoTela } from "./DecisaoTela";
 
 vi.mock("../api/decisao", async () => {
   const real = await vi.importActual<typeof import("../api/decisao")>("../api/decisao");
   return { ...real, enviarDecisao: vi.fn() };
+});
+
+vi.mock("../api/feedback", async () => {
+  const real = await vi.importActual<typeof import("../api/feedback")>("../api/feedback");
+  return { ...real, obterSituacaoFeedback: vi.fn().mockResolvedValue({ pode: false }) };
 });
 
 function canalFalso() {
@@ -92,5 +98,54 @@ describe("DecisaoTela", () => {
 
     expect(await screen.findByRole("heading", { name: "Vocês se conectaram." })).toBeVisible();
     expect(screen.getByRole("link", { name: "Ver conexões" })).toHaveAttribute("href", "/conexoes");
+  });
+
+  it("exibeFeedbackAposDecisaoQuandoElegivelEPermitePular", async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(enviarDecisao).mockResolvedValueOnce(undefined);
+    vi.mocked(obterSituacaoFeedback).mockResolvedValueOnce({ pode: true });
+    const { canal } = canalFalso();
+
+    render(
+      <DecisaoTela
+        encontroId="enc-2"
+        apelido="Bia"
+        inicial={{ minhaResposta: null, prazo: "2026-11-23T12:00:00Z" }}
+        canalEventos={canal}
+        aoSair={vi.fn()}
+      />,
+    );
+
+    await usuario.click(screen.getByRole("button", { name: "Agora não" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Você gostaria de fazer algo assim de novo com alguém?" }),
+    ).toBeVisible();
+
+    await usuario.click(screen.getByRole("button", { name: "Pular" }));
+
+    expect(
+      screen.queryByRole("heading", { name: "Você gostaria de fazer algo assim de novo com alguém?" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("silenciaFalhaNaConsultaDeFeedbackSemBloquearATela", async () => {
+    vi.mocked(obterSituacaoFeedback).mockRejectedValueOnce(new Error("falha de rede"));
+    const { canal } = canalFalso();
+
+    render(
+      <DecisaoTela
+        encontroId="enc-3"
+        apelido="Bia"
+        inicial={{ minhaResposta: "SIM", prazo: "2026-11-23T12:00:00Z" }}
+        canalEventos={canal}
+        aoSair={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Resposta registrada. Se for mútuo, Bia aparece nas suas conexões.")).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Você gostaria de fazer algo assim de novo com alguém?" }),
+    ).not.toBeInTheDocument();
   });
 });

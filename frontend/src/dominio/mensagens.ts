@@ -1,6 +1,5 @@
 // Textos montados no cliente a partir dos códigos e dados estruturados da API.
 
-import { ENCERRAMENTO } from "../telas/encontrar/textos";
 import type { CenarioFront } from "../cenario/tipos";
 import type { Assento, Visao } from "./visao";
 
@@ -117,7 +116,7 @@ export function textoEncerrado(motivo: string, nomeParceiro?: string | null): { 
     case "SEM_ENCONTRO":
       return { titulo: "Terraço encerrado", texto: "Ninguém chegou a entrar. Crie outro quando quiser." };
     case "CONTA_EXCLUIDA":
-      return { titulo: "O encontro terminou", texto: ENCERRAMENTO.contaExcluida };
+      return { titulo: "O encontro terminou", texto: "A outra pessoa saiu do Duora." };
     case "EXPIROU":
       return { titulo: "Terraço encerrado", texto: "O terraço expirou depois de 30 minutos sem ações." };
     default:

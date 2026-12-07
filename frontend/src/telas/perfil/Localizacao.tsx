@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ativarLocalizacao, desativarLocalizacao } from "../../api/perfil";
-import { BOTAO_SECUNDARIO_SEM_MARGEM, TEXTO_SECUNDARIO, TITULO_DE_SECAO } from "../../componentes/estilos";
+import { BOTAO_SECUNDARIO_SEM_MARGEM, TEXTO_SECUNDARIO } from "../../componentes/estilos";
+import { TITULO_DE_SECAO } from "../../componentes/estilosDaCasca";
 import { obterPosicao, type ResultadoDePosicao } from "../../geo/obterPosicao";
 import { consultaDaLocalizacao } from "../../rotas/consultas";
 import type { EtapaDaLocalizacao, EventoDaLocalizacao } from "./etapasDaLocalizacao";

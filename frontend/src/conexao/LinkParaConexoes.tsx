@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Link } from "react-router";
-import { LINK_DE_SAIDA } from "../componentes/estilos";
+import { LINK_DE_SAIDA } from "../componentes/estilosDaCasca";
 import { useListaDeConexoes } from "./useConversa";
 import { canal, type Canal } from "../eventos/canal";
 

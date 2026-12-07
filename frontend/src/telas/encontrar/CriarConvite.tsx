@@ -7,11 +7,11 @@ import {
   BOTAO_PRIMARIO,
   DICA,
   LINK_DE_ACAO,
-  LINK_DE_SAIDA,
   ROTULO,
   FOCAVEL_POR_SCRIPT,
   TITULO_DA_CASCA,
 } from "../../componentes/estilos";
+import { LINK_DE_SAIDA } from "../../componentes/estilosDaCasca";
 import { consultaDosCenariosDoConvite } from "../../rotas/consultas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";

@@ -1,13 +1,7 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { ErroHttp } from "../api/http";
-import {
-  BOTAO_PERIGO,
-  BOTAO_SECUNDARIO_SEM_MARGEM,
-  LINK_DE_SAIDA,
-  TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
-  seDisponivel,
-} from "../componentes/estilos";
+import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, TITULO_DA_CASCA, seDisponivel } from "../componentes/estilos";
+import { LINK_DE_SAIDA, TITULO_DE_SECAO } from "../componentes/estilosDaCasca";
 import { abrirCasoAdmin, confirmarDenunciaAdmin, descartarDenunciaAdmin, obterDetalheDenunciaAdmin } from "./api";
 import { ConteudoRevisado } from "./ConteudoRevisado";
 import { DialogoDeDecisao } from "./DialogoDeDecisao";

@@ -441,6 +441,8 @@ function criarRotaAdmin(): RouteObject {
       { path: "casos", Component: telaAdmin((m) => m.CasosDaRota) },
       { path: "casos/:id", Component: telaAdmin((m) => m.CasoDaRota) },
       { path: "auditoria", Component: telaAdmin((m) => m.AuditoriaDaRota) },
+      { path: "piloto", Component: telaAdmin((m) => m.PilotoDaRota) },
+      { path: "metricas", Component: telaAdmin((m) => m.MetricasDaRota) },
       { path: "*", Component: telaAdmin((m) => m.NaoEncontradaAdmin) },
     ],
   };

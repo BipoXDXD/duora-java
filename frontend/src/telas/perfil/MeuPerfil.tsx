@@ -21,8 +21,8 @@ import {
   ROTULO,
   TEXTO_SECUNDARIO,
   TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
 } from "../../componentes/estilos";
+import { TITULO_DE_SECAO } from "../../componentes/estilosDaCasca";
 import { consultaDaConta, consultaDoMeuPerfil, consultaDoNamoro } from "../../rotas/consultas";
 import { contarCaracteres } from "./contar";
 import { useTravaDeEnvio } from "./useTravaDeEnvio";
