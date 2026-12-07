@@ -7,12 +7,11 @@ import {
   CAMPO,
   ENTRADA_DE_TEXTO,
   ERRO_DE_CAMPO,
-  LINK_DE_SAIDA,
   ROTULO,
   TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
   seDisponivel,
 } from "../componentes/estilos";
+import { LINK_DE_SAIDA, TITULO_DE_SECAO } from "../componentes/estilosDaCasca";
 import {
   apagarMaterialCasoAdmin,
   obterCasoAdmin,

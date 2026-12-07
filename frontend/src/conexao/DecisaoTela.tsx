@@ -1,5 +1,6 @@
-import { type ReactElement, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { analisarConexaoCriada, enviarDecisao, type EstadoDecisao, type RespostaDecisao } from "../api/decisao";
+import { obterSituacaoFeedback } from "../api/feedback";
 import { ErroHttp, novaChaveDeIdempotencia } from "../api/http";
 import {
   BOTAO_PRIMARIO,
@@ -12,6 +13,7 @@ import {
 import { canal, type Canal } from "../eventos/canal";
 import { useEvento } from "../eventos/useEvento";
 import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
+import { FeedbackTela } from "../piloto/FeedbackTela";
 
 export interface PropsDecisaoTela {
   encontroId: string;
@@ -38,8 +40,36 @@ export function DecisaoTela({
   const [conectada, definirConectada] = useState(false);
   const [enviando, definirEnviando] = useState(false);
   const [erro, definirErro] = useState("");
+  const [podeEnviarFeedback, definirPodeEnviarFeedback] = useState(false);
+  const [feedbackDispensado, definirFeedbackDispensado] = useState(false);
   const chaveRef = useRef<string | null>(null);
   const tituloRef = useRef<HTMLHeadingElement>(null);
+
+  const decidiu = respostaLocal !== null || conectada;
+
+  useEffect(() => {
+    if (!decidiu) {
+      return;
+    }
+    const controlador = new AbortController();
+    let ativo = true;
+    obterSituacaoFeedback(encontroId, controlador.signal).then(
+      (situacao) => {
+        if (ativo) {
+          definirPodeEnviarFeedback(situacao.pode);
+        }
+      },
+      () => {
+        if (ativo) {
+          definirPodeEnviarFeedback(false);
+        }
+      },
+    );
+    return () => {
+      ativo = false;
+      controlador.abort();
+    };
+  }, [decidiu, encontroId]);
 
   useEvento<unknown>(
     "conexao.criada",
@@ -153,6 +183,15 @@ export function DecisaoTela({
             {erro}
           </p>
         </div>
+      )}
+
+      {decidiu && podeEnviarFeedback && !feedbackDispensado && (
+        <FeedbackTela
+          encontroId={encontroId}
+          aoPular={() => {
+            definirFeedbackDispensado(true);
+          }}
+        />
       )}
     </section>
   );

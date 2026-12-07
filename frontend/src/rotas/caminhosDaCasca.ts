@@ -38,6 +38,8 @@ export const CAMINHOS_DA_CASCA = [
   "/admin/recursos",
   "/admin/casos",
   "/admin/auditoria",
+  "/admin/piloto",
+  "/admin/metricas",
 ] as const;
 
 export type CaminhoDaCasca = (typeof CAMINHOS_DA_CASCA)[number];

@@ -14,11 +14,15 @@ import bipotheking.net.duora.perfil.dominio.PronomesEscolhidos;
 import bipotheking.net.duora.web.ArmazemDeImagens;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.Variante;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +47,9 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
    * {@code leitura_conexao} na exclusão de conta (inclusive rollback); {@code RevogacaoDeVozTest} e
    * {@code ColetaDeCortesDeVozTest} comprovam drenagem de {@code ocupacao_voz}; {@code
    * CotasDeVozTest} e {@code VozJpaConfig} cobrem a retenção de 1 hora de {@code voz_consumo_taxa}
-   * (análogo a {@code uso_conta_nova}).
+   * (análogo a {@code uso_conta_nova}); {@code exclusaoRemoveFeedbackDeEncontro} e {@code
+   * FeedbackApiTest} comprovam a remoção de {@code feedback_encontro} via {@code
+   * FeedbackAoExcluirConta}.
    */
   private static final Set<String> DE_OUTROS_MODULOS =
       Set.of(
@@ -68,7 +74,8 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
           "ocupacao_voz",
           "voz_consumo_taxa",
           "banimento",
-          "recurso");
+          "recurso",
+          "feedback_encontro");
 
   @Autowired private ExclusaoDeConta exclusao;
   @Autowired private ContasDeTeste contas;
@@ -125,6 +132,44 @@ class ExclusaoApagaTudoDoPerfilTest extends BancoDeTeste {
   void descobreAsTabelasDoPerfil() {
     assertThat(tabelasDoPerfil())
         .contains("perfil", "preferencias", "namoro", "orientacao", "localizacao", "foto");
+  }
+
+  @Test
+  void exclusaoRemoveFeedbackDeEncontro() {
+    ContaId conta = contas.criarAtiva().id();
+    ContaId par = contas.criarAtiva().id();
+    UUID encontroId = UUID.randomUUID();
+    OffsetDateTime agora = Instant.now().atOffset(ZoneOffset.UTC);
+    jdbc.sql(
+            """
+            insert into encontro (
+                id, origem, cenario_id, versao, estado, aberto_em, encerrado_em, motivo
+            )
+            values (:id, 'PUBLICO', 'terraco', 0, '{}'::jsonb, :agora, :agora, 'ACORDO')
+            """)
+        .param("id", encontroId)
+        .param("agora", agora)
+        .update();
+    jdbc.sql(
+            """
+            insert into feedback_encontro (encontro_id, conta_id, resposta, comentario, criado_em)
+            values
+                (:encontro, :conta, 'SIM', 'Boa conversa', :agora),
+                (:encontro, :par, 'TALVEZ', null, :agora)
+            """)
+        .param("encontro", encontroId)
+        .param("conta", conta.valor())
+        .param("par", par.valor())
+        .param("agora", agora)
+        .update();
+    assertThat(linhas("feedback_encontro", conta)).isOne();
+    assertThat(linhas("feedback_encontro", par)).isOne();
+
+    exclusao.excluir(conta, true);
+
+    assertThat(linhas("feedback_encontro", conta)).isZero();
+    assertThat(linhas("feedback_encontro", par)).isOne();
+    assertThat(contaExiste(conta)).as("lápide").isTrue();
   }
 
   private Map<String, Long> linhasPorTabela(ContaId conta) {

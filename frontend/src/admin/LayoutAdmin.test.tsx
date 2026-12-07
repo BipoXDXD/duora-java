@@ -89,5 +89,7 @@ describe("LayoutAdmin", () => {
     expect(screen.getByRole("link", { name: "Recursos" })).toHaveAttribute("href", "/admin/recursos");
     expect(screen.getByRole("link", { name: "Casos" })).toHaveAttribute("href", "/admin/casos");
     expect(screen.getByRole("link", { name: "Auditoria" })).toHaveAttribute("href", "/admin/auditoria");
+    expect(screen.getByRole("link", { name: "Piloto" })).toHaveAttribute("href", "/admin/piloto");
+    expect(screen.getByRole("link", { name: "Métricas" })).toHaveAttribute("href", "/admin/metricas");
   });
 });

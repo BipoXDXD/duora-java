@@ -1,13 +1,8 @@
 import { useRef, useState, type ReactElement } from "react";
 import { Link } from "react-router";
 import type { ConexaoResumo } from "../api/conexoes";
-import {
-  BOTAO_SECUNDARIO_SEM_MARGEM,
-  DICA,
-  FOCAVEL_POR_SCRIPT,
-  LINK_DE_SAIDA,
-  TITULO_DA_CASCA,
-} from "../componentes/estilos";
+import { BOTAO_SECUNDARIO_SEM_MARGEM, DICA, FOCAVEL_POR_SCRIPT, TITULO_DA_CASCA } from "../componentes/estilos";
+import { LINK_DE_SAIDA } from "../componentes/estilosDaCasca";
 import { FotoOuSilhueta } from "../componentes/FotoOuSilhueta";
 import { canal, type Canal } from "../eventos/canal";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";

@@ -35,6 +35,13 @@ const GRUPOS_DA_BARRA: GrupoDeNavegacao[] = [
     titulo: "Registros",
     itens: [{ to: "/admin/auditoria", rotulo: "Auditoria" }],
   },
+  {
+    titulo: "Piloto",
+    itens: [
+      { to: "/admin/piloto", rotulo: "Piloto" },
+      { to: "/admin/metricas", rotulo: "Métricas" },
+    ],
+  },
 ];
 
 type EstadoDeAcesso =
