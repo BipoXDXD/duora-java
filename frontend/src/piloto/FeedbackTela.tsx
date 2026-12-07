@@ -124,7 +124,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
                 <label
                   key={opcao.valor}
                   className={[
-                    "flex items-center justify-center gap-(--e-2) min-h-[44px] px-(--e-4) py-(--e-2)",
+                    "relative flex items-center justify-center gap-(--e-2) min-h-[44px] px-(--e-4) py-(--e-2)",
                     "rounded-(--raio) border font-semibold cursor-pointer select-none",
                     "[transition:background_var(--transicao),border-color_var(--transicao),color_var(--transicao)]",
                     "focus-within:[box-shadow:var(--foco)]",
@@ -139,7 +139,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
                     value={opcao.valor}
                     checked={selecionada}
                     disabled={enviando}
-                    className="sr-only"
+                    className="appearance-none absolute inset-0 w-full h-full opacity-0 m-0 cursor-pointer"
                     onChange={() => {
                       chaveRef.current = null;
                       definirResposta(opcao.valor);
@@ -148,7 +148,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
                       }
                     }}
                   />
-                  <span>{opcao.rotulo}</span>
+                  <span className="pointer-events-none">{opcao.rotulo}</span>
                 </label>
               );
             })}

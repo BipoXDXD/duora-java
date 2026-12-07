@@ -64,8 +64,9 @@ export function BarrasPorDia({ linhas, diaHoje }: { linhas: LinhaDeMetricas[]; d
       ) : (
         <div
           role="region"
+          tabIndex={0}
           aria-label={`Gráfico de barras de ${config?.rotulo ?? "Encontros concluídos"} por dia`}
-          className="overflow-x-auto pb-(--e-1)"
+          className="overflow-x-auto pb-(--e-1) rounded-(--raio) focus-visible:outline-none focus-visible:[box-shadow:var(--foco)]"
         >
           <ul
             role="list"
