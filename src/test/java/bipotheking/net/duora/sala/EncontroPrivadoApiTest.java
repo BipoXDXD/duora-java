@@ -359,6 +359,34 @@ class EncontroPrivadoApiTest extends BancoDeTeste {
     assertThat(historico.jogados(bruno.id())).containsExactly(Terraco.ID);
   }
 
+  @Test
+  void conviteDeContaDeTesteRecusaContaReal() throws Exception {
+    ContaDeTeste teste = pronta("Teste");
+    ContaDeTeste outraTeste = pronta("Teste2");
+    ContaDeTeste real = contas.criarReal("Real", NASCIMENTO);
+    String convite = conviteDe(criar(teste, TERRACO, null).andExpect(status().isCreated()));
+
+    entrar(real, convite, null)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("CONVITE_INVALIDO"));
+
+    entrar(outraTeste, convite, null).andExpect(status().isOk());
+  }
+
+  @Test
+  void conviteDeContaRealRecusaContaDeTeste() throws Exception {
+    ContaDeTeste real = contas.criarReal("Real", NASCIMENTO);
+    ContaDeTeste outraReal = contas.criarReal("Real2", NASCIMENTO);
+    ContaDeTeste teste = pronta("Teste");
+    String convite = conviteDe(criar(real, TERRACO, null).andExpect(status().isCreated()));
+
+    entrar(teste, convite, null)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.codigo").value("CONVITE_INVALIDO"));
+
+    entrar(outraReal, convite, null).andExpect(status().isOk());
+  }
+
   private ContaDeTeste pronta(String apelido) {
     return contas.criar(apelido, NASCIMENTO);
   }

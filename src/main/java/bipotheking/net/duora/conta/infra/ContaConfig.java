@@ -1,5 +1,7 @@
 package bipotheking.net.duora.conta.infra;
 
+import bipotheking.net.duora.conta.PortaoDeCadastro;
+import bipotheking.net.duora.conta.PortaoPorConfiguracao;
 import bipotheking.net.duora.conta.ResumoDeEmail;
 import bipotheking.net.duora.conta.dominio.DominiosDescartaveis;
 import bipotheking.net.duora.conta.dominio.VerificacaoHumana;
@@ -9,6 +11,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
@@ -37,5 +40,12 @@ class ContaConfig {
   @Bean
   VerificacaoHumana verificacaoHumana(RestClient.Builder builder, TurnstileConfig config) {
     return TurnstileVerificacao.comTimeouts(builder, config);
+  }
+
+  @Bean
+  @ConditionalOnMissingBean(PortaoDeCadastro.class)
+  PortaoPorConfiguracao portaoPorConfiguracao(
+      @Value("${duora.cadastro.aberto:true}") boolean cadastroAberto) {
+    return new PortaoPorConfiguracao(cadastroAberto);
   }
 }

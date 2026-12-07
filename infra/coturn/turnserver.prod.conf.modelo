@@ -1,0 +1,46 @@
+# Modelo de configuração endurecida do Coturn para produção (meetduora.com).
+# Gerado por infra/bin/montar-coturn com permissão 0600 e sem segredos no Git.
+
+listening-port=3478
+tls-listening-port=5349
+listening-ip=0.0.0.0
+min-port=49160
+max-port=49359
+
+fingerprint
+use-auth-secret
+static-auth-secret=${DUORA_TURN_SEGREDO}
+realm=${DUORA_DOMINIO}
+
+cert=${DUORA_TURN_CERT}
+pkey=${DUORA_TURN_PKEY}
+no-tlsv1
+no-tlsv1_1
+
+no-cli
+no-multicast-peers
+no-tcp-relay
+user-quota=12
+total-quota=300
+log-file=stdout
+
+# Bloqueia relay para redes locais, privadas, CGNAT, link-local, loopback e reservadas (IPv4 e IPv6).
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=192.0.2.0-192.0.2.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=198.51.100.0-198.51.100.255
+denied-peer-ip=203.0.113.0-203.0.113.255
+denied-peer-ip=224.0.0.0-239.255.255.255
+denied-peer-ip=240.0.0.0-255.255.255.255
+denied-peer-ip=::1
+denied-peer-ip=::ffff:0:0-::ffff:255.255.255.255
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=ff00::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff

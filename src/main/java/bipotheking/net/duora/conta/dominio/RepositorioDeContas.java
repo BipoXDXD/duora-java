@@ -18,6 +18,8 @@ public interface RepositorioDeContas {
 
   Optional<Conta> porEmail(Email email);
 
+  boolean existePorEmail(Email email);
+
   Optional<Conta> porId(ContaId id);
 
   /** As contas pedidas que existem, numa consulta só, em qualquer ordem. */

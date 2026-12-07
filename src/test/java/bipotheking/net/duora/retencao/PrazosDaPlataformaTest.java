@@ -57,7 +57,8 @@ class PrazosDaPlataformaTest extends BancoDeTeste {
           entry("Inscrição de avisos do navegador", List.of("inscricoes-de-push-paradas")),
           entry("Tempo de espera na fila, sem identificar a conta", List.of("esperas-concluidas")),
           entry("Chamada de voz e cotas", List.of("chamadas-de-voz", "cotas-de-voz")),
-          entry("Clipe de voz de denúncia", List.of("clipes-de-voz")));
+          entry("Clipe de voz de denúncia", List.of("clipes-de-voz")),
+          entry("Comentário do feedback pós-encontro", List.of("feedback-comentarios")));
 
   /**
    * Linhas sem política de retenção: os dados ficam até a pessoa apagar, desligar ou excluir a

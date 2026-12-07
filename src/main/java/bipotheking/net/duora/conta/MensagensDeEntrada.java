@@ -19,6 +19,8 @@ class MensagensDeEntrada {
   private static final String ASSUNTO_DO_AVISO = "Cadastro no Duora";
   private static final String TEXTO_DO_AVISO =
       "Não foi possível criar uma conta no Duora com este e-mail.";
+  private static final String TEXTO_CADASTRO_FECHADO =
+      "O cadastro do Duora ainda não abriu. Quando abrir, você poderá entrar com este e-mail.";
 
   private final SitePublico site;
 
@@ -46,5 +48,13 @@ class MensagensDeEntrada {
   MensagemDeEmail avisoDeBloqueio(Email para) {
     return new MensagemDeEmail(
         para.valor(), ASSUNTO_DO_AVISO, TEXTO_DO_AVISO, "<p>" + TEXTO_DO_AVISO + "</p>");
+  }
+
+  MensagemDeEmail avisoDeCadastroFechado(Email para) {
+    return new MensagemDeEmail(
+        para.valor(),
+        ASSUNTO_DO_AVISO,
+        TEXTO_CADASTRO_FECHADO,
+        "<p>" + TEXTO_CADASTRO_FECHADO + "</p>");
   }
 }
