@@ -3,11 +3,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, apiDoEncontro } from "./api/cliente";
-import { prepararCeuPintado } from "./cena/ceu";
-import { ladoDosMeteoros } from "./cena/meteoros";
+import { ladoDoEvento } from "./cena/efeitos";
 import { criarSom, type Som } from "./cena/som";
+import { carregarCenario as carregarCenarioPadrao } from "./cenario/carregar";
 import { ProvedorDeCenario } from "./cenario/contexto";
 import type { CenarioFront } from "./cenario/tipos";
+import { useTrocaDeCenario } from "./cenario/trocarCenario";
 import { Cena, type CenaRef } from "./componentes/Cena";
 import { Moldura } from "./componentes/Moldura";
 import { Painel } from "./componentes/Painel";
@@ -69,23 +70,6 @@ function useConviteNaMesmaAba(sessao: Sessao, habilitado: boolean): void {
   }, [sessao, habilitado]);
 }
 
-/** .ceu-pintado só quando as imagens do céu carregaram. */
-function useCeuPintado(cenario: CenarioFront): boolean {
-  const [pintado, setPintado] = useState(false);
-  useEffect(() => {
-    let montado = true;
-    void prepararCeuPintado(cenario).then((carregou) => {
-      if (montado) {
-        setPintado(carregou);
-      }
-    });
-    return () => {
-      montado = false;
-    };
-  }, [cenario]);
-  return pintado;
-}
-
 /**
  * O som desliga junto com o estado (a sessão terminou e o botão sumiu); ligar fica no clique, que é
  * onde o navegador deixa criar o áudio. O primeiro toque ou tecla em qualquer lugar já destrava o
@@ -136,10 +120,12 @@ export function App({
   convite,
   cenario,
   acesso = "legado",
+  carregarCenario = carregarCenarioPadrao,
 }: {
   convite: string | null;
   cenario: CenarioFront;
   acesso?: "legado" | "conta";
+  carregarCenario?: (id: string) => Promise<CenarioFront>;
 }) {
   const refAviso = useRef<HTMLParagraphElement>(null);
   const refCena = useRef<CenaRef>(null);
@@ -164,55 +150,74 @@ export function App({
   const estado = useSessao(sessao, refCena);
   useSessaoIniciada(sessao);
   useConviteNaMesmaAba(sessao, acesso === "legado");
-  const [motorPronto, setMotorPronto] = useState(false);
-  const ceuPintado = useCeuPintado(cenario) || motorPronto;
-  useSomDaSessao(som, cenario, estado);
+
+  const visaoBruta = visaoDaTela(estado);
+  const { cenarioAtual, aguardandoTroca } = useTrocaDeCenario(cenario, visaoBruta?.cenario, carregarCenario, (novo) => {
+    sessao.definirCenario?.(novo);
+    som.definirCenario?.(novo);
+  });
+
+  const [cenarioMotorPronto, setCenarioMotorPronto] = useState<string | null>(null);
+  const ceuPintado = cenarioMotorPronto === cenarioAtual.id;
+  useSomDaSessao(som, cenarioAtual, estado);
   useEscCancelaSelecao(sessao);
   const telaCheia = useTelaCheia(estado);
   useFocoDaTelaCheia(telaCheia.telaCheia);
   useAlturaDoParEAviso();
 
-  const visao = visaoDaTela(estado);
-  const visaoDaCenaAtual = visaoDaCena(estado);
+  const visao = aguardandoTroca ? null : visaoBruta;
+  const visaoDaCenaAtual = aguardandoTroca ? null : visaoDaCena(estado);
+  const estadoPainel: EstadoDaSessao = aguardandoTroca
+    ? {
+        tela: "carregando",
+        enviando: estado.enviando,
+        cenaVazia: true,
+        confirmandoSaida: estado.confirmandoSaida,
+        somLigado: estado.somLigado,
+        momento: estado.momento,
+        ladoTelescopio: null,
+      }
+    : estado;
+
   return (
-    <ProvedorDeCenario value={cenario}>
+    <ProvedorDeCenario value={cenarioAtual}>
       <Moldura
-        momento={estado.momento}
-        confirmandoSaida={estado.confirmandoSaida}
+        momento={estadoPainel.momento}
+        confirmandoSaida={estadoPainel.confirmandoSaida}
         ceuPintado={ceuPintado}
         telaCheia={telaCheia.telaCheia}
       >
         <Topo
           mostrarSair={acesso === "legado" && visao !== null}
-          mostrarLinkDaConta={acesso === "legado" && estado.tela !== "carregando"}
+          mostrarLinkDaConta={acesso === "legado" && estadoPainel.tela !== "carregando"}
           nomeParceiro={visao?.parceiro?.nome ?? null}
-          confirmando={acesso === "legado" && estado.confirmandoSaida}
-          enviandoSaida={estado.enviando === "sair"}
-          aoAlternarSaida={estado.confirmandoSaida ? sessao.fecharSaida : sessao.abrirSaida}
+          confirmando={acesso === "legado" && estadoPainel.confirmandoSaida}
+          enviandoSaida={estadoPainel.enviando === "sair"}
+          aoAlternarSaida={estadoPainel.confirmandoSaida ? sessao.fecharSaida : sessao.abrirSaida}
           aoContinuar={sessao.fecharSaida}
           aoEncerrar={() => void sessao.encerrar()}
         />
         <Cena
           ref={refCena}
           visao={visaoDaCenaAtual}
-          marcas={marcasDaCena(estado)}
-          enviando={estado.enviando !== null}
-          momento={estado.momento}
-          ladoMeteoros={ladoDosMeteoros(cenario, visaoDaCenaAtual?.pecas ?? [], estado.ladoTelescopio)}
-          cenario={cenario}
+          marcas={marcasDaCena(estadoPainel)}
+          enviando={estadoPainel.enviando !== null}
+          momento={estadoPainel.momento}
+          ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estadoPainel.ladoTelescopio)}
+          cenario={cenarioAtual}
           aoEscolherPeca={(peca, minha) => void sessao.escolherPeca(peca, minha)}
           aoEscolherLugar={(lugar, bloqueio) => void sessao.escolherLugar(lugar, bloqueio)}
           aoTocarAbertura={() => void sessao.tocarAbertura()}
           aoMeteoro={() => {
-            som.meteoro();
+            som.evento();
           }}
           aoFicarPronta={() => {
-            setMotorPronto(true);
+            setCenarioMotorPronto(cenarioAtual.id);
           }}
         />
         <Painel
           acesso={acesso}
-          estado={estado}
+          estado={estadoPainel}
           refAviso={refAviso}
           acoes={sessao}
           aoAvisar={aviso.avisar}

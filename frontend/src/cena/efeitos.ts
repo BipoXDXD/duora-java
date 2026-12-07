@@ -1,8 +1,21 @@
 // Os elementos de cada efeito noturno da revelação no overlay/fallback, sem tocar no DOM da cena:
 // o overlay põe a camada "piso" antes do botão da peça e a "frente" depois. Decorativos: aria-hidden.
 
-import type { Efeito } from "../cenario/tipos";
+import type { CenarioFront, Efeito } from "../cenario/tipos";
 import type { Ponto } from "../dominio/dados";
+import type { VisaoPeca } from "../dominio/visao";
+
+/**
+ * O lado do evento periódico na revelação ("meteoros" ou "ondas"): o do resultado, se alguma peça
+ * colocada declara esse efeito no cenario.json; senão, null.
+ */
+export function ladoDoEvento(c: CenarioFront, pecas: readonly VisaoPeca[], lado: string | null): string | null {
+  const comEvento = pecas.some(
+    (p) =>
+      p.lugar !== null && c.revelacao(p.peca).some((efeito) => efeito.tipo === "meteoros" || efeito.tipo === "ondas"),
+  );
+  return comEvento ? lado : null;
+}
 
 export type CamadaDoEfeito = "piso" | "frente";
 

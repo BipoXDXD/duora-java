@@ -90,6 +90,8 @@ export interface Sessao {
   encerrar: () => Promise<void>;
   cancelarSelecao: () => void;
   alternarSom: () => void;
+  /** Atualiza o CenarioFront ativo quando a visão traz um cenário diferente do inicial. */
+  definirCenario?: (novo: CenarioFront) => void;
   /** O foco pedido desde a última leitura (o último vence), ou null; ler limpa o pedido. */
   consumirFoco: () => PedidoDeFoco | null;
 }
@@ -208,6 +210,7 @@ export function criarSessao({
   agendar = agendarComSetTimeout,
   ehToque = ehToqueDoDispositivo,
 }: OpcoesDaSessao): Sessao {
+  let cenarioAtual = cenario;
   const estado = {
     // O convite em espera: o da carga ou um aberto depois; com sala, ele pede a troca.
     convite,
@@ -303,7 +306,7 @@ export function criarSessao({
       selecionada,
       sugerindo,
       destaques,
-      instrucao: instrucao(cenario, visao, {
+      instrucao: instrucao(cenarioAtual, visao, {
         selecionada,
         enviando,
         sugerindo,
@@ -325,7 +328,9 @@ export function criarSessao({
       confirmandoSaida: estado.confirmandoSaida,
       somLigado: estado.somLigado,
       momento: noite ? "noite" : "crepusculo",
-      ladoTelescopio: noite ? (estado.visao?.resultado?.["ladoTelescopio"] ?? null) : null,
+      ladoTelescopio: noite
+        ? (estado.visao?.resultado?.["ladoTelescopio"] ?? estado.visao?.resultado?.["ladoCadeira"] ?? null)
+        : null,
     };
   }
 
@@ -440,7 +445,7 @@ export function criarSessao({
       return "";
     }
     const volta = visao.parceiro ? `De volta ao terraço com ${visao.parceiro.nome}.` : "De volta ao terraço.";
-    const mudou = antes ? novidade(cenario, antes, visao, false) : null;
+    const mudou = antes ? novidade(cenarioAtual, antes, visao, false) : null;
     return mudou ? `${volta} ${mudou}` : volta;
   }
 
@@ -540,7 +545,7 @@ export function criarSessao({
     }
     // Na troca, a sala atual está fora da tela: as novidades dela não disputam o aviso da entrada.
     if (anterior && !emTroca()) {
-      const texto = novidade(cenario, anterior, visao, propria);
+      const texto = novidade(cenarioAtual, anterior, visao, propria);
       if (texto) {
         aviso.avisar(texto);
       } else if (sinalDaMontagem(visao) === null && avisoCita(avisoDoSinal(anterior))) {
@@ -563,8 +568,8 @@ export function criarSessao({
       return null;
     }
     return sinal.deAssento === visao.voce.assento
-      ? textoSinalEnviado(cenario, visao, sinal.peca, sinal.lugar)
-      : textoSinalRecebido(cenario, visao, sinal);
+      ? textoSinalEnviado(cenarioAtual, visao, sinal.peca, sinal.lugar)
+      : textoSinalRecebido(cenarioAtual, visao, sinal);
   }
 
   /** O convite da carga que a aba não conhece: decide quando o resumo chega, se nada mudou. */
@@ -639,7 +644,7 @@ export function criarSessao({
       (nova) => {
         estado.sugerindo = null;
         pedirFoco({ alvo: "peca-na-cena", peca });
-        return textoSinalEnviado(cenario, nova, peca, lugar);
+        return textoSinalEnviado(cenarioAtual, nova, peca, lugar);
       },
       peca,
     );
@@ -670,7 +675,7 @@ export function criarSessao({
       () => {
         estado.selecionada = null;
         pedirFoco({ alvo: "item", peca });
-        return lugar ? null : `${cenario.peca(peca).nome} voltou para as suas peças.`;
+        return lugar ? null : `${cenarioAtual.peca(peca).nome} voltou para as suas peças.`;
       },
       peca,
     );
@@ -1130,6 +1135,13 @@ export function criarSessao({
     },
     alternarSom() {
       estado.somLigado = !estado.somLigado;
+      publicar();
+    },
+    definirCenario(novo) {
+      if (novo.id === cenarioAtual.id) {
+        return;
+      }
+      cenarioAtual = novo;
       publicar();
     },
     consumirFoco() {

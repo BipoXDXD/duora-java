@@ -5,14 +5,22 @@
 // delas, com o som ainda desligado, o contexto volta a ficar suspenso. O mesmo vale para o
 // destravar do primeiro gesto: o contexto fica destravado, mas não roda em silêncio.
 
-import type { CenarioFront, NomeSom } from "../cenario/tipos";
+import type { CenarioFront, SomDoCenario } from "../cenario/tipos";
 
-const NOMES: readonly NomeSom[] = ["ambiente", "meteoro", "revelacao"];
+type ChaveSom = "ambiente" | "evento" | "revelacao";
+const NOMES: readonly ChaveSom[] = ["ambiente", "evento", "revelacao"];
 const SUBIDA_S = 1.5;
 
-/** URL e volume de cada som, como o cenário define. */
-export function arquivosDoSom(c: CenarioFront): Record<NomeSom, { url: string; volume: number }> {
-  return { ambiente: c.som("ambiente"), meteoro: c.som("meteoro"), revelacao: c.som("revelacao") };
+/** URL e volume de cada som, como o cenário define (mantendo `meteoro` como alias de `evento`). */
+export function arquivosDoSom(c: CenarioFront): Record<ChaveSom | "meteoro", SomDoCenario> {
+  const ev = c.eventoSonoro();
+  const evento = { url: ev.url, volume: ev.volume };
+  return {
+    ambiente: c.som("ambiente"),
+    evento,
+    meteoro: evento,
+    revelacao: c.som("revelacao"),
+  };
 }
 
 /** O Safari antigo só expõe o construtor com prefixo. */
@@ -20,6 +28,8 @@ type JanelaComAudio = Window & { webkitAudioContext?: typeof AudioContext };
 
 export interface Som {
   definir(ligado: boolean): void;
+  definirCenario?(c: CenarioFront): void;
+  evento(): void;
   meteoro(): void;
   revelacao(): void;
   /** Toca uma vez o som da URL, mesmo com o som desligado; falha em silêncio. Com o som desligado, suspende o contexto ao terminar. */
@@ -41,11 +51,12 @@ async function carregar(contexto: AudioContext, url: string): Promise<AudioBuffe
 }
 
 export function criarSom(c: CenarioFront): Som {
-  const arquivos = arquivosDoSom(c);
+  let cenarioAtualId = c.id;
+  let arquivos = arquivosDoSom(c);
   let ligado = false;
   let contexto: AudioContext | null = null;
   let carregamento: Promise<void> | null = null;
-  const buffers: Partial<Record<NomeSom, AudioBuffer | null>> = {};
+  const buffers: Partial<Record<ChaveSom, AudioBuffer | null>> = {};
   let ambiente: AudioBufferSourceNode | null = null;
   let ganhoAmbiente: GainNode | null = null;
   /** Notas em andamento (baixando ou tocando): enquanto houver alguma, o contexto não suspende. */
@@ -133,7 +144,7 @@ export function criarSom(c: CenarioFront): Som {
     ganhoAmbiente = null;
   }
 
-  function disparar(nome: NomeSom): void {
+  function disparar(nome: ChaveSom): void {
     if (!ligado || !contexto) {
       return;
     }
@@ -169,8 +180,33 @@ export function criarSom(c: CenarioFront): Som {
         }
       });
     },
+    definirCenario(novo) {
+      if (novo.id === cenarioAtualId) {
+        return;
+      }
+      cenarioAtualId = novo.id;
+      arquivos = arquivosDoSom(novo);
+      carregamento = null;
+      delete buffers.ambiente;
+      delete buffers.evento;
+      delete buffers.revelacao;
+      if (ligado) {
+        pararAmbiente();
+        const meu = desbloquear();
+        if (meu) {
+          void preparar(meu).then(() => {
+            if (ligado) {
+              iniciarAmbiente();
+            }
+          });
+        }
+      }
+    },
+    evento() {
+      disparar("evento");
+    },
     meteoro() {
-      disparar("meteoro");
+      disparar("evento");
     },
     revelacao() {
       disparar("revelacao");

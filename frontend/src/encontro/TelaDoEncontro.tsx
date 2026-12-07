@@ -1,10 +1,11 @@
 import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApiDoCenario } from "../api/cliente";
-import { prepararCeuPintado } from "../cena/ceu";
-import { ladoDosMeteoros } from "../cena/meteoros";
+import { ladoDoEvento } from "../cena/efeitos";
 import { criarSom } from "../cena/som";
+import { carregarCenario as carregarCenarioPadrao } from "../cenario/carregar";
 import { ProvedorDeCenario } from "../cenario/contexto";
 import type { CenarioFront } from "../cenario/tipos";
+import { useTrocaDeCenario } from "../cenario/trocarCenario";
 import { Cena } from "../componentes/Cena";
 import { Moldura } from "../componentes/Moldura";
 import { Painel } from "../componentes/Painel";
@@ -16,6 +17,7 @@ import { DenunciarDialogo } from "../moderacao/DenunciarDialogo";
 import { PainelDeVoz } from "../voz/PainelDeVoz";
 import { useChamadaDeVoz } from "../voz/useChamadaDeVoz";
 import { marcasDaCena, visaoDaCena, visaoDaTela } from "../useSessao";
+import type { EstadoDaSessao } from "../sessao/sessao";
 import { useAlturaDoParEAviso } from "../useAlturaDoParEAviso";
 import { useFocoDaTelaCheia } from "../useFocoDaTelaCheia";
 import { useSomDaRevelacao } from "../useSomDaRevelacao";
@@ -29,10 +31,17 @@ export interface PropsTelaDoEncontro {
   api?: ApiDoCenario;
   canalEventos?: Canal;
   aoNavegar?: (caminho: string) => void;
+  carregarCenario?: (id: string) => Promise<CenarioFront>;
 }
 
 /** Composição completa do encontro: cabeçalho de segurança, cenário interativo e conversa. */
-export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }: PropsTelaDoEncontro): ReactElement {
+export function TelaDoEncontro({
+  cenario,
+  api,
+  canalEventos = canal,
+  aoNavegar,
+  carregarCenario = carregarCenarioPadrao,
+}: PropsTelaDoEncontro): ReactElement {
   const { sessao, estado, refCena, refAviso, avisar, recarregar, navegar } = useEncontro({
     cenario,
     api,
@@ -40,8 +49,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
     aoNavegar,
   });
   const [som] = useState(() => criarSom(cenario));
-  const [ceuPintado, definirCeuPintado] = useState(false);
-  const [motorPronto, definirMotorPronto] = useState(false);
+  const [cenarioMotorPronto, definirCenarioMotorPronto] = useState<string | null>(null);
   const [abaCelular, definirAbaCelular] = useState<"cenario" | "conversa">("cenario");
   const [naoLidas, definirNaoLidas] = useState(0);
   const [denunciaChat, definirDenunciaChat] = useState<{
@@ -52,21 +60,16 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
   const painelCenarioId = useId();
   const painelConversaId = useId();
 
+  const visaoBruta = visaoDaTela(estado);
+  const { cenarioAtual, aguardandoTroca } = useTrocaDeCenario(cenario, visaoBruta?.cenario, carregarCenario, (novo) => {
+    sessao.definirCenario?.(novo);
+    som.definirCenario?.(novo);
+  });
+  const motorPronto = cenarioMotorPronto === cenarioAtual.id;
+
   useEffect(() => {
     abaAtualRef.current = abaCelular;
   }, [abaCelular]);
-
-  useEffect(() => {
-    let montado = true;
-    void prepararCeuPintado(cenario).then((carregou) => {
-      if (montado) {
-        definirCeuPintado(carregou);
-      }
-    });
-    return () => {
-      montado = false;
-    };
-  }, [cenario]);
 
   useEffect(() => {
     if (!estado.somLigado) {
@@ -95,32 +98,43 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
     };
   }, [som, sessao]);
 
-  useSomDaRevelacao(som, cenario, estado);
+  useSomDaRevelacao(som, cenarioAtual, estado);
   const telaCheia = useTelaCheia(estado);
   useFocoDaTelaCheia(telaCheia.telaCheia);
   useAlturaDoParEAviso();
 
-  const visao = visaoDaTela(estado);
-  const visaoDaCenaAtual = visaoDaCena(estado);
+  const visao = aguardandoTroca ? null : visaoBruta;
+  const visaoDaCenaAtual = aguardandoTroca ? null : visaoDaCena(estado);
+  const estadoPainel: EstadoDaSessao = aguardandoTroca
+    ? {
+        tela: "carregando",
+        enviando: estado.enviando,
+        cenaVazia: true,
+        confirmandoSaida: estado.confirmandoSaida,
+        somLigado: estado.somLigado,
+        momento: estado.momento,
+        ladoTelescopio: null,
+      }
+    : estado;
   const encontroId = visao?.encontro?.id ?? visao?.encontroId ?? null;
   const contextoVoz = useMemo(() => ({ tipo: "ENCONTRO" as const, id: encontroId ?? "" }), [encontroId]);
   const voz = useChamadaDeVoz(contextoVoz, { canalEventos });
 
   if (visao === null) {
     return (
-      <ProvedorDeCenario value={cenario}>
+      <ProvedorDeCenario value={cenarioAtual}>
         <Moldura
-          momento={estado.momento}
-          confirmandoSaida={estado.confirmandoSaida}
-          ceuPintado={ceuPintado || motorPronto}
+          momento={estadoPainel.momento}
+          confirmandoSaida={estadoPainel.confirmandoSaida}
+          ceuPintado={motorPronto}
           telaCheia={telaCheia.telaCheia}
         >
           <Topo
             mostrarSair={false}
-            mostrarLinkDaConta={estado.tela !== "carregando"}
+            mostrarLinkDaConta={estadoPainel.tela !== "carregando"}
             nomeParceiro={null}
             confirmando={false}
-            enviandoSaida={estado.enviando === "sair"}
+            enviandoSaida={estadoPainel.enviando === "sair"}
             aoAlternarSaida={sessao.abrirSaida}
             aoContinuar={sessao.fecharSaida}
             aoEncerrar={() => void sessao.encerrar()}
@@ -128,24 +142,24 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
           <Cena
             ref={refCena}
             visao={visaoDaCenaAtual}
-            marcas={marcasDaCena(estado)}
-            enviando={estado.enviando !== null}
-            momento={estado.momento}
-            ladoMeteoros={ladoDosMeteoros(cenario, visaoDaCenaAtual?.pecas ?? [], estado.ladoTelescopio)}
-            cenario={cenario}
+            marcas={marcasDaCena(estadoPainel)}
+            enviando={estadoPainel.enviando !== null}
+            momento={estadoPainel.momento}
+            ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estadoPainel.ladoTelescopio)}
+            cenario={cenarioAtual}
             aoEscolherPeca={(peca, minha) => void sessao.escolherPeca(peca, minha)}
             aoEscolherLugar={(lugar, bloqueio) => void sessao.escolherLugar(lugar, bloqueio)}
             aoTocarAbertura={() => void sessao.tocarAbertura()}
             aoMeteoro={() => {
-              som.meteoro();
+              som.evento();
             }}
             aoFicarPronta={() => {
-              definirMotorPronto(true);
+              definirCenarioMotorPronto(cenarioAtual.id);
             }}
           />
           <Painel
             acesso="conta"
-            estado={estado}
+            estado={estadoPainel}
             refAviso={refAviso}
             acoes={sessao}
             aoAvisar={avisar}
@@ -162,7 +176,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
   }
 
   return (
-    <ProvedorDeCenario value={cenario}>
+    <ProvedorDeCenario value={cenarioAtual}>
       <div className="min-h-dvh flex flex-col bg-noite-950 text-marfim">
         <CabecalhoDoEncontro
           visao={visao}
@@ -232,7 +246,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
             <Moldura
               momento={estado.momento}
               confirmandoSaida={estado.confirmandoSaida}
-              ceuPintado={ceuPintado || motorPronto}
+              ceuPintado={motorPronto}
               telaCheia={telaCheia.telaCheia}
             >
               <Topo
@@ -251,16 +265,16 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
                 marcas={marcasDaCena(estado)}
                 enviando={estado.enviando !== null}
                 momento={estado.momento}
-                ladoMeteoros={ladoDosMeteoros(cenario, visaoDaCenaAtual?.pecas ?? [], estado.ladoTelescopio)}
-                cenario={cenario}
+                ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estado.ladoTelescopio)}
+                cenario={cenarioAtual}
                 aoEscolherPeca={(peca, minha) => void sessao.escolherPeca(peca, minha)}
                 aoEscolherLugar={(lugar, bloqueio) => void sessao.escolherLugar(lugar, bloqueio)}
                 aoTocarAbertura={() => void sessao.tocarAbertura()}
                 aoMeteoro={() => {
-                  som.meteoro();
+                  som.evento();
                 }}
                 aoFicarPronta={() => {
-                  definirMotorPronto(true);
+                  definirCenarioMotorPronto(cenarioAtual.id);
                 }}
               />
               <Painel

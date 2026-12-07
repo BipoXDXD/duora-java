@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Efeito } from "../cenario/tipos";
-import { criarElementosDoEfeito, type ElementoDeEfeito } from "./efeitos";
+import type { VisaoPeca } from "../dominio/visao";
+import { cenarioDaPraia } from "../teste/cenarioDaPraia";
+import { cenarioDoTerraco } from "../teste/cenarioDoTerraco";
+import { criarElementosDoEfeito, ladoDoEvento, type ElementoDeEfeito } from "./efeitos";
 
 const PONTO = { x: 0.4, y: 0.55 };
 
@@ -65,5 +68,30 @@ describe("criarElementosDoEfeito", () => {
     const [elemento] = criarElementosDoEfeito({ tipo: "brilho", cor: "#7a2a3c", largura: 1.2 }, "manta", PONTO);
 
     expect(elemento?.el.style.getPropertyValue("--cor-efeito")).toBe("#7a2a3c");
+  });
+});
+
+describe("ladoDoEvento", () => {
+  it("retorna o lado no terraco quando telescopio esta colocado", () => {
+    const pecas: VisaoPeca[] = [
+      { peca: "telescopio", assento: "A", lugar: "C1" },
+      { peca: "banco", assento: "B", lugar: "C2" },
+    ];
+    expect(ladoDoEvento(cenarioDoTerraco(), pecas, "esquerdo")).toBe("esquerdo");
+  });
+
+  it("retorna o lado na praia quando cadeira esta colocada e null quando nao esta", () => {
+    const praia = cenarioDaPraia();
+    expect(
+      ladoDoEvento(
+        praia,
+        [
+          { peca: "cadeira", assento: "A", lugar: "C2" },
+          { peca: "fogueira", assento: "B", lugar: "C1" },
+        ],
+        "direito",
+      ),
+    ).toBe("direito");
+    expect(ladoDoEvento(praia, [{ peca: "cadeira", assento: "A", lugar: null }], "direito")).toBeNull();
   });
 });

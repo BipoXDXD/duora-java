@@ -5,6 +5,7 @@ import type { Som } from "./cena/som";
 import type { Momento } from "./dominio/dados";
 import type { Visao, VisaoPeca } from "./dominio/visao";
 import type { EstadoDaSessao } from "./sessao/sessao";
+import { cenarioDaPraia } from "./teste/cenarioDaPraia";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 import { useSomDaRevelacao } from "./useSomDaRevelacao";
 
@@ -120,5 +121,26 @@ describe("useSomDaRevelacao", () => {
     rerender({ e: montagem("noite", comRadio("L2")) });
 
     expect(som.notas).toHaveBeenCalledTimes(2);
+  });
+
+  it("na praia com violao colocado toca violao-notas na passagem ao vivo", () => {
+    const som = somFalso();
+    const praia = cenarioDaPraia();
+    const pecas: VisaoPeca[] = [
+      { peca: "cadeira", assento: "A", lugar: "C1" },
+      { peca: "violao", assento: "A", lugar: "L1" },
+      { peca: "fogueira", assento: "B", lugar: "C2" },
+    ];
+    const { rerender } = renderHook(
+      ({ e }) => {
+        useSomDaRevelacao(som, praia, e);
+      },
+      { initialProps: { e: montagem("crepusculo", pecas) }, wrapper: StrictMode },
+    );
+
+    rerender({ e: montagem("noite", pecas) });
+
+    expect(som.notas.mock.calls).toEqual([["/assets/cenarios/praia/audio/violao-notas.mp3", 0.45]]);
+    expect(som.revelacao).toHaveBeenCalledOnce();
   });
 });

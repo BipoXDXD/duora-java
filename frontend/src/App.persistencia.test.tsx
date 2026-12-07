@@ -5,6 +5,8 @@ import type { Visao } from "./dominio/visao";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 import { pedidosDe, prepararRespostas } from "./teste/respostasFalsas";
 
+vi.mock("./motor3d/metricasCena", () => ({ registrarMetricaCena: () => {} }));
+
 const VISAO: Visao = {
   encontroId: "enc-persistencia",
   fase: "MONTANDO",

@@ -3,6 +3,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { type CenarioFront, ErroCenario } from "./cenario/tipos";
 import { iniciarApp } from "./inicio";
+import { cenarioDaPraia } from "./teste/cenarioDaPraia";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 
 const TEXTO_DO_ERRO = "Não foi possível carregar o cenário. Recarregue a página.";
@@ -43,6 +44,7 @@ afterEach(() => {
     });
   });
   raiz.remove();
+  history.replaceState(null, "", "/");
   consoleError.mockRestore();
   vi.unstubAllGlobals();
 });
@@ -91,5 +93,34 @@ describe("iniciarApp", () => {
       expect(raiz.querySelector("#palco")).not.toBeNull();
     });
     expect(raiz.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("carrega ?cenario=praia quando informado na URL", async () => {
+    history.replaceState(null, "", "/?cenario=praia");
+    const carregar = vi.fn<(id: string) => Promise<CenarioFront>>(() => Promise.resolve(cenarioDaPraia()));
+
+    await iniciar(carregar);
+
+    expect(carregar).toHaveBeenCalledWith("praia");
+    await waitFor(() => {
+      expect(raiz.querySelector("#cena-titulo")).toHaveTextContent("Praia");
+    });
+  });
+
+  it("faz fallback para terraco quando ?cenario= eh invalido ou falha", async () => {
+    history.replaceState(null, "", "/?cenario=desconhecido");
+    const carregar = vi.fn<(id: string) => Promise<CenarioFront>>((id) =>
+      id === "praia" || id === "terraco"
+        ? Promise.resolve(cenarioDoTerraco())
+        : Promise.reject(new ErroCenario("indisponivel")),
+    );
+
+    await iniciar(carregar);
+
+    expect(carregar).toHaveBeenNthCalledWith(1, "desconhecido");
+    expect(carregar).toHaveBeenNthCalledWith(2, "terraco");
+    await waitFor(() => {
+      expect(raiz.querySelector("#palco")).not.toBeNull();
+    });
   });
 });

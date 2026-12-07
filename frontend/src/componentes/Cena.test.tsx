@@ -322,7 +322,7 @@ describe("Cena", () => {
     expect(container.querySelector("#palco")).toHaveAttribute("data-enviando", "false");
   });
 
-  it("movimentoReduzidoLigadoComARevelacaoAbertaParaOsMeteoros", () => {
+  it("marca palco com data-cena-pronta e reage a mudanca de prefers-reduced-motion", async () => {
     const preferencia = { matches: false };
     const ouvintes: (() => void)[] = [];
     vi.stubGlobal("matchMedia", (consulta: string) => ({
@@ -336,16 +336,18 @@ describe("Cena", () => {
       removeEventListener: () => {},
     }));
     const { container } = render(desenhar(visaoDeAna([]), null, { momento: "noite", ladoMeteoros: "esquerdo" }));
-    expect(container.querySelectorAll(".meteoro-parado")).toHaveLength(0);
 
-    preferencia.matches = true;
-    act(() => {
-      ouvintes.forEach((ouvinte) => {
-        ouvinte();
-      });
+    await vi.waitFor(() => {
+      expect(container.querySelector("#palco")).toHaveAttribute("data-cena-pronta", "true");
     });
 
-    expect(container.querySelectorAll(".meteoro-parado")).toHaveLength(4);
-    expect(container.querySelector("#meteoros")).toHaveAttribute("data-lado", "esquerdo");
+    preferencia.matches = true;
+    expect(() => {
+      act(() => {
+        ouvintes.forEach((ouvinte) => {
+          ouvinte();
+        });
+      });
+    }).not.toThrow();
   });
 });

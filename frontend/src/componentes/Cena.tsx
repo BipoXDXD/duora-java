@@ -11,7 +11,6 @@ import {
   type Ref,
   type RefObject,
 } from "react";
-import { criarMeteoros, type Meteoros } from "../cena/meteoros";
 import { criarOverlay, type MarcasDaCena, type OverlayImperativo } from "../cena/overlay";
 import type { CenarioFront } from "../cenario/tipos";
 import type { Momento } from "../dominio/dados";
@@ -89,17 +88,16 @@ export function Cena({
   aoFicarPronta,
   ref,
 }: PropsCena) {
-  const refMeteoros = useRef<HTMLDivElement>(null);
   const refPalco = useRef<HTMLDivElement>(null);
   const refCanvas = useRef<HTMLCanvasElement>(null);
   const refPecas = useRef<HTMLDivElement>(null);
   const refLugares = useRef<HTMLDivElement>(null);
   const overlay = useRef<OverlayImperativo | null>(null);
   const motor = useRef<MotorCena3D | null>(null);
-  const meteoros = useRef<Meteoros | null>(null);
 
   const [modoCena, setModoCena] = useState<EstadoWebGL>("carregando");
-  const [cenaPronta, setCenaPronta] = useState(false);
+  const [cenarioProntoId, setCenarioProntoId] = useState<string | null>(null);
+  const cenaPronta = cenarioProntoId === cenario.id;
 
   const { selecionada, sugerindo, destaques } = marcas;
 
@@ -123,7 +121,7 @@ export function Cena({
   const tocarAbertura = useEffectEvent(aoTocarAbertura);
   const avisarMeteoro = useEffectEvent(aoMeteoro);
   const avisarPronta = useEffectEvent(() => {
-    setCenaPronta(true);
+    setCenarioProntoId(cenario.id);
     aoFicarPronta?.();
   });
 
@@ -138,22 +136,12 @@ export function Cena({
 
   useLayoutEffect(() => {
     const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const instancia = criarMeteoros(elemento(refMeteoros), {
-      aoMeteoro: () => {
-        avisarMeteoro();
-      },
-      movimentoReduzido: () => movimentoReduzido.matches,
-    });
     const aoMudarPreferencia = () => {
-      instancia.reiniciar();
       motor.current?.atualizarMovimentoReduzido();
     };
     movimentoReduzido.addEventListener("change", aoMudarPreferencia);
-    meteoros.current = instancia;
     return () => {
       movimentoReduzido.removeEventListener("change", aoMudarPreferencia);
-      instancia.limpar();
-      meteoros.current = null;
     };
   }, []);
 
@@ -184,38 +172,47 @@ export function Cena({
     const canvas = elemento(refCanvas);
     const conteiner = elemento(refPalco);
     const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const inicioCargaMs = performance.now();
 
-    void import("../motor3d/criarMotor3D").then(({ criarMotor3D }) => {
-      if (cancelado) {
-        return;
-      }
-      const atual = estadoAtualRef.current;
-      instancia = criarMotor3D({
-        canvas,
-        conteiner,
-        cenario,
-        momentoInicial: atual.momento,
-        ladoEventoInicial: atual.ladoMeteoros,
-        movimentoReduzido: () => movimentoReduzido.matches,
-        aoProjetar: (posicoes) => {
-          overlay.current?.reposicionar(posicoes);
-        },
-        aoEventoPeriodico: () => {
-          avisarMeteoro();
-        },
-        aoFicarPronto: () => {
+    void import("../motor3d/criarMotor3D")
+      .then(({ criarMotor3D }) => {
+        if (cancelado) {
+          return;
+        }
+        const atual = estadoAtualRef.current;
+        instancia = criarMotor3D({
+          canvas,
+          conteiner,
+          cenario,
+          momentoInicial: atual.momento,
+          ladoEventoInicial: atual.ladoMeteoros,
+          inicioCargaMs,
+          movimentoReduzido: () => movimentoReduzido.matches,
+          aoProjetar: (posicoes) => {
+            overlay.current?.reposicionar(posicoes);
+          },
+          aoEventoPeriodico: () => {
+            avisarMeteoro();
+          },
+          aoFicarPronto: () => {
+            avisarPronta();
+          },
+          aoMudarEstadoWebGL: (estado) => {
+            if (!cancelado) {
+              setModoCena(estado);
+            }
+          },
+        });
+        motor.current = instancia;
+        const visaoCena = atual.visao !== null && atual.visao.fase !== "AGUARDANDO_PAR" ? atual.visao : null;
+        instancia.atualizarVisao(visaoCena, atual.marcas);
+      })
+      .catch(() => {
+        if (!cancelado) {
+          setModoCena("fallback");
           avisarPronta();
-        },
-        aoMudarEstadoWebGL: (estado) => {
-          if (!cancelado) {
-            setModoCena(estado);
-          }
-        },
+        }
       });
-      motor.current = instancia;
-      const visaoCena = atual.visao !== null && atual.visao.fase !== "AGUARDANDO_PAR" ? atual.visao : null;
-      instancia.atualizarVisao(visaoCena, atual.marcas);
-    });
 
     return () => {
       cancelado = true;
@@ -246,11 +243,6 @@ export function Cena({
 
   useLayoutEffect(() => {
     motor.current?.atualizarMomento(momento);
-    if (momento === "noite") {
-      meteoros.current?.mostrar(ladoMeteoros);
-    } else {
-      meteoros.current?.limpar();
-    }
     motor.current?.atualizarLadoEvento(ladoMeteoros);
   }, [momento, ladoMeteoros]);
 
@@ -260,7 +252,6 @@ export function Cena({
         {cenario.textos.tituloCena}
       </h2>
       <div className="ceu" aria-hidden="true"></div>
-      <div className="meteoros" id="meteoros" ref={refMeteoros} aria-hidden="true"></div>
       <div className="palco" id="palco" ref={refPalco} data-modo-cena={modoCena} data-cena-pronta={String(cenaPronta)}>
         <canvas className="canvas-3d" ref={refCanvas} aria-hidden="true" />
         <img className="poster-fallback" src={cenario.urlPoster(momento)} alt="" aria-hidden="true" />
