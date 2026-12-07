@@ -47,4 +47,20 @@ class MensagensDeEntradaTest {
     assertThat(mensagem.html())
         .isEqualTo("<p>Não foi possível criar uma conta no Duora com este e-mail.</p>");
   }
+
+  @Test
+  void avisoDeCadastroFechadoSemLink() {
+    MensagemDeEmail mensagem = mensagens.avisoDeCadastroFechado(PARA);
+
+    assertThat(mensagem.para()).isEqualTo("ana@exemplo.com");
+    assertThat(mensagem.assunto()).isEqualTo("Cadastro no Duora");
+    assertThat(mensagem.texto())
+        .isEqualTo(
+            "O cadastro do Duora ainda não abriu. Quando abrir, você poderá entrar com este"
+                + " e-mail.");
+    assertThat(mensagem.html())
+        .isEqualTo(
+            "<p>O cadastro do Duora ainda não abriu. Quando abrir, você poderá entrar com este"
+                + " e-mail.</p>");
+  }
 }

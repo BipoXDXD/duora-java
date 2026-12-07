@@ -14,6 +14,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
@@ -35,17 +37,29 @@ class ExigeSessao implements HandlerInterceptor {
   private static final String NAO_AUTENTICADO = "Entre para continuar.";
   private static final PathPattern PREFIXO_ADMIN =
       PathPatternParser.defaultInstance.parse("/api/admin/**");
+  private static final PathPattern ROTA_ENTRADA_DE_TESTE =
+      PathPatternParser.defaultInstance.parse("/api/teste/sessao");
 
   private final List<PathPattern> publicas =
       RotasPublicas.PADROES.stream().map(PathPatternParser.defaultInstance::parse).toList();
   private final SessaoDaRequisicao sessaoDaRequisicao;
   private final ContaIndisponivel contaIndisponivel;
   private final List<ExigenciaCompilada> exigenciasAdicionais;
+  private final boolean testeHabilitado;
 
   ExigeSessao(
       SessaoDaRequisicao sessaoDaRequisicao,
       ContaIndisponivel contaIndisponivel,
       List<ExigenciaAdicionalDeSessao> exigenciasAdicionais) {
+    this(sessaoDaRequisicao, contaIndisponivel, exigenciasAdicionais, false);
+  }
+
+  @Autowired
+  ExigeSessao(
+      SessaoDaRequisicao sessaoDaRequisicao,
+      ContaIndisponivel contaIndisponivel,
+      List<ExigenciaAdicionalDeSessao> exigenciasAdicionais,
+      @Value("${duora.teste.habilitado:false}") boolean testeHabilitado) {
     this.sessaoDaRequisicao = sessaoDaRequisicao;
     this.contaIndisponivel = contaIndisponivel;
     this.exigenciasAdicionais =
@@ -57,6 +71,7 @@ class ExigeSessao implements HandlerInterceptor {
                         .map(PathPatternParser.defaultInstance::parse)
                         .toList()))
             .toList();
+    this.testeHabilitado = testeHabilitado;
   }
 
   /**
@@ -107,6 +122,9 @@ class ExigeSessao implements HandlerInterceptor {
   private boolean publica(HttpServletRequest request) {
     PathContainer caminho =
         ServletRequestPathUtils.getParsedRequestPath(request).pathWithinApplication();
+    if (testeHabilitado && ROTA_ENTRADA_DE_TESTE.matches(caminho)) {
+      return true;
+    }
     return publicas.stream().anyMatch(padrao -> padrao.matches(caminho));
   }
 
