@@ -39,6 +39,11 @@
         <navegador>chromium</navegador>
         <e2e.exclui.turn>**/NenhumExcluidoPorNavegador.java</e2e.exclui.turn>
         <e2e.exclui.android>**/VozAndroidIT.java</e2e.exclui.android>
+        <!-- Propriedades opcionais do perfil -Psmoke -->
+        <duora.url/>
+        <duora.teste.segredo/>
+        <duora.smoke.inseguro>false</duora.smoke.inseguro>
+        <duora.smoke.semVoz>false</duora.smoke.semVoz>
         <!-- Versões fora do BOM do Spring Boot (conferidas no Maven Central em 2026-11-23) -->
         <bucket4j.version>8.23.0</bucket4j.version>
         <commonmark.version>0.33.0</commonmark.version>
@@ -573,6 +578,8 @@
                                 <exclude>${e2e.exclui.turn}</exclude>
                                 <!-- Emulador Android real: roda só com -Pe2e -Dit.test=VozAndroidIT -Dandroid=true -->
                                 <exclude>${e2e.exclui.android}</exclude>
+                                <!-- Smoke contra URL externa roda exclusivamente em -Psmoke -->
+                                <exclude>**/e2e/smoke/*IT.java</exclude>
                             </excludes>
                             <systemPropertyVariables>
                                 <navegador>${navegador}</navegador>
@@ -634,6 +641,41 @@
             <properties>
                 <e2e.exclui.android>**/NenhumExcluidoPorAndroid.java</e2e.exclui.android>
             </properties>
+        </profile>
+        <!-- Smoke e2e contra URL alvo (sem subir servidor local): ./mvnw -B -Psmoke verify -Dduora.url=... -->
+        <profile>
+            <id>smoke</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes combine.self="override">
+                                <include>**/e2e/smoke/*IT.java</include>
+                            </includes>
+                            <excludes combine.self="override"/>
+                            <failIfNoTests>true</failIfNoTests>
+                            <systemPropertyVariables>
+                                <navegador>${navegador}</navegador>
+                                <duora.url>${duora.url}</duora.url>
+                                <duora.teste.segredo>${duora.teste.segredo}</duora.teste.segredo>
+                                <duora.smoke.inseguro>${duora.smoke.inseguro}</duora.smoke.inseguro>
+                                <duora.smoke.semVoz>${duora.smoke.semVoz}</duora.smoke.semVoz>
+                            </systemPropertyVariables>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>default</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

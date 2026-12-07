@@ -1,0 +1,18 @@
+title = "Configuração gitleaks do Duora"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist mínima: valores explícitos de dev/teste em application.properties, chaves públicas de teste do Turnstile e hashes de manifesto de teste visual"
+paths = [
+  '''^src/test/resources/visual/etapa-1a/antes\.sha256$''',
+]
+regexes = [
+  # Chave HMAC fixa de desenvolvimento em application.properties (nunca usada em produção)
+  '''dev-chave-hmac-do-email-bloqueado-nao-usar-em-producao''',
+  # Chaves públicas de teste do Cloudflare Turnstile (documentadas como dummy keys)
+  '''1x00000000000000000000(AA|00000000000AA)''',
+  # SHA-256 do manifesto de referências visuais históricas (ComparacaoVisualIT e etapa-1a/README.md)
+  '''9af48124fa811cf4f65de5a036b91f1a5b3bc9972350a701a3ea3bf953bb2f47''',
+]
