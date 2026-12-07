@@ -25,14 +25,14 @@ describe("carregarCenario", () => {
     const { cenario, geometria } = jsonsDoTerraco();
     const buscar = buscarFalso({
       "/assets/cenarios/terraco/cenario.json": cenario,
-      "/assets/cenarios/terraco/cena/cena.json": geometria,
+      "/assets/cenarios/terraco/cena/cena3d.json": geometria,
     });
 
     const c = await carregarCenario("terraco", buscar);
 
     expect(c.id).toBe("terraco");
     expect(buscar).toHaveBeenCalledWith("/assets/cenarios/terraco/cenario.json");
-    expect(buscar).toHaveBeenCalledWith("/assets/cenarios/terraco/cena/cena.json");
+    expect(buscar).toHaveBeenCalledWith("/assets/cenarios/terraco/cena/cena3d.json");
   });
 
   it("404 vira ErroCenario com id e status", async () => {

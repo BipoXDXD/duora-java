@@ -1,14 +1,21 @@
 import { lerCenario } from "../cenario/ler";
 import type { CenarioFront } from "../cenario/tipos";
 
-const medidas = { largura: 200, altura: 160, ancoraX: 100, ancoraY: 140 };
+const prop = (modelo: string) => ({ modelo, escala: 1, rotacaoY: 0, alturaAncora: 0.8 });
 
-/** Cenário de duas peças e dois lugares, sem sprites especiais nem revelação: prova que nada é do terraço. */
+/** Cenário de duas peças e dois lugares, sem revelação: prova que nada é do terraço. */
 export const CENARIO_MINIMO: CenarioFront = lerCenario(
   {
     id: "minimo",
     nome: "Mínimo",
     fundo: "chao",
+    textos: {
+      noLocal: "Na cena",
+      retirar: "Tirar da cena",
+      tituloCena: "Mínimo",
+      acaoAbertura: "Acender",
+      pronto: "Pronto",
+    },
     zonas: {
       unica: { descricao: "Vai em qualquer lugar", instrucao: "em qualquer lugar", checklist: "{nome} na cena" },
     },
@@ -22,23 +29,30 @@ export const CENARIO_MINIMO: CenarioFront = lerCenario(
     },
     sons: {
       ambiente: { volume: 0.35 },
-      meteoro: { volume: 0.5 },
+      evento: { som: "meteoro", volume: 0.5 },
       revelacao: { volume: 0.6 },
     },
     legenda: { titulo: "Juntos: {juntos}", texto: "{nomeA} e {nomeB} terminaram." },
   },
   {
-    largura: 1800,
-    altura: 1186,
-    pxPorMetro: 200,
-    variantes: [900, 1800, 2700],
+    versao: 1,
+    tema: "minimo",
+    camera: {
+      desktop: { pos: [0, 5, 8], alvo: [0, 0.5, 0], fov: 40 },
+      mobile: { pos: [0, 6, 10], alvo: [0, 0.5, 0], fov: 44 },
+      parallaxMax: [0.1, 0.05],
+    },
     lugares: {
-      P1: { x: 600, y: 700 },
-      P2: { x: 1200, y: 700 },
+      P1: { pos: [-1, 0, 0], fallback: { x: 0.33, y: 0.59 } },
+      P2: { pos: [1, 0, 0], fallback: { x: 0.67, y: 0.59 } },
     },
     props: {
-      pedra: { crepusculo: medidas, noite: medidas },
-      folha: { crepusculo: medidas, noite: medidas },
+      pedra: prop("pedra"),
+      folha: prop("folha"),
+    },
+    posters: {
+      crepusculo: "posters/poster-crepusculo.webp",
+      noite: "posters/poster-noite.webp",
     },
   },
   "minimo",

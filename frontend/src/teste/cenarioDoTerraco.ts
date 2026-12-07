@@ -1,5 +1,5 @@
 import cenarioJson from "../../../src/main/resources/static/assets/cenarios/terraco/cenario.json?raw";
-import cenaJson from "../../../src/main/resources/static/assets/cenarios/terraco/cena/cena.json?raw";
+import cenaJson from "../../../src/main/resources/static/assets/cenarios/terraco/cena/cena3d.json?raw";
 import { lerCenario } from "../cenario/ler";
 import type { CenarioFront } from "../cenario/tipos";
 
@@ -14,10 +14,10 @@ export function cenarioDoTerraco(): CenarioFront {
   return lerCenario(cenario, geometria, "terraco");
 }
 
-/** O bloco de abertura que o terraço vai declarar (lanternas de mão nos fundos de cada lado). */
+/** O bloco de abertura que o terraço declara (lanternas de mão nos fundos de cada lado). */
 export const ABERTURA_DO_TERRACO = {
   tipo: "acender-junto",
-  sprite: "lanterna",
+  modelo: "lanterna",
   escala: 0.5,
   lugares: { A: "L2", B: "R2" },
 } as const;

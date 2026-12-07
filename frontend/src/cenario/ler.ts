@@ -1,34 +1,68 @@
-// Único ponto do front que conhece o formato do cenario.json e do cena.json (e o único que importa o
+// Único ponto do front que conhece o formato do cenario.json e do cena3d.json (e o único que importa o
 // valibot, guardado pelo ESLint). Valida os dois, confere um contra o outro e entrega o CenarioFront.
 
 import * as v from "valibot";
-import type { Geometria } from "../dominio/dados";
+import type { Geometria3D } from "../dominio/dados";
 import { legenda } from "./legenda";
 import { frasesDeRelacao } from "./relacoes";
 import { ErroCenario, type CenarioFront } from "./tipos";
 
-const Medidas = v.strictObject({ largura: v.number(), altura: v.number(), ancoraX: v.number(), ancoraY: v.number() });
+/** Nome-base de um arquivo ou identificador seguro: sem barra, ponto nem extensão. */
+const NOME_BASE = /^[a-z0-9-]+$/;
 
-const EsquemaGeometria = v.strictObject({
-  largura: v.number(),
-  altura: v.number(),
-  pxPorMetro: v.number(),
-  variantes: v.array(v.number()),
-  lugares: v.record(v.string(), v.strictObject({ x: v.number(), y: v.number() })),
-  props: v.record(v.string(), v.strictObject({ crepusculo: Medidas, noite: Medidas })),
+const Posicao3DEsquema = v.tuple([v.number(), v.number(), v.number()]);
+const PontoFallbackEsquema = v.strictObject({
+  x: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
+  y: v.pipe(v.number(), v.minValue(0), v.maxValue(1)),
+});
+
+const Camera3DEsquema = v.strictObject({
+  pos: Posicao3DEsquema,
+  alvo: Posicao3DEsquema,
+  fov: v.pipe(v.number(), v.gtValue(0), v.ltValue(120)),
+});
+
+const EsquemaGeometria3D = v.strictObject({
+  versao: v.literal(1),
+  tema: v.pipe(v.string(), v.regex(NOME_BASE)),
+  camera: v.strictObject({
+    desktop: Camera3DEsquema,
+    mobile: Camera3DEsquema,
+    parallaxMax: v.tuple([v.number(), v.number()]),
+  }),
+  lugares: v.record(
+    v.string(),
+    v.strictObject({
+      pos: Posicao3DEsquema,
+      fallback: PontoFallbackEsquema,
+    }),
+  ),
+  props: v.record(
+    v.string(),
+    v.strictObject({
+      modelo: v.pipe(v.string(), v.regex(NOME_BASE)),
+      escala: v.pipe(v.number(), v.gtValue(0)),
+      rotacaoY: v.number(),
+      alturaAncora: v.number(),
+      rotacaoPorLugar: v.optional(v.record(v.string(), v.number())),
+    }),
+  ),
+  posters: v.strictObject({
+    crepusculo: v.string(),
+    noite: v.string(),
+  }),
 });
 
 const Volume = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 
 const Som = v.strictObject({ volume: Volume });
-
-/** Nome-base de um arquivo de áudio do cenário: sem barra, ponto nem extensão (ex.: "radio-notas"). */
-const NOME_BASE = /^[a-z0-9-]+$/;
+const SomEvento = v.strictObject({ som: v.pipe(v.string(), v.regex(NOME_BASE)), volume: Volume });
 
 const Efeito = v.variant("tipo", [
   v.strictObject({ tipo: v.literal("brilho-piso"), largura: v.number() }),
   v.strictObject({ tipo: v.literal("halo"), alturaProjetada: v.number(), largura: v.number() }),
   v.strictObject({ tipo: v.literal("meteoros") }),
+  v.strictObject({ tipo: v.literal("ondas") }),
   v.strictObject({
     tipo: v.literal("brilho"),
     cor: v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i)),
@@ -36,6 +70,7 @@ const Efeito = v.variant("tipo", [
   }),
   v.strictObject({ tipo: v.literal("vapor") }),
   v.strictObject({ tipo: v.literal("tremular") }),
+  v.strictObject({ tipo: v.literal("brasas") }),
   // Nome-base, sem barra nem extensão: a URL sai do audio(nome), nunca de um caminho no JSON.
   v.strictObject({ tipo: v.literal("notas"), som: v.pipe(v.string(), v.regex(NOME_BASE)), volume: Volume }),
 ]);
@@ -44,6 +79,13 @@ const EsquemaCenario = v.strictObject({
   id: v.string(),
   nome: v.string(),
   fundo: v.string(),
+  textos: v.strictObject({
+    noLocal: v.string(),
+    retirar: v.string(),
+    tituloCena: v.string(),
+    acaoAbertura: v.string(),
+    pronto: v.string(),
+  }),
   zonas: v.record(v.string(), v.strictObject({ descricao: v.string(), instrucao: v.string(), checklist: v.string() })),
   lugares: v.record(v.string(), v.strictObject({ nome: v.string() })),
   pecas: v.record(
@@ -56,26 +98,20 @@ const EsquemaCenario = v.strictObject({
       obrigatoria: v.boolean(),
     }),
   ),
-  sprites: v.optional(
-    v.record(
-      v.string(),
-      v.strictObject({
-        padrao: v.string(),
-        porLugar: v.optional(v.record(v.string(), v.string()), {}),
-        semLugar: v.optional(v.string()),
-      }),
-    ),
-    {},
-  ),
   revelacao: v.optional(v.record(v.string(), v.array(Efeito)), {}),
-  sons: v.strictObject({ ambiente: Som, meteoro: Som, revelacao: Som }),
+  sons: v.strictObject({
+    ambiente: Som,
+    meteoro: v.optional(Som),
+    evento: v.optional(SomEvento),
+    revelacao: Som,
+  }),
   legenda: v.strictObject({ titulo: v.string(), texto: v.string() }),
   raioPerto: v.optional(v.pipe(v.number(), v.minValue(0))),
   relacoes: v.optional(v.array(v.strictObject({ pecas: v.tuple([v.string(), v.string()]), perto: v.string() })), []),
   abertura: v.optional(
     v.strictObject({
       tipo: v.picklist(["acender-junto"]),
-      sprite: v.string(),
+      modelo: v.pipe(v.string(), v.regex(NOME_BASE)),
       escala: v.pipe(v.number(), v.gtValue(0)),
       lugares: v.strictObject({ A: v.string(), B: v.string() }),
     }),
@@ -83,22 +119,24 @@ const EsquemaCenario = v.strictObject({
 });
 
 type CenarioLido = v.InferOutput<typeof EsquemaCenario>;
-type SpriteLido = CenarioLido["sprites"][string];
 
 /**
- * Lê e confere o cenário `id` a partir do cenario.json e do cena.json já decodificados.
+ * Lê e confere o cenário `id` a partir do cenario.json e do cena3d.json já decodificados.
  * Qualquer problema vira ErroCenario com o caminho pontuado do primeiro deles.
  */
 export function lerCenario(cenario: unknown, geometria: unknown, id: string): CenarioFront {
   const c = validar(EsquemaCenario, cenario, "cenario.json");
-  const g: Geometria = validar(EsquemaGeometria, geometria, "cena.json");
+  const g: Geometria3D = validar(EsquemaGeometria3D, geometria, "cena3d.json");
   conferir(c, g, id);
+
+  const eventoConfig = c.sons.evento ?? { som: "meteoro", volume: c.sons.meteoro?.volume ?? 0.5 };
 
   const front: CenarioFront = Object.freeze({
     id: c.id,
     nome: c.nome,
     geometria: g,
     fundo: c.fundo,
+    textos: c.textos,
     peca(peca: string) {
       const dados = entrada(c.pecas, peca);
       if (dados === undefined) {
@@ -120,24 +158,36 @@ export function lerCenario(cenario: unknown, geometria: unknown, id: string): Ce
       }
       return dados;
     },
-    sprite(peca: string, lugar: string | null) {
-      const s = entrada(c.sprites, peca);
-      if (s === undefined) {
-        return peca;
+    urlModelo(nome: string) {
+      if (!NOME_BASE.test(nome)) {
+        throw new Error(`Modelo "${nome}" não é um nome-base`);
       }
-      if (lugar === null) {
-        return s.semLugar ?? s.padrao;
+      return `/assets/cenarios/${c.id}/modelos/${nome}.glb`;
+    },
+    urlMiniatura(peca: string) {
+      if (!NOME_BASE.test(peca)) {
+        throw new Error(`Peça "${peca}" não é um nome-base`);
       }
-      return entrada(s.porLugar, lugar) ?? s.padrao;
+      return `/assets/cenarios/${c.id}/miniaturas/${peca}.webp`;
     },
-    urlSprite(nome, momento, largura) {
-      return `/assets/cenarios/${c.id}/cena/${nome}-${momento}-${String(largura)}.webp`;
-    },
-    urlCeu(momento, largura) {
-      return `/assets/cenarios/${c.id}/ceu/ceu-${momento}-${String(largura)}.webp`;
+    urlPoster(momento) {
+      return `/assets/cenarios/${c.id}/${g.posters[momento]}`;
     },
     som(nome) {
+      if (nome === "meteoro") {
+        return {
+          url: `/assets/cenarios/${c.id}/audio/${eventoConfig.som}.mp3`,
+          volume: c.sons.meteoro?.volume ?? eventoConfig.volume,
+        };
+      }
       return { url: `/assets/cenarios/${c.id}/audio/${nome}.mp3`, volume: c.sons[nome].volume };
+    },
+    eventoSonoro() {
+      return {
+        som: eventoConfig.som,
+        url: `/assets/cenarios/${c.id}/audio/${eventoConfig.som}.mp3`,
+        volume: eventoConfig.volume,
+      };
     },
     audio(nome: string) {
       // Contrato quebrado como um id desconhecido: o nome nunca vira caminho fora da pasta de áudio.
@@ -171,24 +221,20 @@ function validar<E extends v.GenericSchema>(esquema: E, valor: unknown, arquivo:
   return resultado.output;
 }
 
-/** Coerência entre as partes do cenario.json e dele com o cena.json. */
-function conferir(c: CenarioLido, g: Geometria, id: string): void {
+/** Coerência entre as partes do cenario.json e dele com o cena3d.json. */
+function conferir(c: CenarioLido, g: Geometria3D, id: string): void {
   if (c.id !== id) {
     falha("id", `esperado "${id}", veio "${c.id}"`);
+  }
+  if (c.sons.evento === undefined && c.sons.meteoro === undefined) {
+    falha("sons", "precisa de sons.evento ou sons.meteoro");
   }
   for (const [peca, dados] of Object.entries(c.pecas)) {
     if (!Object.hasOwn(c.zonas, dados.zona)) {
       falha(`pecas.${peca}.zona`, `a zona "${dados.zona}" não está em zonas`);
     }
-  }
-  for (const [peca, s] of Object.entries(c.sprites)) {
-    if (!Object.hasOwn(c.pecas, peca)) {
-      falha(`sprites.${peca}`, "não é uma peça");
-    }
-    for (const lugar of Object.keys(s.porLugar)) {
-      if (!Object.hasOwn(c.lugares, lugar)) {
-        falha(`sprites.${peca}.porLugar.${lugar}`, "não é um lugar");
-      }
+    if (!Object.hasOwn(g.props, peca)) {
+      falha(`pecas.${peca}`, `a peça "${peca}" não tem prop no cena3d.json (props.${peca})`);
     }
   }
   for (const peca of Object.keys(c.revelacao)) {
@@ -200,14 +246,7 @@ function conferir(c: CenarioLido, g: Geometria, id: string): void {
   conferirAbertura(c, g);
   for (const lugar of Object.keys(c.lugares)) {
     if (!Object.hasOwn(g.lugares, lugar)) {
-      falha(`lugares.${lugar}`, `sem ponto no cena.json (lugares.${lugar})`);
-    }
-  }
-  for (const peca of Object.keys(c.pecas)) {
-    for (const [caminho, nome] of nomesDeSprite(peca, entrada(c.sprites, peca))) {
-      if (!Object.hasOwn(g.props, nome)) {
-        falha(caminho, `o sprite "${nome}" não tem medidas no cena.json (props.${nome})`);
-      }
+      falha(`lugares.${lugar}`, `sem ponto no cena3d.json (lugares.${lugar})`);
     }
   }
 }
@@ -229,34 +268,19 @@ function conferirRelacoes(c: CenarioLido): void {
   });
 }
 
-/** A lanterna de cada lado fica num lugar do cenário e o sprite dela tem medidas no cena.json. */
-function conferirAbertura(c: CenarioLido, g: Geometria): void {
+/** A peça de abertura de cada lado fica num lugar do cenário e tem prop no cena3d.json. */
+function conferirAbertura(c: CenarioLido, g: Geometria3D): void {
   if (c.abertura === undefined) {
     return;
   }
-  if (!Object.hasOwn(g.props, c.abertura.sprite)) {
-    falha("abertura.sprite", `o sprite "${c.abertura.sprite}" não tem medidas no cena.json`);
+  if (!Object.hasOwn(g.props, c.abertura.modelo)) {
+    falha("abertura.modelo", `o modelo "${c.abertura.modelo}" não tem entrada em props no cena3d.json`);
   }
   for (const [assento, lugar] of Object.entries(c.abertura.lugares)) {
     if (!Object.hasOwn(c.lugares, lugar)) {
       falha(`abertura.lugares.${assento}`, `"${lugar}" não é um lugar`);
     }
   }
-}
-
-/** Cada nome de sprite que a peça pode usar, com o caminho de onde veio. */
-function nomesDeSprite(peca: string, s: SpriteLido | undefined): [caminho: string, nome: string][] {
-  if (s === undefined) {
-    return [[`pecas.${peca}`, peca]];
-  }
-  const nomes: [string, string][] = [[`sprites.${peca}.padrao`, s.padrao]];
-  for (const [lugar, nome] of Object.entries(s.porLugar)) {
-    nomes.push([`sprites.${peca}.porLugar.${lugar}`, nome]);
-  }
-  if (s.semLugar !== undefined) {
-    nomes.push([`sprites.${peca}.semLugar`, s.semLugar]);
-  }
-  return nomes;
 }
 
 function falha(caminho: string, motivo: string): never {

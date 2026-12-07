@@ -1,13 +1,13 @@
 import { lerCenario } from "./ler";
 import { ErroCenario, type CenarioFront } from "./tipos";
 
-/** O front joga só o terraço até a Etapa 4 trazer o cenário na visão (R13). */
+/** O padrão inicial até a visão da sala informar outro cenário. */
 export const CENARIO_PADRAO = "terraco";
 
 /** Mesmo padrão dos ids de cenário no servidor: o id vira caminho de URL. */
 const ID_VALIDO = /^[a-z0-9-]+$/;
 
-/** Busca em paralelo o cenario.json e o cena.json do cenário `id` e os lê. */
+/** Busca em paralelo o cenario.json e o cena3d.json do cenário `id` e os lê. */
 export async function carregarCenario(id: string, buscar: typeof fetch = fetch): Promise<CenarioFront> {
   if (!ID_VALIDO.test(id)) {
     throw new ErroCenario(`id de cenário inválido: ${JSON.stringify(id)}`);
@@ -15,7 +15,7 @@ export async function carregarCenario(id: string, buscar: typeof fetch = fetch):
   const base = `/assets/cenarios/${id}`;
   const [cenario, geometria] = await Promise.all([
     buscarJson(`${base}/cenario.json`, id, buscar),
-    buscarJson(`${base}/cena/cena.json`, id, buscar),
+    buscarJson(`${base}/cena/cena3d.json`, id, buscar),
   ]);
   return lerCenario(cenario, geometria, id);
 }

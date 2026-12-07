@@ -11,6 +11,7 @@ import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.encontro.SalasDeTeste;
 import bipotheking.net.duora.eventos.EntregaEspia;
+import bipotheking.net.duora.game.Praia;
 import bipotheking.net.duora.game.Terraco;
 import bipotheking.net.duora.pareamento.MotivoVeto;
 import bipotheking.net.duora.pareamento.ParDeContas;
@@ -19,7 +20,9 @@ import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import org.hamcrest.Matchers;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,6 +81,8 @@ class EncontroPrivadoApiTest extends BancoDeTeste {
             json.readTree(
                 "{\"cenarios\":[{\"id\":\"terraco\",\"nome\":\""
                     + Terraco.CENARIO.nome()
+                    + "\"},{\"id\":\"praia\",\"nome\":\""
+                    + Praia.CENARIO.nome()
                     + "\"}]}"));
   }
 
@@ -100,7 +105,7 @@ class EncontroPrivadoApiTest extends BancoDeTeste {
 
     criar(ana, "{\"cenario\":null}", null)
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.cenario").value(Terraco.ID));
+        .andExpect(jsonPath("$.cenario", Matchers.in(List.of(Terraco.ID, Praia.ID))));
   }
 
   @Test

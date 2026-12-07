@@ -17,19 +17,23 @@ class CenariosConfigTest {
   void maximoDaAberturaVemDaPropriedade() {
     contexto
         .withPropertyValues("duora.cenarios.abertura.maximo=PT3S")
-        .run(ctx ->
-            assertThat(
-                    ctx.getBean("terraco", Cenario.class)
-                        .abertura()
-                        .map(DefinicaoDeAbertura::maximo))
-                .contains(Duration.ofSeconds(3)));
+        .run(ctx -> {
+          assertThat(
+                  ctx.getBean("terraco", Cenario.class).abertura().map(DefinicaoDeAbertura::maximo))
+              .contains(Duration.ofSeconds(3));
+          assertThat(
+                  ctx.getBean("praia", Cenario.class).abertura().map(DefinicaoDeAbertura::maximo))
+              .contains(Duration.ofSeconds(3));
+        });
   }
 
   @Test
-  void semAPropriedadeOTerracoFicaComOMaximoDoCenario() {
-    contexto.run(ctx ->
-        assertThat(
-                ctx.getBean("terraco", Cenario.class).abertura().map(DefinicaoDeAbertura::maximo))
-            .contains(Duration.ofSeconds(90)));
+  void semAPropriedadeOsCenariosFicamComOMaximoPadrao() {
+    contexto.run(ctx -> {
+      assertThat(ctx.getBean("terraco", Cenario.class).abertura().map(DefinicaoDeAbertura::maximo))
+          .contains(Duration.ofSeconds(90));
+      assertThat(ctx.getBean("praia", Cenario.class).abertura().map(DefinicaoDeAbertura::maximo))
+          .contains(Duration.ofSeconds(90));
+    });
   }
 }

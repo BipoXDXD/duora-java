@@ -2,6 +2,7 @@ package bipotheking.net.duora.encontro;
 
 import bipotheking.net.duora.game.CatalogoDeCenarios;
 import bipotheking.net.duora.game.Cenario;
+import bipotheking.net.duora.game.Praia;
 import bipotheking.net.duora.game.Terraco;
 import java.time.Duration;
 import java.util.List;
@@ -34,6 +35,14 @@ class CenariosConfig {
         .bind(MAXIMO_DA_ABERTURA, Duration.class)
         .map(Terraco.CENARIO::comMaximoDeAbertura)
         .orElse(Terraco.CENARIO);
+  }
+
+  @Bean
+  Cenario praia(Environment ambiente) {
+    return Binder.get(ambiente)
+        .bind(MAXIMO_DA_ABERTURA, Duration.class)
+        .map(Praia.CENARIO::comMaximoDeAbertura)
+        .orElse(Praia.CENARIO);
   }
 
   @Bean
