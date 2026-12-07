@@ -44,6 +44,7 @@
         <duora.teste.segredo/>
         <duora.smoke.inseguro>false</duora.smoke.inseguro>
         <duora.smoke.semVoz>false</duora.smoke.semVoz>
+        <duora.piloto.admin.email/>
         <!-- Versões fora do BOM do Spring Boot (conferidas no Maven Central em 2026-11-23) -->
         <bucket4j.version>8.23.0</bucket4j.version>
         <commonmark.version>0.33.0</commonmark.version>
@@ -580,6 +581,8 @@
                                 <exclude>${e2e.exclui.android}</exclude>
                                 <!-- Smoke contra URL externa roda exclusivamente em -Psmoke -->
                                 <exclude>**/e2e/smoke/*IT.java</exclude>
+                                <!-- Rodada multi-agente do piloto roda exclusivamente em -Ppiloto -->
+                                <exclude>**/e2e/piloto/*IT.java</exclude>
                             </excludes>
                             <systemPropertyVariables>
                                 <navegador>${navegador}</navegador>
@@ -662,6 +665,42 @@
                                 <duora.teste.segredo>${duora.teste.segredo}</duora.teste.segredo>
                                 <duora.smoke.inseguro>${duora.smoke.inseguro}</duora.smoke.inseguro>
                                 <duora.smoke.semVoz>${duora.smoke.semVoz}</duora.smoke.semVoz>
+                            </systemPropertyVariables>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>default</id>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Rodada multi-agente do piloto contra URL alvo: ./mvnw -B -Ppiloto verify -Dduora.url=... -->
+        <profile>
+            <id>piloto</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <configuration>
+                            <includes combine.self="override">
+                                <include>**/e2e/piloto/*IT.java</include>
+                            </includes>
+                            <excludes combine.self="override"/>
+                            <failIfNoTests>true</failIfNoTests>
+                            <systemPropertyVariables>
+                                <navegador>${navegador}</navegador>
+                                <duora.url>${duora.url}</duora.url>
+                                <duora.teste.segredo>${duora.teste.segredo}</duora.teste.segredo>
+                                <duora.smoke.inseguro>${duora.smoke.inseguro}</duora.smoke.inseguro>
+                                <duora.smoke.semVoz>${duora.smoke.semVoz}</duora.smoke.semVoz>
+                                <duora.piloto.admin.email>${duora.piloto.admin.email}</duora.piloto.admin.email>
                             </systemPropertyVariables>
                         </configuration>
                         <executions>
