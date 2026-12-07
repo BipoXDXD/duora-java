@@ -139,8 +139,8 @@ jobs:
     needs: verify
     # Referências históricas macOS; runner padrão arm64, sem variante large/xlarge.
     runs-on: xcode-27
-    # No run 47586396959 todos os testes, checagens JUnit, uploads e cleanup passaram em <20min e o job foi cancelado em 20m14s no post-save do cache do Playwright.
-    timeout-minutes: 30
+    # No run 47738153547 (3.169 testes Surefire + Vitest + VisualIT no xcode-27), 30min cortaram o job durante VisualIT; 45min cobrem setup, execução, uploads e post-save dos caches.
+    timeout-minutes: 45
     env:
       # Banco sintético efêmero; test/test preserva também as conexões diretas das fixtures.
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:55432/duora
