@@ -29,7 +29,9 @@ final class EncontroDaContaPagina {
         .page()
         .onRequest(pedido -> {
           String caminho = URI.create(pedido.url()).getPath();
-          if (caminho.startsWith("/api/")) pedidos.add(pedido.method() + " " + caminho);
+          if (caminho != null && caminho.startsWith("/api/")) {
+            pedidos.add(pedido.method() + " " + caminho);
+          }
         });
   }
 

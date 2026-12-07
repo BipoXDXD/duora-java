@@ -34,7 +34,6 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
-import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -96,9 +95,9 @@ class RevelacaoEfeitosIT {
 
     // 0 s, e não 0,01 ms: com 0,01 ms e "all", a visibilidade passaria um quadro escondida e o
     // navegador tiraria o foco do controle.
-    Locator estrelas = ana.page().locator(".estrelas");
-    assertEquals("0s", estrelas.evaluate("el => getComputedStyle(el).transitionDuration"));
-    assertEquals("0s", estrelas.evaluate("el => getComputedStyle(el).transitionDelay"));
+    Locator ceu = ana.page().locator(".ceu");
+    assertEquals("0s", ceu.evaluate("el => getComputedStyle(el, '::after').transitionDuration"));
+    assertEquals("0s", ceu.evaluate("el => getComputedStyle(el, '::after').transitionDelay"));
   }
 
   @Test
@@ -163,21 +162,28 @@ class RevelacaoEfeitosIT {
     // garrafa, que fica fora da composição. Nenhuma peça colocada traz meteoros.
     TerracoPagina ana =
         participantes.novo(
-            page -> page.route("**/assets/cenarios/terraco/cenario.json", this::meteorosNaGarrafa));
+            1440,
+            900,
+            com.microsoft.playwright.options.ReducedMotion.NO_PREFERENCE,
+            COM_SONDA.andThen(page ->
+                page.route("**/assets/cenarios/terraco/cenario.json", this::meteorosNaGarrafa)));
     TerracoPagina bruno = participantes.novo();
     entrarEmPar(ana, bruno, raiz(porta));
+    ana.botao("Som").click();
+    ana.page().waitForFunction("() => window.__sonda.fontes.some((f) => f.loop && f.iniciada)");
     comporTerraco(ana, bruno);
 
     revelar(ana, bruno);
+    // Aguarda além dos 3 s do primeiro meteoro: só a trilha de revelação (1 não-loop) deve tocar.
+    ana.page().waitForTimeout(4_000);
 
-    // A cena já é a da noite (efeitos acesos); com movimento reduzido, os meteoros seriam riscos
-    // parados no mesmo desenho.
     assertThat(ana.page().locator("[data-efeito=brilho]")).hasCount(2);
-    assertThat(ana.page().locator("#meteoros .meteoro")).hasCount(0);
-    // Sem lado nenhum (o atributo sai), e não só "não esquerdo".
-    assertThat(ana.page().locator("#meteoros"))
-        .not()
-        .hasAttribute("data-lado", Pattern.compile(".*"));
+    Number naoLoop =
+        (Number)
+            ana.page()
+                .evaluate(
+                    "() => window.__sonda.fontes.filter((f) => !f.loop && f.iniciada).length");
+    assertEquals(1, naoLoop.intValue(), "sem peça com meteoros, só o acorde de revelação toca");
   }
 
   @Test

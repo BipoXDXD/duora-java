@@ -1,9 +1,6 @@
 package bipotheking.net.duora.e2e;
 
-import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C1;
-import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C2;
-import static bipotheking.net.duora.e2e.TerracoPagina.Peca.BANCO;
-import static bipotheking.net.duora.e2e.TerracoPagina.Peca.TELESCOPIO;
+import static bipotheking.net.duora.e2e.TerracoPagina.lugarPadraoPara;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,6 +9,8 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import bipotheking.net.duora.e2e.TerracoPagina.Lugar;
+import bipotheking.net.duora.e2e.TerracoPagina.PecaDoCenario;
 import bipotheking.net.duora.perfil.PerfisDeTeste;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.sala.Fila;
@@ -81,12 +80,10 @@ class JornadaDoEncontroIT extends ContaE2eBase {
       assertThat(pessoa.botao("Bloquear")).isVisible();
     }
 
-    boolean anaNoAssentoA = terracoAna.itemDoInventario(TELESCOPIO).count() > 0;
-    terracoAna.colocar(anaNoAssentoA ? TELESCOPIO : BANCO, anaNoAssentoA ? C1 : C2, "Ana");
-    assertThat(
-            terracoBruno.pecaNoTerraco(
-                anaNoAssentoA ? TELESCOPIO : BANCO, "Ana", anaNoAssentoA ? C1 : C2))
-        .isVisible();
+    PecaDoCenario peca = terracoAna.pecaObrigatoriaDoInventario();
+    Lugar lugar = lugarPadraoPara(peca);
+    terracoAna.colocar(peca, lugar, "Ana");
+    assertThat(terracoBruno.pecaNaCena(peca, "Ana", lugar)).isVisible();
 
     ana.enviarMensagem("Oi Bruno! Veja https://exemplo.com/guia");
     assertThat(bruno.conversa()).containsText("Oi Bruno!");
