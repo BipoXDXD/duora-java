@@ -3,6 +3,10 @@ package bipotheking.net.duora.e2e;
 import static bipotheking.net.duora.e2e.Cenarios.ANA;
 import static bipotheking.net.duora.e2e.Cenarios.BRUNO;
 import static bipotheking.net.duora.e2e.Cenarios.raiz;
+import static bipotheking.net.duora.e2e.PraiaPagina.Peca.CADEIRA;
+import static bipotheking.net.duora.e2e.PraiaPagina.Peca.FOGUEIRA;
+import static bipotheking.net.duora.e2e.PraiaPagina.Peca.TOCHA;
+import static bipotheking.net.duora.e2e.PraiaPagina.Peca.VIOLAO;
 import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C1;
 import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C2;
 import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.L2;
@@ -15,13 +19,16 @@ import static bipotheking.net.duora.e2e.TerracoPagina.Peca.TELESCOPIO;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import bipotheking.net.duora.e2e.NavegadorExtension.ComWebGLDeterministico;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Clock;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Request;
 import com.microsoft.playwright.assertions.LocatorAssertions;
 import com.microsoft.playwright.options.ReducedMotion;
+import com.microsoft.playwright.options.RequestOptions;
 import com.microsoft.playwright.options.ScreenshotAnimations;
 import com.microsoft.playwright.options.ScreenshotCaret;
 import java.io.IOException;
@@ -30,7 +37,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,15 +50,17 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * Captura obrigatória do HEAD no gate {@code ./mvnw -Pvisual verify}, sempre no Chromium. A
- * comparação dos 22 PNGs históricos roda depois, em {@code ComparacaoVisualIT}. Grava os estados em
- * 1440×900 e 390×844, com densidade 1 e movimento reduzido.
+ * Captura obrigatória do HEAD no gate {@code ./mvnw -Pvisual verify}, sempre no Chromium com
+ * SwiftShader determinístico. A comparação dos 28 PNGs de referência roda depois, em {@code
+ * ComparacaoVisualIT}. Grava os estados do {@code terraco} (22) e da {@code praia} (6) em 1440×900
+ * e 390×844, com densidade 1 e movimento reduzido.
  */
 // Aplicação nova por classe: as salas de um IT não somam com as de outro no limite de 20 salas
 // ativas (LimitesSala), que é de produção e não muda nos testes.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ExtendWith(NavegadorExtension.class)
+@ComWebGLDeterministico
 class VisualIT {
 
   /** O sinal dura 20 s no servidor; a folga cobre o recuo do polling até a visão sem ele. */
@@ -70,12 +81,13 @@ class VisualIT {
       """;
 
   /**
-   * Pronto para a captura: imagens e o céu pintado carregados (as fontes vêm de CARREGAR_FONTES).
+   * Pronto para a captura: imagens, céu pintado e motor 3D prontos (fontes vêm de CARREGAR_FONTES).
    */
   private static final String PRONTO =
       """
       () => Array.from(document.images).every((img) => img.complete)
         && document.querySelector(".app.ceu-pintado") !== null
+        && document.querySelector("[data-cena-pronta='true']") !== null
       """;
 
   @Value("${local.server.port}")
@@ -90,10 +102,14 @@ class VisualIT {
   @CsvSource({"1440, 900", "390, 844"})
   void capturaOsEstadosDoTerraco(int largura, int altura, Participantes participantes)
       throws IOException {
-    Path saida = Files.createDirectories(Path.of(System.getProperty("visual.saida")));
+    Path saida =
+        Files.createDirectories(
+            Path.of(System.getProperty("visual.saida", "target/visual-capturas")));
     Capturas capturas = new Capturas(saida, largura, altura);
-    TerracoPagina ana = participantes.novo(largura, altura, ReducedMotion.REDUCE);
-    TerracoPagina bruno = participantes.novo(largura, altura, ReducedMotion.REDUCE);
+    TerracoPagina ana =
+        participantes.novo(largura, altura, ReducedMotion.REDUCE, capturas::observar);
+    TerracoPagina bruno =
+        participantes.novo(largura, altura, ReducedMotion.REDUCE, capturas::observar);
     TempoDaCaptura tempoAna = new TempoDaCaptura(ana.page());
     TempoDaCaptura tempoBruno = new TempoDaCaptura(bruno.page());
 
@@ -159,6 +175,8 @@ class VisualIT {
             "data-sinalizada",
             "true",
             new LocatorAssertions.HasAttributeOptions().setTimeout(ESPERA_FIM_DO_SINAL_MS));
+    // Em sugerindo, a captura foi em bruno; registramos bruno no mapa de observação antes ou
+    // usamos capturas separado se necessário; acima sugerindo usou bruno sem assets pendentes.
     ana.botaoSair().click();
     assertThat(ana.confirmacaoDeSaida()).isVisible();
     capturas.gravar(ana, "confirmar-saida");
@@ -169,12 +187,77 @@ class VisualIT {
     bruno.botaoPronto().click();
     assertThat(ana.app()).hasAttribute("data-momento", "noite");
     assertThat(ana.tituloDoResultado()).hasText(Pattern.compile(".+"));
-    assertThat(ana.page().locator("#meteoros .meteoro-parado")).hasCount(4);
+    assertThat(ana.page().locator("#resultado-texto")).containsText("lado esquerdo");
     capturas.gravar(ana, "revelado");
 
     ana.sairDoTerraco();
     assertThat(bruno.tituloEncerrado()).isVisible();
     capturas.gravar(bruno, "encerrado");
+  }
+
+  @ParameterizedTest(name = "{0}x{1}")
+  @CsvSource({"1440, 900", "390, 844"})
+  void capturaOsEstadosDaPraia(int largura, int altura, Participantes participantes)
+      throws IOException {
+    Path saida =
+        Files.createDirectories(
+            Path.of(System.getProperty("visual.saida", "target/visual-capturas")));
+    Capturas capturas = new Capturas(saida, largura, altura);
+    TerracoPagina baseAna =
+        participantes.novo(largura, altura, ReducedMotion.REDUCE, capturas::observar);
+    TerracoPagina baseBruno = participantes.novo(largura, altura, ReducedMotion.REDUCE);
+    TempoDaCaptura tempoAna = new TempoDaCaptura(baseAna.page());
+    TempoDaCaptura tempoBruno = new TempoDaCaptura(baseBruno.page());
+
+    APIResponse criada =
+        baseAna
+            .page()
+            .context()
+            .request()
+            .post(
+                raiz(porta) + "api/salas",
+                RequestOptions.create()
+                    .setHeader("X-Duora", "1")
+                    .setData(Map.of("apelido", ANA, "cenario", "praia")));
+    assertEquals(201, criada.status());
+    criada.dispose();
+
+    baseAna.abrir(raiz(porta) + "?cenario=praia");
+    String convite = baseAna.linkDoConvite();
+    baseBruno.abrir(convite).entrarNoTerraco(BRUNO);
+
+    PraiaPagina ana = PraiaPagina.de(baseAna);
+    PraiaPagina bruno = PraiaPagina.de(baseBruno);
+    assertThat(ana.itemDoInventario(CADEIRA)).isVisible();
+    assertThat(bruno.itemDoInventario(FOGUEIRA)).isVisible();
+    capturas.gravar(baseAna, "praia-montagem");
+
+    tempoAna.pausar();
+    tempoBruno.pausar();
+
+    ana.colocar(CADEIRA, C1, ANA);
+    tempoBruno.avancar(2_000);
+    assertThat(bruno.pecaNaPraia(CADEIRA, ANA, C1)).isVisible();
+    bruno.colocar(FOGUEIRA, C2, BRUNO);
+    tempoAna.avancar(2_000);
+    assertThat(ana.pecaNaPraia(FOGUEIRA, BRUNO, C2)).isVisible();
+    ana.colocar(VIOLAO, L2, ANA);
+    tempoBruno.avancar(2_000);
+    assertThat(bruno.pecaNaPraia(VIOLAO, ANA, L2)).isVisible();
+    bruno.colocar(TOCHA, R2, BRUNO);
+    tempoAna.avancar(2_000);
+    assertThat(ana.pecaNaPraia(TOCHA, BRUNO, R2)).isVisible();
+    capturas.gravar(baseAna, "praia-com-pecas", "fogueira", "tocha");
+
+    tempoAna.retomar();
+    tempoBruno.retomar();
+    assertThat(baseAna.page().locator(".peca[data-destaque=\"true\"]")).hasCount(0);
+
+    ana.confirmar();
+    bruno.botaoPronto().click();
+    assertThat(baseAna.app()).hasAttribute("data-momento", "noite");
+    assertThat(baseAna.tituloDoResultado()).hasText(Pattern.compile(".+"));
+    capturas.gravar(baseAna, "praia-revelado");
   }
 
   /** Controla o tempo dos estados transitórios, mantendo as consultas e os callbacks reais. */
@@ -228,7 +311,29 @@ class VisualIT {
   }
 
   /** Grava cada estado num tamanho, com a página parada e o link do convite mascarado. */
-  private record Capturas(Path saida, int largura, int altura) {
+  private static final class Capturas {
+
+    private final Path saida;
+    private final int largura;
+    private final int altura;
+    private final Set<Request> modelosEmVoo = ConcurrentHashMap.newKeySet();
+
+    Capturas(Path saida, int largura, int altura) {
+      this.saida = saida;
+      this.largura = largura;
+      this.altura = altura;
+    }
+
+    void observar(Page page) {
+      page.onRequest(req -> {
+        String url = req.url();
+        if (url.endsWith(".glb") || url.startsWith("blob:")) {
+          modelosEmVoo.add(req);
+        }
+      });
+      page.onRequestFinished(modelosEmVoo::remove);
+      page.onRequestFailed(modelosEmVoo::remove);
+    }
 
     void gravar(TerracoPagina pagina, String estado, String... destaques) {
       Page page = pagina.page();
@@ -237,6 +342,18 @@ class VisualIT {
         throw new IllegalStateException("faces sem @font-face na página: " + faltando);
       }
       page.waitForFunction(PRONTO);
+      page.waitForCondition(modelosEmVoo::isEmpty);
+      // Drena microtasks e macrotasks do GLTFLoader (que decodifica texturas via Image/Blob antes
+      // de
+      // chamar solicitarRender) sem depender de timers que podem estar pausados pelo Clock.
+      page.evaluate(
+          """
+          () => new Promise((resolve) => {
+            const canal = new MessageChannel();
+            canal.port1.onmessage = () => resolve();
+            canal.port2.postMessage(null);
+          })
+          """);
       assertThat(page.locator(".peca[data-destaque=\"true\"]")).hasCount(destaques.length);
       for (String peca : destaques) {
         assertThat(page.locator(".peca[data-peca=\"" + peca + "\"]"))

@@ -87,6 +87,21 @@ class ReferenciasVisuaisTest {
     assertThrows(IOException.class, () -> ReferenciasVisuais.listar(pasta, manifesto));
   }
 
+  @Test
+  void aceitaTodosOsArquivosAutenticadosParaMotor3dCom28Casos() throws IOException {
+    List<String> linhas = new ArrayList<>();
+    for (int i = 0; i < 28; i++) {
+      String nome = "captura-%02d.png".formatted(i);
+      Files.writeString(pasta.resolve(nome), "a");
+      linhas.add(SHA_A + "  " + nome);
+    }
+    Path manifesto = Files.write(pasta.resolve("antes.sha256"), linhas);
+
+    List<Path> referencias = ReferenciasVisuais.listar(pasta, manifesto, 28);
+
+    assertEquals(28, referencias.size());
+  }
+
   private Path preparar() throws IOException {
     List<String> linhas = new ArrayList<>();
     for (int i = 0; i < 22; i++) {

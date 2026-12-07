@@ -35,18 +35,35 @@ final class Navegador {
           ? "Alt+Tab"
           : "Tab";
 
+  private static final List<String> FLAGS_SWIFTSHADER =
+      List.of(
+          "--use-gl=angle",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--ignore-gpu-blocklist");
+
   private Navegador() {}
 
   static Browser abrir(Playwright playwright) {
-    return abrir(playwright, false, null);
+    if ("chromium".equals(NOME) && System.getProperty("visual.saida") != null) {
+      return abrirDeterministicoWebGL(playwright);
+    }
+    return abrir(playwright, false, false, null);
+  }
+
+  static Browser abrirDeterministicoWebGL(Playwright playwright) {
+    return abrir(playwright, false, true, null);
   }
 
   static Browser abrirComAudioSimulado(Playwright playwright, Path arquivoWav) {
-    return abrir(playwright, true, Objects.requireNonNull(arquivoWav, "arquivoWav"));
+    return abrir(playwright, true, false, Objects.requireNonNull(arquivoWav, "arquivoWav"));
   }
 
   private static Browser abrir(
-      Playwright playwright, boolean audioSimulado, @Nullable Path arquivoWav) {
+      Playwright playwright,
+      boolean audioSimulado,
+      boolean webglDeterministico,
+      @Nullable Path arquivoWav) {
     BrowserType tipo =
         switch (NOME) {
           case "chromium" -> playwright.chromium();
@@ -57,6 +74,9 @@ final class Navegador {
                   "navegador desconhecido: '" + NOME + "' (use chromium, firefox ou webkit)");
         };
     BrowserType.LaunchOptions opcoes = new BrowserType.LaunchOptions().setHeadless(true);
+    if (webglDeterministico && "chromium".equals(NOME)) {
+      opcoes.setArgs(FLAGS_SWIFTSHADER);
+    }
     if (audioSimulado) {
       switch (NOME) {
         case "chromium" -> {
