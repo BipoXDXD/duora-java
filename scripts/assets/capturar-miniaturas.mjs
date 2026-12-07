@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -154,145 +154,136 @@ function htmlPoster() {
   <meta charset="utf-8" />
   <style>
     html, body { margin: 0; padding: 0; overflow: hidden; background: #0e1422; }
-    canvas { display: block; width: 1280px; height: 720px; }
+    #palco { position: relative; width: 1280px; height: 720px; }
+    #canvas { display: block; width: 1280px; height: 720px; }
   </style>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "/__three/build/three.module.js",
-        "three/addons/": "/__three/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
-  <canvas id="palco" width="1280" height="720"></canvas>
+  <div id="palco"><canvas id="canvas" width="1280" height="720"></canvas></div>
   <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { lerCenario } from '/src/cenario/ler.ts';
+    import { criarMotor3D } from '/src/motor3d/criarMotor3D.ts';
 
     const params = new URLSearchParams(location.search);
-    const cenario = params.get('cenario') || 'terraco';
+    const cenarioId = params.get('cenario') || 'terraco';
     const estado = params.get('estado') === 'noite' ? 'noite' : 'crepusculo';
-    const canvas = document.getElementById('palco');
+    const palco = document.getElementById('palco');
+    const canvas = document.getElementById('canvas');
 
     try {
-      const resp = await fetch(\`/assets/cenarios/\${cenario}/cena/cena3d.json\`);
-      if (!resp.ok) throw new Error(\`cena3d.json HTTP \${resp.status}\`);
-      const cfg = await resp.json();
+      const [respCenario, respCena3d] = await Promise.all([
+        fetch(\`/assets/cenarios/\${cenarioId}/cenario.json\`),
+        fetch(\`/assets/cenarios/\${cenarioId}/cena/cena3d.json\`),
+      ]);
+      if (!respCenario.ok) throw new Error(\`cenario.json HTTP \${respCenario.status}\`);
+      if (!respCena3d.ok) throw new Error(\`cena3d.json HTTP \${respCena3d.status}\`);
 
-      const renderer = new THREE.WebGLRenderer({
+      const [dadosCenario, dadosCena3d] = await Promise.all([respCenario.json(), respCena3d.json()]);
+      const cenarioFront = lerCenario(dadosCenario, dadosCena3d, cenarioId);
+
+      let posicoesProjetadas = null;
+      window.__motorPoster = criarMotor3D({
         canvas,
-        antialias: true,
-        preserveDrawingBuffer: true,
+        conteiner: palco,
+        cenario: cenarioFront,
+        momentoInicial: estado,
+        ladoEventoInicial: null,
+        movimentoReduzido: () => true,
+        aoProjetar: (pos) => {
+          posicoesProjetadas = pos;
+        },
+        aoEventoPeriodico: () => {},
+        aoFicarPronto: () => {
+          requestAnimationFrame(() => {
+            window.__PROJECAO_FALLBACK = posicoesProjetadas;
+            window.__CAPTURA_PRONTA = true;
+          });
+        },
       });
-      renderer.setPixelRatio(1);
-      renderer.setSize(1280, 720, false);
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = estado === 'noite' ? 0.95 : 1.15;
-
-      const scene = new THREE.Scene();
-      const fundo =
-        cenario === 'praia'
-          ? estado === 'noite'
-            ? 0x101c30
-            : 0xd27a56
-          : estado === 'noite'
-            ? 0x0f172a
-            : 0x3a2d4c;
-      scene.background = new THREE.Color(fundo);
-      scene.fog = new THREE.FogExp2(fundo, 0.025);
-
-      const corChao = cenario === 'praia' ? 0xc2a57a : 0x3b3542;
-      const piso = new THREE.Mesh(
-        new THREE.CircleGeometry(14, 48),
-        new THREE.MeshStandardMaterial({ color: corChao, roughness: 0.92 }),
-      );
-      piso.rotation.x = -Math.PI / 2;
-      scene.add(piso);
-
-      const hemi = new THREE.HemisphereLight(
-        estado === 'noite' ? 0x6f8bc8 : 0xffcba4,
-        0x1d1b26,
-        estado === 'noite' ? 0.9 : 1.35,
-      );
-      scene.add(hemi);
-
-      const sol = new THREE.DirectionalLight(
-        estado === 'noite' ? 0x99b8ff : 0xffb37a,
-        estado === 'noite' ? 1.1 : 2.1,
-      );
-      sol.position.set(4, 6.5, 4);
-      scene.add(sol);
-
-      const camCfg = cfg.camera.desktop;
-      const camera = new THREE.PerspectiveCamera(camCfg.fov, 1280 / 720, 0.1, 100);
-      camera.position.set(...camCfg.pos);
-      camera.lookAt(...camCfg.alvo);
-
-      const loader = new GLTFLoader();
-      const nomesProps = Object.keys(cfg.props);
-      const nomesLugares = Object.keys(cfg.lugares);
-      await Promise.all(
-        nomesLugares.slice(0, nomesProps.length).map(async (lugar, indice) => {
-          const propId = nomesProps[indice];
-          const prop = cfg.props[propId];
-          const pos = cfg.lugares[lugar].pos;
-          const gltf = await loader.loadAsync(\`/assets/cenarios/\${cenario}/modelos/\${prop.modelo}.glb\`);
-          const obj = gltf.scene;
-          obj.position.set(...pos);
-          obj.scale.setScalar(prop.escala);
-          obj.rotation.y = prop.rotacaoPorLugar?.[lugar] ?? prop.rotacaoY ?? 0;
-          scene.add(obj);
-        }),
-      );
-
-      renderer.render(scene, camera);
-      window.__CAPTURA_PRONTA = true;
     } catch (erro) {
-      window.__CAPTURA_ERRO = String(erro);
+      window.__CAPTURA_ERRO = erro instanceof Error ? erro.message : String(erro);
     }
   </script>
 </body>
 </html>`;
 }
 
-function criarServidorEphemero() {
-  const servidor = createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (url.pathname === '/__captura/miniatura.html') {
-      res.writeHead(200, { 'Content-Type': MIME['.html'] });
-      res.end(htmlMiniatura());
-      return;
-    }
-    if (url.pathname === '/__captura/poster.html') {
-      res.writeHead(200, { 'Content-Type': MIME['.html'] });
-      res.end(htmlPoster());
-      return;
-    }
+async function criarServidorEphemero(comPosters) {
+  let vite = null;
+  if (comPosters) {
+    const { createServer: criarVite } = await import(pathToFileURL(exigirFront.resolve('vite')).href);
+    vite = await criarVite({
+      root: join(RAIZ_REPO, 'frontend'),
+      logLevel: 'silent',
+      server: { middlewareMode: true, hmr: false },
+      appType: 'custom',
+    });
+  }
 
-    const baseDir = url.pathname.startsWith('/__three/') ? DIR_THREE : DIR_STATIC;
-    const rel = url.pathname.startsWith('/__three/')
-      ? url.pathname.slice('/__three/'.length)
-      : url.pathname.replace(/^\/+/, '');
+  const servidor = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (url.pathname === '/api/metricas/cena') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      if (url.pathname === '/__captura/miniatura.html') {
+        res.writeHead(200, { 'Content-Type': MIME['.html'] });
+        res.end(htmlMiniatura());
+        return;
+      }
+      if (url.pathname === '/__captura/poster.html') {
+        if (!vite) {
+          res.writeHead(500);
+          res.end('Vite indisponivel');
+          return;
+        }
+        const htmlTransformado = await vite.transformIndexHtml(url.pathname + url.search, htmlPoster());
+        res.writeHead(200, { 'Content-Type': MIME['.html'] });
+        res.end(htmlTransformado);
+        return;
+      }
 
-    const alvo = resolve(baseDir, rel);
-    if (!alvo.startsWith(baseDir) || !existsSync(alvo) || !statSync(alvo).isFile()) {
+      if (url.pathname.startsWith('/__three/') || url.pathname.startsWith('/assets/')) {
+        const baseDir = url.pathname.startsWith('/__three/') ? DIR_THREE : DIR_STATIC;
+        const rel = url.pathname.startsWith('/__three/')
+          ? url.pathname.slice('/__three/'.length)
+          : url.pathname.replace(/^\/+/, '');
+
+        const alvo = resolve(baseDir, rel);
+        if ((alvo !== baseDir && !alvo.startsWith(`${baseDir}${sep}`)) || !existsSync(alvo) || !statSync(alvo).isFile()) {
+          res.writeHead(404);
+          res.end('Nao encontrado');
+          return;
+        }
+        const ext = extname(alvo).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream' });
+        res.end(readFileSync(alvo));
+        return;
+      }
+
+      if (vite) {
+        vite.middlewares(req, res, () => {
+          res.writeHead(404);
+          res.end('Nao encontrado');
+        });
+        return;
+      }
+
       res.writeHead(404);
       res.end('Nao encontrado');
-      return;
+    } catch (erro) {
+      res.writeHead(500);
+      res.end(String(erro));
     }
-    const ext = extname(alvo).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream' });
-    res.end(readFileSync(alvo));
   });
 
   return new Promise((resolvePromise, reject) => {
     servidor.on('error', reject);
     servidor.listen(0, '127.0.0.1', () => {
       const addr = servidor.address();
-      resolvePromise({ servidor, urlBase: `http://127.0.0.1:${addr.port}` });
+      resolvePromise({ servidor, vite, urlBase: `http://127.0.0.1:${addr.port}` });
     });
   });
 }
@@ -319,7 +310,7 @@ export async function capturarCenario({
   const pecas = peca ? [peca] : Object.keys(cena3d.props);
 
   const executavel = resolverExecutavelChromium();
-  const { servidor, urlBase } = await criarServidorEphemero();
+  const { servidor, vite, urlBase } = await criarServidorEphemero(!apenasMiniaturas);
   const browser = await chromium.launch({
     headless: true,
     ...(executavel ? { executablePath: executavel } : {}),
@@ -332,6 +323,7 @@ export async function capturarCenario({
   });
 
   const gerados = [];
+  let fallbackProjetado = null;
   try {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
@@ -367,6 +359,9 @@ export async function capturarCenario({
       for (const estado of ['crepusculo', 'noite']) {
         await page.goto(`${urlBase}/__captura/poster.html?cenario=${cenario}&estado=${estado}`);
         await esperarCapturaPronta(page, `poster ${cenario}/${estado}`);
+        if (!fallbackProjetado) {
+          fallbackProjetado = await page.evaluate(() => window.__PROJECAO_FALLBACK ?? null);
+        }
         const png = await page.locator('#palco').screenshot();
         const destino = join(dirPosters, `poster-${estado}.webp`);
         const webp = await sharp(png).webp({ quality: 88 }).toBuffer();
@@ -376,9 +371,12 @@ export async function capturarCenario({
     }
   } finally {
     await browser.close();
+    if (vite) {
+      await vite.close();
+    }
     await new Promise((r) => servidor.close(r));
   }
-  return gerados;
+  return { arquivos: gerados, fallbackProjetado };
 }
 
 async function executarCli() {
@@ -398,13 +396,13 @@ async function executarCli() {
     process.exit(2);
   }
 
-  const gerados = await capturarCenario({
+  const resultado = await capturarCenario({
     cenario: values.cenario,
     peca: values.peca,
     apenasMiniaturas: values['apenas-miniaturas'],
     apenasPosters: values['apenas-posters'],
   });
-  console.log(JSON.stringify({ cenario: values.cenario, arquivos: gerados }, null, 2));
+  console.log(JSON.stringify({ cenario: values.cenario, ...resultado }, null, 2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

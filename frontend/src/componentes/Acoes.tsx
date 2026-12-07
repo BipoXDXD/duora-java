@@ -44,7 +44,7 @@ export function Acoes({ visao, enviando, somLigado, acoes, aoAlternarSom }: Prop
         {textoPronto}
       </button>
       <p className="motivo m-0 text-texto-2 text-[0.875rem] min-h-[1.3em]" id="motivo" hidden={revelado}>
-        {textoMotivoConfirmacao(visao)}
+        {textoMotivoConfirmacao(visao, c)}
       </p>
       <BotaoSom somLigado={somLigado} aoAlternarSom={aoAlternarSom} />
     </div>

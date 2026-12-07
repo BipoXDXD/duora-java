@@ -9,7 +9,13 @@ import type { CenarioFront } from "../cenario/tipos";
 import { resumirConvite } from "../convite";
 import { ehToque as ehToqueDoDispositivo } from "../dispositivo";
 import { situacaoDoAjuste, textoDoPedido } from "../dominio/ajuste";
-import { type ErroComCodigo, mensagemDeErro, textoEncerrado, textoRecusaDoSinal } from "../dominio/mensagens";
+import {
+  aoLocalTexto,
+  type ErroComCodigo,
+  mensagemDeErro,
+  textoEncerrado,
+  textoRecusaDoSinal,
+} from "../dominio/mensagens";
 import { sinalDaMontagem, type Visao } from "../dominio/visao";
 import type { Aviso } from "./aviso";
 import { type Agendar, agendarComSetTimeout, DURACAO_DESTAQUE_MS, pecasQueMudaram } from "./destaques";
@@ -200,6 +206,26 @@ function exigirVisao(resposta: Resposta): Visao {
   return resposta.visao;
 }
 
+const ORDEM_FASE: Record<Visao["fase"], number> = {
+  AGUARDANDO_PAR: 0,
+  MONTANDO: 1,
+  REVELADO: 2,
+};
+
+/**
+ * Diz se `candidata` representa um estado anterior a `atual` dentro do mesmo encontro
+ * (respostas HTTP ou eventos SSE fora de ordem).
+ */
+function ehVisaoSuperada(candidata: Visao, atual: Visao, acao?: Acao): boolean {
+  if (candidata.versao !== atual.versao) {
+    return candidata.versao < atual.versao;
+  }
+  if (ORDEM_FASE[candidata.fase] !== ORDEM_FASE[atual.fase]) {
+    return ORDEM_FASE[candidata.fase] < ORDEM_FASE[atual.fase];
+  }
+  return acao === "pronto" && candidata.fase === "REVELADO" && candidata.ajuste === null && atual.ajuste !== null;
+}
+
 export function criarSessao({
   api,
   acesso = "legado",
@@ -256,8 +282,13 @@ export function criarSessao({
   };
 
   let semConexao = false;
+  let eventosRecebidos = 0;
   const polling = criarPolling(api, {
     aoReceber: (visao) => {
+      eventosRecebidos += 1;
+      if (estado.visao !== null && ehVisaoSuperada(visao, estado.visao)) {
+        return;
+      }
       // Com o próprio ajuste em voo, a mudança que o polling traz antes da resposta é desta pessoa:
       // o texto da ação a anuncia, e não "Bruno aceitou" ou "Bruno cancelou o pedido".
       aplicarVisao(visao, estado.enviando === "ajustar" || estado.enviando === "recusar-ajuste");
@@ -444,7 +475,8 @@ export function criarSessao({
     if (visao === null) {
       return "";
     }
-    const volta = visao.parceiro ? `De volta ao terraço com ${visao.parceiro.nome}.` : "De volta ao terraço.";
+    const destino = aoLocalTexto(cenarioAtual);
+    const volta = visao.parceiro ? `De volta ${destino} com ${visao.parceiro.nome}.` : `De volta ${destino}.`;
     const mudou = antes ? novidade(cenarioAtual, antes, visao, false) : null;
     return mudou ? `${volta} ${mudou}` : volta;
   }
@@ -697,6 +729,7 @@ export function criarSessao({
       return;
     }
     const minhaEpoca = epoca;
+    const recebidosAntes = eventosRecebidos;
     estado.enviando = acao;
     aviso.avisar("");
     publicar();
@@ -710,8 +743,14 @@ export function criarSessao({
         aoReceberSemVisao();
         return;
       }
-      polling.aceitar(resposta.etag);
       const nova = exigirVisao(resposta);
+      const atual = estado.visao;
+      if (eventosRecebidos > recebidosAntes && atual !== null && ehVisaoSuperada(nova, atual, acao)) {
+        estado.enviando = null;
+        publicar();
+        return;
+      }
+      polling.aceitar(resposta.etag);
       const mensagem = aoAceitar(nova);
       estado.enviando = null;
       aplicarVisao(nova, true);
@@ -764,8 +803,14 @@ export function criarSessao({
     aviso.avisar(recusa.texto(erro, estado.visao ?? visaoAntes), "erro");
   }
 
-  const RECUSA_DO_SINAL: ReacaoARecusa = { focar: focarAposRecusaDoSinal, texto: textoRecusaDoSinal };
-  const RECUSA_DA_PECA: ReacaoARecusa = { focar: focarAposRecusa, texto: mensagemDeErro };
+  const RECUSA_DO_SINAL: ReacaoARecusa = {
+    focar: focarAposRecusaDoSinal,
+    texto: (erro, v) => textoRecusaDoSinal(erro, v, cenarioAtual),
+  };
+  const RECUSA_DA_PECA: ReacaoARecusa = {
+    focar: focarAposRecusa,
+    texto: (erro, v) => mensagemDeErro(erro, v, cenarioAtual),
+  };
 
   /** Com destinos de sobra, a sugestão continua e o foco vai ao primeiro; senão, volta à peça. */
   function focarAposRecusaDoSinal(visao: Visao, peca: string): void {
@@ -805,7 +850,9 @@ export function criarSessao({
       const visao = exigirVisao(resposta);
       comecarSessao(visao, resposta.etag);
       if (conviteEmMaos) {
-        aviso.avisar(`Você entrou no terraço de ${visao.parceiro?.nome ?? "seu par"}.`);
+        aviso.avisar(
+          `Você entrou no ${cenarioAtual.id === "praia" ? "encontro na praia" : "terraço"} de ${visao.parceiro?.nome ?? "seu par"}.`,
+        );
       }
     } catch (erro) {
       estado.enviando = null;
@@ -899,7 +946,7 @@ export function criarSessao({
         estado.enviando = null;
         publicar();
         polling.iniciar();
-        aviso.avisar(mensagemDeErro(comoErroComCodigo(erro), estado.visao), "erro");
+        aviso.avisar(mensagemDeErro(comoErroComCodigo(erro), estado.visao, cenarioAtual), "erro");
         return;
       }
     }

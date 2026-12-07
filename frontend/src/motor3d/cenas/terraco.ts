@@ -381,9 +381,9 @@ export function criarCenaTerraco(
     solCrepusculo: new THREE.Color(0xf2bd70),
     solNoite: new THREE.Color(0x88b2e6),
     intensidadeCeuCrepusculo: 0.95,
-    intensidadeCeuNoite: 0.52,
+    intensidadeCeuNoite: 0.78,
     intensidadeSolCrepusculo: 1.75,
-    intensidadeSolNoite: 0.82,
+    intensidadeSolNoite: 1.05,
     posicaoSol: [4.2, 7.2, 4.8],
   });
 

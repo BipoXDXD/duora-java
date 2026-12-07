@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
+import cenarioPraiaJson from "../../../src/main/resources/static/assets/cenarios/praia/cenario.json?raw";
+import cenaPraiaJson from "../../../src/main/resources/static/assets/cenarios/praia/cena/cena3d.json?raw";
+import { lerCenario } from "../cenario/ler";
 import type { Visao, VisaoAbertura } from "../dominio/visao";
 import { cenarioDoTerraco } from "../teste/cenarioDoTerraco";
 import { instrucao, novidade, textoSinalEnviado, textoSinalRecebido } from "./novidade";
 
 const CENARIO = cenarioDoTerraco();
+const PRAIA = lerCenario(JSON.parse(cenarioPraiaJson) as unknown, JSON.parse(cenaPraiaJson) as unknown, "praia");
 
 const BRUNO = { assento: "B", nome: "Bruno", conectado: true } as const;
 
@@ -300,5 +304,23 @@ describe("textos do sinal sem parceiro na visão", () => {
     expect(
       textoSinalRecebido(CENARIO, visao({ parceiro: null }), { peca: "lanterna", deAssento: "B", lugar: "R1" }),
     ).toBe("A outra pessoa sugeriu mover a lanterna: fundo, à direita.");
+  });
+});
+
+describe("praia: copy especifica do cenario", () => {
+  it("anuncia tochas e entrada na praia na abertura e montagem", () => {
+    const antesAbertura = visao({ abertura: { ...ABERTURA_ATIVA, outroTocou: true } });
+    const acesa = visao({ abertura: { ativa: false, voceTocou: true, outroTocou: true, acesa: true } });
+    expect(novidade(PRAIA, antesAbertura, acesa, false)).toBe("As tochas acenderam.");
+
+    const antesPar = visao({ fase: "AGUARDANDO_PAR", parceiro: null });
+    expect(novidade(PRAIA, antesPar, visao({ abertura: ABERTURA_ATIVA }), false)).toBe("Bruno entrou na praia.");
+    expect(novidade(PRAIA, antesPar, visao(), false)).toBe("Bruno entrou na praia. Escolham as primeiras peças.");
+  });
+
+  it("instrui a escolher um lugar na praia quando nao ha pecas", () => {
+    expect(instrucao(PRAIA, visao(), { selecionada: null, enviando: null })).toBe(
+      "Escolha uma das suas peças e depois um lugar na praia.",
+    );
   });
 });

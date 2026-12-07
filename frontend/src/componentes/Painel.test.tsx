@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -163,7 +163,7 @@ describe("Painel", () => {
   });
 
   it("fora da montagem o botão de som continua na página, oculto e com o estado do som", () => {
-    const { container } = render(
+    const { container } = renderComCenario(
       <Painel
         estado={ENCERRADO}
         refAviso={createRef()}

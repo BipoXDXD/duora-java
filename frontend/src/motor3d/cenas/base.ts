@@ -147,7 +147,7 @@ export function criarGerenciadorProps(
 
   let destruido = false;
   let geracaoVisao = 0;
-  const instancias = new Map<string, THREE.Object3D>();
+  const instancias = new Map<string, { assinatura: string; objeto: THREE.Object3D }>();
   const pecasColocadas = new Map<string, Posicao3D>();
   let aberturaAtiva = false;
   let aberturaAcesa = false;
@@ -158,12 +158,23 @@ export function criarGerenciadorProps(
   const posAberturaA = aberturaCfg ? (cenario.geometria.lugares[aberturaCfg.lugares.A]?.pos ?? null) : null;
   const posAberturaB = aberturaCfg ? (cenario.geometria.lugares[aberturaCfg.lugares.B]?.pos ?? null) : null;
 
-  function limparProps(): void {
-    for (const obj of instancias.values()) {
-      grupoProps.remove(obj);
+  /**
+   * Clones vindos de `carregador` compartilham geometry/material/texture com o cache e são
+   * liberados uma única vez em `carregador.destruir()`. Só boxes de fallback locais pertencem
+   * a este gerenciador e podem ser descartados aqui.
+   */
+  function removerInstancia(chave: string, obj: THREE.Object3D): void {
+    grupoProps.remove(obj);
+    if (obj.userData.fallbackLocal === true) {
       disposeObjeto3D(obj);
     }
-    instancias.clear();
+    instancias.delete(chave);
+  }
+
+  function limparProps(): void {
+    for (const [chave, { objeto }] of [...instancias.entries()]) {
+      removerInstancia(chave, objeto);
+    }
   }
 
   async function montarProp(
@@ -172,6 +183,7 @@ export function criarGerenciadorProps(
     lugarId: string,
     escala: number,
     rotacaoY: number,
+    assinatura: string,
     geracao: number,
   ): Promise<void> {
     const lugar = cenario.geometria.lugares[lugarId];
@@ -180,17 +192,25 @@ export function criarGerenciadorProps(
     }
     const carregado = await carregador.carregar(cenario.urlModelo(modeloNome));
     if (destruido || geracao !== geracaoVisao) {
-      if (carregado) {
-        disposeObjeto3D(carregado);
-      }
       return;
     }
-    const objeto =
-      carregado ??
-      new THREE.Mesh(
+    const existente = instancias.get(chave);
+    if (existente) {
+      if (existente.assinatura === assinatura) {
+        return;
+      }
+      removerInstancia(chave, existente.objeto);
+    }
+    let objeto: THREE.Object3D;
+    if (carregado) {
+      objeto = carregado;
+    } else {
+      objeto = new THREE.Mesh(
         new THREE.BoxGeometry(0.55, 0.7, 0.55),
         new THREE.MeshStandardMaterial({ color: 0xe6c88a, roughness: 0.6 }),
       );
+      objeto.userData.fallbackLocal = true;
+    }
     objeto.name = `prop-${chave}`;
     objeto.traverse((filho) => {
       if (filho instanceof THREE.Mesh) {
@@ -201,7 +221,7 @@ export function criarGerenciadorProps(
     objeto.position.set(lugar.pos[0], lugar.pos[1], lugar.pos[2]);
     objeto.scale.setScalar(escala);
     objeto.rotation.y = rotacaoY;
-    instancias.set(chave, objeto);
+    instancias.set(chave, { assinatura, objeto });
     grupoProps.add(objeto);
     solicitarRender();
   }
@@ -210,7 +230,6 @@ export function criarGerenciadorProps(
     atualizarVisao(visao) {
       geracaoVisao += 1;
       const geracao = geracaoVisao;
-      limparProps();
       pecasColocadas.clear();
       aberturaAtiva = false;
       aberturaAcesa = false;
@@ -218,8 +237,29 @@ export function criarGerenciadorProps(
       aberturaTocadaB = false;
 
       if (visao === null || visao.fase === "AGUARDANDO_PAR") {
+        limparProps();
         return;
       }
+
+      interface PropDesejado {
+        chave: string;
+        modeloNome: string;
+        lugarId: string;
+        escala: number;
+        rotacaoY: number;
+        assinatura: string;
+      }
+      const desejadas = new Map<string, PropDesejado>();
+      const registrar = (chave: string, modeloNome: string, lugarId: string, escala: number, rotacaoY: number) => {
+        desejadas.set(chave, {
+          chave,
+          modeloNome,
+          lugarId,
+          escala,
+          rotacaoY,
+          assinatura: `${modeloNome}|${lugarId}|${String(escala)}|${String(rotacaoY)}`,
+        });
+      };
 
       const estadoAbertura = visao.abertura;
       if (
@@ -235,8 +275,8 @@ export function criarGerenciadorProps(
         aberturaTocadaB = voceA ? estadoAbertura.outroTocou : estadoAbertura.voceTocou;
         const propAbertura = cenario.geometria.props[aberturaCfg.modelo];
         const rot = propAbertura?.rotacaoY ?? 0;
-        void montarProp("abertura-A", aberturaCfg.modelo, aberturaCfg.lugares.A, aberturaCfg.escala, rot, geracao);
-        void montarProp("abertura-B", aberturaCfg.modelo, aberturaCfg.lugares.B, aberturaCfg.escala, rot, geracao);
+        registrar("abertura-A", aberturaCfg.modelo, aberturaCfg.lugares.A, aberturaCfg.escala, rot);
+        registrar("abertura-B", aberturaCfg.modelo, aberturaCfg.lugares.B, aberturaCfg.escala, rot);
       }
 
       for (const p of visao.pecas) {
@@ -250,7 +290,30 @@ export function criarGerenciadorProps(
         }
         pecasColocadas.set(p.peca, lugar.pos);
         const rot = prop.rotacaoPorLugar?.[p.lugar] ?? prop.rotacaoY;
-        void montarProp(`peca-${p.peca}`, prop.modelo, p.lugar, prop.escala, rot, geracao);
+        registrar(`peca-${p.peca}`, prop.modelo, p.lugar, prop.escala, rot);
+      }
+
+      for (const [chave, atual] of [...instancias.entries()]) {
+        const alvo = desejadas.get(chave);
+        if (!alvo || alvo.assinatura !== atual.assinatura) {
+          removerInstancia(chave, atual.objeto);
+        }
+      }
+
+      for (const alvo of desejadas.values()) {
+        const atual = instancias.get(alvo.chave);
+        if (atual && atual.assinatura === alvo.assinatura) {
+          continue;
+        }
+        void montarProp(
+          alvo.chave,
+          alvo.modeloNome,
+          alvo.lugarId,
+          alvo.escala,
+          alvo.rotacaoY,
+          alvo.assinatura,
+          geracao,
+        );
       }
     },
     estado() {

@@ -48,8 +48,8 @@ const EsquemaGeometria3D = v.strictObject({
     }),
   ),
   posters: v.strictObject({
-    crepusculo: v.string(),
-    noite: v.string(),
+    crepusculo: v.pipe(v.string(), v.regex(/^posters\/[a-z0-9-]+\.webp$/)),
+    noite: v.pipe(v.string(), v.regex(/^posters\/[a-z0-9-]+\.webp$/)),
   }),
 });
 

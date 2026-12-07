@@ -229,13 +229,16 @@ export function Cena({
     const devolverFoco = lembrarFoco([elemento(refPecas), elemento(refLugares)]);
     if (visao === null || visao.fase === "AGUARDANDO_PAR") {
       atual.limpar();
-      motor.current?.atualizarVisao(null, { selecionada, sugerindo, destaques });
     } else {
       atual.desenhar(visao, { selecionada, sugerindo, destaques });
-      motor.current?.atualizarVisao(visao, { selecionada, sugerindo, destaques });
     }
     devolverFoco();
   }, [cenario, visao, selecionada, sugerindo, destaques]);
+
+  useLayoutEffect(() => {
+    const visaoCena = visao === null || visao.fase === "AGUARDANDO_PAR" ? null : visao;
+    motor.current?.atualizarVisao(visaoCena, estadoAtualRef.current.marcas);
+  }, [cenario, visao]);
 
   useLayoutEffect(() => {
     elemento(refPalco).dataset.enviando = String(enviando);

@@ -89,11 +89,12 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
 
       void main() {
         vUv = uv;
+        float fatorBeira = 1.0 - uv.y;
         vec3 p = position;
         float onda1 = sin(p.x * 0.42 + uTempo * 1.15) * cos(p.z * 0.55 + uTempo * 0.85) * 0.06;
         float onda2 = sin(p.x * 1.1 - uTempo * 0.9 + p.z * 0.7) * 0.025;
         float ladoMatch = smoothstep(-0.2, 0.8, p.x * uLadoOnda * 0.14);
-        float crista = sin(clamp(uOndaProgresso, 0.0, 1.0) * 3.14159265) * ladoMatch * exp(-abs(vUv.y - 0.86) * 18.0) * 0.12;
+        float crista = sin(clamp(uOndaProgresso, 0.0, 1.0) * 3.14159265) * ladoMatch * exp(-abs(fatorBeira - 0.86) * 18.0) * 0.12;
         p.y += onda1 + onda2 + crista;
         vec4 mundo = modelMatrix * vec4(p, 1.0);
         vMundo = mundo.xyz;
@@ -114,7 +115,8 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
         vec3 fundoNoite = vec3(0.032, 0.088, 0.195);
         vec3 rasoNoite = vec3(0.075, 0.175, 0.305);
 
-        float pertoDaBeira = smoothstep(0.15, 0.96, vUv.y);
+        float fatorBeira = 1.0 - vUv.y;
+        float pertoDaBeira = smoothstep(0.15, 0.96, fatorBeira);
         vec3 corCrep = mix(fundoCrep, rasoCrep, pertoDaBeira);
         vec3 corNoite = mix(fundoNoite, rasoNoite, pertoDaBeira);
         vec3 base = mix(corCrep, corNoite, uMistura);
@@ -129,9 +131,9 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
         vec3 brilhoSol = mix(vec3(1.0, 0.68, 0.36), vec3(0.58, 0.46, 0.78), uMistura);
         base += brilhoSol * trilhaSol * cintilar * mix(0.45, 0.18, uMistura);
 
-        // Espuma suave na linha da maré
+        // Espuma suave na linha da maré (+Z)
         float linhaEspuma = sin(vMundo.x * 0.7 + uTempo * 1.1) * 0.015;
-        float espuma = smoothstep(0.91 + linhaEspuma, 0.985 + linhaEspuma, vUv.y);
+        float espuma = smoothstep(0.91 + linhaEspuma, 0.985 + linhaEspuma, fatorBeira);
         vec3 corEspuma = mix(vec3(0.96, 0.89, 0.79), vec3(0.68, 0.78, 0.92), uMistura);
         base = mix(base, corEspuma, espuma * 0.65);
 
@@ -139,15 +141,15 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
         if (abs(uLadoOnda) > 0.5 && uOndaProgresso > 0.001) {
           float mascaraLado = smoothstep(0.0, 4.5, vMundo.x * uLadoOnda);
           float frenteOnda = mix(0.68, 0.96, uOndaProgresso);
-          float faixa = exp(-abs(vUv.y - frenteOnda) * 32.0);
+          float faixa = exp(-abs(fatorBeira - frenteOnda) * 32.0);
           float pulso = sin(clamp(uOndaProgresso, 0.0, 1.0) * 3.14159265);
           vec3 luzOnda = vec3(0.68, 0.90, 1.0);
           base += luzOnda * faixa * mascaraLado * pulso * 0.72;
         }
 
-        // Névoa suave fundindo o horizonte do mar ao céu
+        // Névoa suave fundindo o horizonte distante (-Z) ao céu
         vec3 corHorizonteCeu = mix(vec3(0.955, 0.565, 0.345), vec3(0.325, 0.195, 0.355), uMistura);
-        float neblinaHorizonte = smoothstep(0.0, 0.24, vUv.y);
+        float neblinaHorizonte = smoothstep(0.0, 0.24, fatorBeira);
         base = mix(corHorizonteCeu, base, neblinaHorizonte);
 
         gl_FragColor = vec4(base, 1.0);
@@ -238,8 +240,8 @@ function criarDiscoSolar(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial }
         float d = length(p);
         float disco = smoothstep(0.36, 0.31, d);
         float halo = exp(-d * 3.2) * 0.45;
-        vec3 cor = mix(vec3(1.0, 0.82, 0.52), vec3(0.96, 0.48, 0.34), uMistura);
-        float visibilidade = mix(0.92, 0.14, uMistura);
+        vec3 cor = mix(vec3(1.0, 0.86, 0.56), vec3(0.98, 0.48, 0.28), uMistura);
+        float visibilidade = mix(0.95, 0.0, smoothstep(0.25, 0.85, uMistura));
         gl_FragColor = vec4(cor, (disco + halo) * visibilidade);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

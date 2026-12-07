@@ -99,6 +99,10 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     renderer.setSize(largura, altura, false);
   }
 
+  /**
+   * As elipses `.lugar` e os botões `.peca` ancoram na base no piso (`y = 0`); `alturaAncora` em
+   * `cena3d.json` descreve a altura de referência do prop na documentação do cenário.
+   */
   function emitirProjecao(): void {
     const mapa: Record<string, Ponto> = {};
     for (const [id, lugar] of Object.entries(cenario.geometria.lugares)) {
@@ -167,6 +171,9 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   }
 
   const observador = new ResizeObserver(() => {
+    if (destruido || contextoPerdido) {
+      return;
+    }
     atualizarCamera();
     emitirProjecao();
     renderizarFrame();

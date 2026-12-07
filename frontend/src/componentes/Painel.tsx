@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { useCenario } from "../cenario/contexto";
 import type { Visao } from "../dominio/visao";
 import { naoAlcancavel } from "../sessao/naoAlcancavel";
 import type { AcoesDaSessao } from "../sessao/sessao";
@@ -149,11 +150,12 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
 
 /** No celular a ordem muda (deitado, o painel rola sozinho, ao lado da cena): par e aviso, instrução, a tela (ou as peças), o resultado, o que falta e as ações. */
 export function Painel({ refAviso, mostrarCabecalho = true, ...props }: PropsPainel) {
+  const c = useCenario();
   const { visaoDoPar, instrucao, conteudo } = telaDaVez(props);
   return (
     <main
       className={`${CLASSES_DO_PAINEL} overflow-y-auto celular:overflow-visible celular-deitado:overflow-y-auto`}
-      aria-label="Painel do terraço"
+      aria-label={c.id === "praia" ? "Painel da praia" : "Painel do terraço"}
     >
       {/* O status logo abaixo dos nomes: o que o outro fez aparece onde se olha para saber dele. */}
       <div className="par-e-aviso grid gap-(--e-2) celular:order-0 celular-deitado:order-0">

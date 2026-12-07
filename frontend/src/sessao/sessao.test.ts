@@ -306,6 +306,57 @@ describe("criarSessao", () => {
 
       expect(sessao.obter()).toMatchObject({ enviando: "recusar-ajuste" });
     });
+
+    it("respostaAtrasadaDoProntoNaoApagaPedidoDeAjusteQueJaChegouPeloPolling", async () => {
+      const pronto = adiada();
+      const prontaParaConfirmar = visao({
+        versao: 3,
+        prontos: { voce: false, parceiro: true },
+        confirmacao: { podeConfirmar: true, faltam: 0 },
+      });
+      const { sessao, doPolling, polling, aviso } = naSala(prontaParaConfirmar, {
+        api: { marcarPronto: vi.fn(() => pronto.promessa) },
+      });
+
+      const envio = sessao.confirmar();
+      doPolling().aoReceber(noite(null));
+      doPolling().aoReceber(noite({ deAssento: "B" }));
+      expect(aviso.avisar).toHaveBeenLastCalledWith("Bruno quer ajustar a composição.");
+
+      pronto.resolver(resposta(noite(null), '"velho"'));
+      await envio;
+
+      const retrato = sessao.obter();
+      expect(retrato.enviando).toBeNull();
+      expect(retrato.tela).toBe("montagem");
+      if (retrato.tela === "montagem") {
+        expect(retrato.visao.ajuste).toEqual({ deAssento: "B" });
+      }
+      expect(polling.aceitar).not.toHaveBeenCalledWith('"velho"');
+      expect(aviso.avisar).toHaveBeenLastCalledWith("Bruno quer ajustar a composição.");
+    });
+
+    it("respostaAtrasadaDeMutacaoNaoRegrideParaVersaoAnteriorRecebidaPeloPolling", async () => {
+      const movimento = adiada();
+      const { sessao, doPolling, polling } = naSala(visao({ versao: 3 }), {
+        api: { moverPeca: vi.fn(() => movimento.promessa) },
+      });
+      await sessao.escolherPeca("telescopio", true);
+
+      const envio = sessao.escolherLugar("C1", null);
+      doPolling().aoReceber(visao({ versao: 5 }));
+
+      movimento.resolver(resposta(visao({ versao: 4 }), '"v4"'));
+      await envio;
+
+      const retrato = sessao.obter();
+      expect(retrato.enviando).toBeNull();
+      expect(retrato.tela).toBe("montagem");
+      if (retrato.tela === "montagem") {
+        expect(retrato.visao.versao).toBe(5);
+      }
+      expect(polling.aceitar).not.toHaveBeenCalledWith('"v4"');
+    });
   });
 
   it("toqueRecusadoPelaAberturaAvisaParaEsperar", async () => {
