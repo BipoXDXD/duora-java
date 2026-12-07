@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
@@ -515,13 +516,15 @@ class EvidenciaDeMensagemConexaoTest extends BancoDeTeste {
   }
 
   @Test
-  void resolvidaLegadaSemDataConhecidaNaoExpira() throws Exception {
+  void descartadaSemDataResolvidaERecusadaPelaConstraint() throws Exception {
     ContaDeTeste ana = contas.criarAtiva();
     ContaDeTeste bia = contas.criarAtiva();
     UUID denuncia = denunciar(ana, mensagem(conectar(ana, bia), bia, "legada"));
-    jdbc.sql("update denuncia set situacao = 'DESCARTADA' where id = :id")
-        .param("id", denuncia)
-        .update();
+    assertThatThrownBy(() ->
+            jdbc.sql("update denuncia set situacao = 'DESCARTADA' where id = :id")
+                .param("id", denuncia)
+                .update())
+        .isInstanceOf(DataIntegrityViolationException.class);
     relogio.avancar(Duration.ofDays(300));
     PoliticaDeRetencao politica = politica();
     assertThat(politica.tamanho()).isZero();
