@@ -26,6 +26,19 @@ Status: `PROVISÓRIO`, `Candidato a FINAL` (gerado, aguarda o aceite visual do d
 | `cenarios/terraco/miniaturas/{telescopio,banco,manta,radio,lanterna,garrafa}.webp` | Modelos `.glb` do `terraco` | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 128×128 WebP q88 (1,9–4,9 KB cada) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
 | `cenarios/terraco/posters/poster-{crepusculo,noite}.webp` | `terraco/cena/cena3d.json` + `.glb`s | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 1280×720 WebP q88 (13,7 KB / 7,7 KB) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
 
+### Exports 3D em tempo real — `praia` (WebGL2 / Three.js, 2026-12-07)
+
+| Export | Origem / Task ID | Ferramenta | Orçamento medido | Licença | Status |
+|---|---|---|---|---|---|
+| `cenarios/praia/modelos/cadeira.glb` | `source/modelos/praia-cadeira.glb` (img `141fccf838de489a9fceb4b9db953768`, 3D `47ddeaa8316c429bbb863890bbfa0d05`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.798 tris, 1 draw call, 256,2 KB (262.328 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/modelos/fogueira.glb` | `source/modelos/praia-fogueira.glb` (img `ea16514b35924e23b098f4b1b0a02072`, 3D `78ab9f3f75ae4792ad0de81b26f88b1d`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.798 tris, 1 draw call, 261,5 KB (267.752 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/modelos/guarda-sol.glb` | `source/modelos/praia-guarda-sol.glb` (v2, img `55a445825b81429998b307817e458843`, 3D `9ee876629c0d47b595d9e43856d410ec`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.800 tris, 1 draw call, 205,2 KB (210.084 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/modelos/violao.glb` | `source/modelos/praia-violao.glb` (v3, img `d039c6be08404bc2bdc818669511ff30`, 3D `932a216f9c114866aa63e1891d4b8a4c`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.796 tris, 1 draw call, 329,7 KB (337.640 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/modelos/cesta.glb` | `source/modelos/praia-cesta.glb` (img `85b453c0641143749544b886b384b39d`, 3D `fd6e4558b30e462e8cb302c252af638f`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 11.764 tris, 1 draw call, 565,6 KB (579.152 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/modelos/tocha.glb` | `source/modelos/praia-tocha.glb` (v2, img `133e306bb92e4c8386a21733bbbbb60c`, 3D `da1b9d04b3b14ec290f001f941e14880`) | `Hi3D v3.0 + gltf-transform` (`otimizar-glb.mjs`, `KHR_mesh_quantization`, WebP 1024×1024) | 10.798 tris, 1 draw call, 290,8 KB (297.744 B) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/miniaturas/{cadeira,fogueira,guarda-sol,violao,cesta,tocha}.webp` | Modelos `.glb` da `praia` | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 128×128 WebP q88 (1,7–6,0 KB cada) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+| `cenarios/praia/posters/poster-{crepusculo,noite}.webp` | `praia/cena/cena3d.json` + `.glb`s | `capturar-miniaturas.mjs` (Playwright headless + Three.js + sharp) | 1280×720 WebP q88 (13,0 KB / 8,7 KB) | CC BY 4.0 (gerado pelo autor no Hi3D) | Candidato a FINAL |
+
 ### Gerações Hi3D (pela assinatura/OAuth)
 
 | Asset | Tarefa de imagem (4 pts) | Tarefa 3D (45 pts) | Master local |
@@ -64,6 +77,17 @@ Gerado no ElevenLabs (flow `1v6oSiEKugInq7KOaP0r`, "Duora — Antes da primeira 
 | `cenarios/terraco/audio/radio-notas.mp3` (2,9 s, 192 kbps; 2026-11-22, cortado de 4 s para ficar abaixo de 3 s, WCAG 1.4.2, com aval do dono; fora do `assetsDoShell`: offline, falha em silêncio) | `brutos/radio-1.mp3` | `eleven_text_to_sound_v3` (4 s, prompt_influence 0,3; nó `qcXAVnGLeonKZqecO2wq`) | `BVbJgKOPqtoVSAGxa6ep` | −20 LUFS, corte em 2,9 s com fade de 0,6 s (`montar.sh`); licença CC BY 4.0 (gerado pelo autor no ElevenLabs); Candidato a FINAL |
 
 Custo: 20 gerações = ~5.025 créditos ElevenLabs (trilhas 4 × 1.125; ambiência 4 × 100; meteoro 4 × 5; revelação 4 × 13; notas do rádio 4 × 13,3 = 53, em 2026-11-22). Os brutos não escolhidos ficam fora do Git.
+
+### Áudio — `praia` (2026-12-07)
+
+Gerado no ElevenLabs (`eleven_text_to_sound_v3`, flow `buJOIuVI6TIfCZWKrXkK`), brutos baixados em `assets/source/audio/brutos/praia-*.mp3` (fora do Git) e normalizados localmente com `ffmpeg` (`-ar 48000 -b:a 192k`, `-20 LUFS`). Licença: `CC BY 4.0 (gerado pelo autor no ElevenLabs)`. Status: `Candidato a FINAL`.
+
+| Export | Bruto | Modelo | Geração | Orçamento medido / Tratamento |
+|---|---|---|---|---|
+| `cenarios/praia/audio/ambiente.mp3` | `brutos/praia-ambiente.mp3` | `eleven_text_to_sound_v3` | `Gd9RUrhQGzitIiPsIpHe` | 16,00 s (loop), 48 kHz, 192 kbps, 376,4 KB (385.389 B), −20,0 LUFS |
+| `cenarios/praia/audio/onda.mp3` | `brutos/praia-onda.mp3` | `eleven_text_to_sound_v3` | `gCpPWI3FLInvx1614E7A` | 3,00 s, 48 kHz, 192 kbps, 71,5 KB (73.197 B), −20,0 LUFS, fade-in 0,05 s / fade-out 0,45 s |
+| `cenarios/praia/audio/revelacao.mp3` | `brutos/praia-revelacao.mp3` | `eleven_text_to_sound_v3` | `JHVQFbp62CNdq88I1cSP` | 3,48 s, 48 kHz, 192 kbps, 82,7 KB (84.717 B), −20,0 LUFS, fade-out 0,70 s |
+| `cenarios/praia/audio/violao-notas.mp3` | `brutos/praia-violao-notas.mp3` | `eleven_text_to_sound_v3` | `erpJQp6ZkXOwq7WwEMDE` | 2,48 s (`<= 2,9 s`, WCAG 1.4.2), 48 kHz, 192 kbps, 59,7 KB (61.101 B), −20,2 LUFS, fade-out 0,45 s |
 
 ## Fontes
 

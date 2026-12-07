@@ -7,26 +7,26 @@
     "parallaxMax": [0.18, 0.08]
   },
   "lugares": {
-    "C1": { "pos": [-1.25, 0, -0.4], "fallback": { "x": 0.408, "y": 0.555 } },
-    "C2": { "pos": [1.25, 0, -0.4], "fallback": { "x": 0.578, "y": 0.513 } },
-    "L1": { "pos": [-2.85, 0, -0.95], "fallback": { "x": 0.21, "y": 0.546 } },
-    "L2": { "pos": [-2.05, 0, 0.95], "fallback": { "x": 0.301, "y": 0.688 } },
-    "R1": { "pos": [2.85, 0, -0.95], "fallback": { "x": 0.731, "y": 0.417 } },
-    "R2": { "pos": [2.05, 0, 0.95], "fallback": { "x": 0.768, "y": 0.573 } }
+    "C1": { "pos": [-1.25, 0, -0.4], "fallback": { "x": 0.403, "y": 0.478 } },
+    "C2": { "pos": [1.25, 0, -0.4], "fallback": { "x": 0.595, "y": 0.526 } },
+    "L1": { "pos": [-2.85, 0, -0.95], "fallback": { "x": 0.285, "y": 0.369 } },
+    "L2": { "pos": [-2.05, 0, 0.95], "fallback": { "x": 0.32, "y": 0.575 } },
+    "R1": { "pos": [3.05, 0, -0.95], "fallback": { "x": 0.722, "y": 0.498 } },
+    "R2": { "pos": [2.05, 0, 0.95], "fallback": { "x": 0.683, "y": 0.54 } }
   },
   "props": {
     "cadeira": {
       "modelo": "cadeira",
-      "escala": 1.0,
+      "escala": 1.1,
       "rotacaoY": 3.1416,
       "alturaAncora": 0.9,
       "rotacaoPorLugar": { "C1": 2.9, "C2": -2.9 }
     },
-    "fogueira": { "modelo": "fogueira", "escala": 1.0, "rotacaoY": 0, "alturaAncora": 0.55 },
-    "guarda-sol": { "modelo": "guarda-sol", "escala": 1.0, "rotacaoY": 0.2, "alturaAncora": 1.35 },
-    "violao": { "modelo": "violao", "escala": 1.0, "rotacaoY": -0.35, "alturaAncora": 0.75 },
-    "cesta": { "modelo": "cesta", "escala": 1.0, "rotacaoY": 0, "alturaAncora": 0.55 },
-    "tocha": { "modelo": "tocha", "escala": 1.0, "rotacaoY": 0, "alturaAncora": 1.05 }
+    "fogueira": { "modelo": "fogueira", "escala": 1.15, "rotacaoY": 0, "alturaAncora": 0.52 },
+    "guarda-sol": { "modelo": "guarda-sol", "escala": 2.1, "rotacaoY": 0.2, "alturaAncora": 1.55 },
+    "violao": { "modelo": "violao", "escala": 0.95, "rotacaoY": -0.35, "alturaAncora": 0.8 },
+    "cesta": { "modelo": "cesta", "escala": 0.52, "rotacaoY": 0.3, "alturaAncora": 0.5 },
+    "tocha": { "modelo": "tocha", "escala": 1.15, "rotacaoY": 0, "alturaAncora": 1.0 }
   },
   "posters": {
     "crepusculo": "posters/poster-crepusculo.webp",
