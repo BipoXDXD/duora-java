@@ -133,8 +133,9 @@ class CicloDePareamentoTest extends BancoDeTeste {
     JsonNode deBia = ultimo(bia, "fila.pareado");
     assertThat(deAna.propertyNames()).containsExactlyInAnyOrder("encontroId", "cenario");
     assertThat(deAna.get("encontroId").asString()).isEqualTo(deBia.get("encontroId").asString());
-    assertThat(deAna.get("cenario").asString()).isEqualTo("terraco");
-    assertThat(deBia.get("cenario").asString()).isEqualTo("terraco");
+    String cenario = deAna.get("cenario").asString();
+    assertThat(cenario).isIn("terraco", "praia");
+    assertThat(deBia.get("cenario").asString()).isEqualTo(cenario);
     assertThat(cenariosJogados()).isEqualTo(2);
     assertThat(abertura.encontroAtivoDe(ana.id())).contains(deAna.get("encontroId").asString());
   }

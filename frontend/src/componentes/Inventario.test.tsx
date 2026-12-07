@@ -116,11 +116,11 @@ describe("Inventario", () => {
     expect(item(/^Rádio/)).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("a miniatura usa o sprite do crepúsculo na família menor", () => {
+  it("a miniatura usa o webp estático do cenário", () => {
     renderizar(MONTANDO);
 
     const miniatura = item(/^Telescópio/).querySelector("img.miniatura");
-    expect(miniatura).toHaveAttribute("src", "/assets/cenarios/terraco/cena/telescopio-esq-crepusculo-900.webp");
+    expect(miniatura).toHaveAttribute("src", "/assets/cenarios/terraco/miniaturas/telescopio.webp");
     expect(miniatura).toHaveAttribute("alt", "");
   });
 

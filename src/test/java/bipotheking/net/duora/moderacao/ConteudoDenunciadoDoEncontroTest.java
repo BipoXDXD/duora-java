@@ -77,7 +77,9 @@ class ConteudoDenunciadoDoEncontroTest extends BancoDeTeste {
 
     assertThat(capturado.disponivel()).isTrue();
     assertThat(capturado.contexto()).isEqualTo("Encontro");
-    assertThat(capturado.cenario()).contains("Terraço das Estrelas Cadentes");
+    assertThat(capturado.cenario())
+        .get()
+        .isIn("Terraço das Estrelas Cadentes", "Pôr do Sol na Praia");
     assertThat(capturado.itens()).hasSize(20);
     // Da mais nova (bia-25) para a mais antiga das 20 últimas (bia-6).
     assertThat(capturado.itens())

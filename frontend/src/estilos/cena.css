@@ -80,107 +80,44 @@
   aspect-ratio: var(--proporcao-palco);
 }
 
-.terraco {
+.canvas-3d {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  display: block;
+  border-radius: var(--raio);
+}
+
+.poster-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+  border-radius: var(--raio);
   pointer-events: none;
   user-select: none;
 }
 
-.terraco-noite,
-.peca .sprite-noite {
-  opacity: 0;
-  transition: opacity 2.4s ease-in-out;
-}
-
-.app[data-momento="noite"] .ceu::after,
-.app[data-momento="noite"] .terraco-noite,
-.app[data-momento="noite"] .peca .sprite-noite {
-  opacity: 1;
-}
-
-.app[data-momento="noite"] .estrelas {
-  opacity: 1;
-}
-
-.app[data-momento="noite"] .horizonte {
-  fill: #0d2133;
-}
-
-/* Céu pintado (Tripo, 16:9): o JS liga .ceu-pintado só se a imagem da noite carregar.
-   A pintura fica presa ao palco, como a silhueta SVG, para a linha dos prédios cair logo
-   acima do guarda-corpo em qualquer largura, numa escala em que a lua continua visível.
-   Acima e abaixo dela valem as cores medidas nas bordas da própria imagem (sem emenda). */
-.app {
-  --cidade-largura: 115%;
-  --cidade-esquerda: -7.5%;
-  --cidade-topo: -45.6%;
-}
-
-.cidade {
+.palco[data-modo-cena="fallback"] .canvas-3d,
+.palco[data-modo-cena="contexto_perdido"] .canvas-3d {
   display: none;
-  position: absolute;
-  left: var(--cidade-esquerda);
-  width: var(--cidade-largura);
-  top: var(--cidade-topo);
-  height: 400%;
-  background-position: top center;
-  background-size: 100% auto;
-  background-repeat: no-repeat;
-  pointer-events: none;
-  z-index: -1;
 }
 
-.app.ceu-pintado .cidade {
+.palco[data-modo-cena="fallback"] .poster-fallback,
+.palco[data-modo-cena="contexto_perdido"] .poster-fallback {
   display: block;
 }
 
-.cidade-crepusculo {
-  background-image: url("/assets/cenarios/terraco/ceu/ceu-crepusculo-1280.webp");
-  background-image: image-set(
-    url("/assets/cenarios/terraco/ceu/ceu-crepusculo-1280.webp") 1x,
-    url("/assets/cenarios/terraco/ceu/ceu-crepusculo-2560.webp") 2x
-  );
-  background-color: #0d2237;
-}
-
-.cidade-noite {
-  background-image: url("/assets/cenarios/terraco/ceu/ceu-noite-1280.webp");
-  background-image: image-set(
-    url("/assets/cenarios/terraco/ceu/ceu-noite-1280.webp") 1x,
-    url("/assets/cenarios/terraco/ceu/ceu-noite-2560.webp") 2x
-  );
-  background-color: #061726;
-  opacity: 0;
-  transition: opacity 2.4s ease-in-out;
-}
-
-.app[data-momento="noite"] .cidade-noite {
-  opacity: 1;
-}
-
-.app.ceu-pintado .ceu {
-  background: #0f2d4b;
-}
-
-.app.ceu-pintado .ceu::after {
-  background: #091728;
-}
-
-/* A cidade e as estrelas já vêm na pintura: some a silhueta SVG e as estrelas recuam. */
-.app.ceu-pintado .horizonte,
-.app.ceu-pintado .janelas {
+.palco[data-modo-cena="pronto"] .peca .sprite-fallback,
+.palco[data-modo-cena="pronto"] .lanterna .sprite-lanterna {
   display: none;
 }
 
-.app.ceu-pintado .estrelas {
-  opacity: 0.12;
-}
-
-.app.ceu-pintado[data-momento="noite"] .estrelas {
-  opacity: 0.35;
+.app[data-momento="noite"] .ceu::after {
+  opacity: 1;
 }
 
 /* ------------------------------------------------------------ meteoros (revelação) */
@@ -281,7 +218,9 @@
 .sprite-lanterna {
   position: absolute;
   display: block;
-  height: auto;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
   user-select: none;
 }
 
@@ -352,6 +291,9 @@
 
 .peca {
   position: absolute;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
   padding: 0;
   border: 0;
   background: none;
@@ -365,15 +307,10 @@
 .peca img {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
   pointer-events: none;
   user-select: none;
-}
-
-.peca .sprite-noite {
-  position: absolute;
-  max-width: none;
-  height: auto;
 }
 
 .peca[data-dono="parceiro"] {

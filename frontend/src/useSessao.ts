@@ -2,7 +2,7 @@
 // cada commit, faz com o foco o que o desenhar() do main.js antigo fazia, na mesma ordem.
 
 import { type RefObject, useCallback, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import type { MarcasDaCena } from "./cena/cena";
+import type { MarcasDaCena } from "./cena/overlay";
 import type { CenaRef } from "./componentes/Cena";
 import type { Fase, Visao } from "./dominio/visao";
 import { levarFocoSeSumiu } from "./sessao/foco";

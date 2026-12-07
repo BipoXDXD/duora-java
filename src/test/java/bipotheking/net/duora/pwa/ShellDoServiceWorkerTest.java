@@ -9,21 +9,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * A lista SHELL do sw.js e os sprites do cena.json conferem com os arquivos servidos: um item
- * faltando quebra o install do worker inteiro, e um arquivo do index fora do shell deixa o app sem
- * abrir offline.
+ * A lista SHELL do sw.js e os assets 3D do cena3d.json conferem com os arquivos servidos: um item
+ * faltando quebra o install do worker inteiro, e modelos/posters/miniaturas/motor-3d ficam fora do
+ * shell inicial para respeitar o orçamento inicial.
  */
 class ShellDoServiceWorkerTest {
 
-  /** O terraço não está em "props" do cena.json, mas a cena pede as mesmas larguras dele. */
-  private static final String TERRACO = "terraco";
-
-  /** Os {@code rel} de {@code <link>} que o app precisa para abrir (os ícones ficam de fora). */
   private static final Set<String> CARREGADOS_PELO_INDEX = Set.of("modulepreload", "stylesheet");
 
   @Test
@@ -53,57 +50,47 @@ class ShellDoServiceWorkerTest {
   }
 
   /**
-   * A verificação vive num documento próprio, com a CSP dela: o shell não guarda a rota nem os
-   * detectores (o chunk do Amplify tem vários MB e só serve à captura).
+   * A verificação vive num documento próprio, com a CSP dela; e o motor-3d/modelos 3D são lazy e
+   * entram apenas em cache de runtime.
    */
   @Test
-  void shellNaoGuardaAVerificacao() {
+  void shellNaoGuardaAVerificacaoNemOMotor3d() {
     assertThat(Estaticos.shell()).isNotEmpty();
     assertThat(Estaticos.shell())
         .noneMatch(url -> url.startsWith("/verificacao"))
         .noneMatch(url -> url.contains("verificacao-amplify"))
         .noneMatch(url -> url.contains("Detector"))
-        .noneMatch(url -> url.contains("VerificacaoPagina"));
+        .noneMatch(url -> url.contains("VerificacaoPagina"))
+        .noneMatch(url -> url.contains("motor-3d"))
+        .noneMatch(url -> url.endsWith(".glb"));
   }
 
-  @Test
-  void cadaSpriteTemArquivoEmCadaMomentoELargura() {
-    String cena = cenaJson();
-    Map<String, Map<String, Object>> props = JsonPath.read(cena, "$.props");
-    List<Integer> variantes = JsonPath.read(cena, "$.variantes");
-    Set<String> momentos = new TreeSet<>();
-    props.values().forEach(porMomento -> momentos.addAll(porMomento.keySet()));
+  @ParameterizedTest
+  @ValueSource(strings = {"terraco", "praia"})
+  void cadaCenarioTemModelosGlbMiniaturasEPosters(String cenarioId) {
+    String base = "assets/cenarios/" + cenarioId;
+    String cena3d = Estaticos.texto(base + "/cena/cena3d.json");
+    Map<String, Map<String, Object>> props = JsonPath.read(cena3d, "$.props");
+    Map<String, String> posters = JsonPath.read(cena3d, "$.posters");
 
     List<String> esperados = new ArrayList<>();
-    for (String sprite : sprites(props.keySet())) {
-      for (String momento : momentos) {
-        for (int largura : variantes) {
-          esperados.add(
-              "assets/cenarios/terraco/cena/%s-%s-%d.webp".formatted(sprite, momento, largura));
-        }
-      }
-    }
+    props.forEach((peca, prop) -> {
+      String modelo = String.valueOf(prop.get("modelo"));
+      esperados.add("%s/modelos/%s.glb".formatted(base, modelo));
+      esperados.add("%s/miniaturas/%s.webp".formatted(base, peca));
+    });
+    posters.values().forEach(poster -> esperados.add("%s/%s".formatted(base, poster)));
 
     assertThat(props).isNotEmpty();
-    assertThat(momentos).containsExactly("crepusculo", "noite");
+    assertThat(posters).containsKeys("crepusculo", "noite");
     assertThat(esperados)
         .filteredOn(caminho -> !Files.isRegularFile(Estaticos.RAIZ.resolve(caminho)))
-        .as("Sprites sem arquivo")
+        .as("Assets 3D/miniaturas/posters ausentes para %s", cenarioId)
         .isEmpty();
-  }
-
-  private static Set<String> sprites(Set<String> props) {
-    Set<String> todos = new TreeSet<>(props);
-    todos.add(TERRACO);
-    return todos;
   }
 
   /** O servidor entrega o index.html na raiz. */
   private static String arquivoDaUrl(String url) {
     return url.equals("/") ? "index.html" : url.substring(1);
-  }
-
-  private static String cenaJson() {
-    return Estaticos.texto("assets/cenarios/terraco/cena/cena.json");
   }
 }

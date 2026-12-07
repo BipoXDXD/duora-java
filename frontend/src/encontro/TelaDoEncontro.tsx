@@ -41,6 +41,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
   });
   const [som] = useState(() => criarSom(cenario));
   const [ceuPintado, definirCeuPintado] = useState(false);
+  const [motorPronto, definirMotorPronto] = useState(false);
   const [abaCelular, definirAbaCelular] = useState<"cenario" | "conversa">("cenario");
   const [naoLidas, definirNaoLidas] = useState(0);
   const [denunciaChat, definirDenunciaChat] = useState<{
@@ -111,7 +112,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
         <Moldura
           momento={estado.momento}
           confirmandoSaida={estado.confirmandoSaida}
-          ceuPintado={ceuPintado}
+          ceuPintado={ceuPintado || motorPronto}
           telaCheia={telaCheia.telaCheia}
         >
           <Topo
@@ -137,6 +138,9 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
             aoTocarAbertura={() => void sessao.tocarAbertura()}
             aoMeteoro={() => {
               som.meteoro();
+            }}
+            aoFicarPronta={() => {
+              definirMotorPronto(true);
             }}
           />
           <Painel
@@ -228,7 +232,7 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
             <Moldura
               momento={estado.momento}
               confirmandoSaida={estado.confirmandoSaida}
-              ceuPintado={ceuPintado}
+              ceuPintado={ceuPintado || motorPronto}
               telaCheia={telaCheia.telaCheia}
             >
               <Topo
@@ -254,6 +258,9 @@ export function TelaDoEncontro({ cenario, api, canalEventos = canal, aoNavegar }
                 aoTocarAbertura={() => void sessao.tocarAbertura()}
                 aoMeteoro={() => {
                   som.meteoro();
+                }}
+                aoFicarPronta={() => {
+                  definirMotorPronto(true);
                 }}
               />
               <Painel

@@ -30,8 +30,8 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
    * pede a doc da Cloudflare; o widget não precisa de style-src nem de 'unsafe-*'.
    */
   public static final String CSP =
-      "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
-          + "frame-ancestors 'none'; form-action 'self'; "
+      "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; "
+          + "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
           + "script-src 'self' https://challenges.cloudflare.com; "
           + "frame-src https://challenges.cloudflare.com";
 

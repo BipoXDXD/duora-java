@@ -31,5 +31,5 @@ export function frasesDeRelacao(
 }
 
 function ponto(g: Geometria3D, lugar: string | undefined): Posicao3D | undefined {
-  return lugar !== undefined && Object.hasOwn(g.lugares, lugar) ? g.lugares[lugar].pos : undefined;
+  return lugar !== undefined && Object.hasOwn(g.lugares, lugar) ? g.lugares[lugar]?.pos : undefined;
 }

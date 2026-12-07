@@ -95,6 +95,7 @@ class CspDaVerificacaoTest {
   @ValueSource(
       strings = {
         "/",
+        "/encontro",
         "/entrar",
         "/conta",
         "/api/conta",
@@ -106,10 +107,18 @@ class CspDaVerificacaoTest {
     MockHttpServletResponse resposta = resposta(caminho);
 
     assertThat(resposta.getHeader("Content-Security-Policy"))
+        .isEqualTo(
+            "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' blob:; "
+                + "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
+                + "script-src 'self' https://challenges.cloudflare.com; "
+                + "frame-src https://challenges.cloudflare.com")
         .isEqualTo(CabecalhosDeSeguranca.CSP)
         .doesNotContain("wasm-unsafe-eval", "amazonaws");
     assertThat(resposta.getHeader("Permissions-Policy"))
-        .isEqualTo("camera=(), microphone=(), geolocation=(self)");
+        .isEqualTo(
+            "/encontro".equals(caminho)
+                ? "camera=(), microphone=(self), geolocation=(self)"
+                : "camera=(), microphone=(), geolocation=(self)");
   }
 
   @Test

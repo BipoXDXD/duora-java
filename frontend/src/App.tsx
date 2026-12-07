@@ -164,7 +164,8 @@ export function App({
   const estado = useSessao(sessao, refCena);
   useSessaoIniciada(sessao);
   useConviteNaMesmaAba(sessao, acesso === "legado");
-  const ceuPintado = useCeuPintado(cenario);
+  const [motorPronto, setMotorPronto] = useState(false);
+  const ceuPintado = useCeuPintado(cenario) || motorPronto;
   useSomDaSessao(som, cenario, estado);
   useEscCancelaSelecao(sessao);
   const telaCheia = useTelaCheia(estado);
@@ -204,6 +205,9 @@ export function App({
           aoTocarAbertura={() => void sessao.tocarAbertura()}
           aoMeteoro={() => {
             som.meteoro();
+          }}
+          aoFicarPronta={() => {
+            setMotorPronto(true);
           }}
         />
         <Painel

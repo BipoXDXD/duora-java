@@ -271,7 +271,11 @@ describe("lerCenario: consultas", () => {
 
   it("som traz url e volume", () => {
     expect(c.som("meteoro")).toEqual({ url: "/assets/cenarios/terraco/audio/meteoro.mp3", volume: 0.5 });
-    expect(c.eventoSonoro()).toEqual({ som: "meteoro", url: "/assets/cenarios/terraco/audio/meteoro.mp3", volume: 0.5 });
+    expect(c.eventoSonoro()).toEqual({
+      som: "meteoro",
+      url: "/assets/cenarios/terraco/audio/meteoro.mp3",
+      volume: 0.5,
+    });
   });
 
   it("audio usa o nome-base", () => {
