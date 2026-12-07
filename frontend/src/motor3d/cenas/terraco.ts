@@ -21,10 +21,10 @@ const LADOS_EVENTO = new Set(["esquerdo", "direito"]);
 
 /** Faixas determinísticas de meteoro no lado esquerdo; espelhadas em X para o direito. */
 const FAIXAS_METEORO = [
-  { xInicio: -4.2, yInicio: 15.2, z: -28, dx: -6.8, dy: -3.2, comprimento: 3.4 },
-  { xInicio: -11.4, yInicio: 13.0, z: -30, dx: -5.6, dy: -2.7, comprimento: 2.8 },
-  { xInicio: -2.4, yInicio: 11.2, z: -26, dx: -5.2, dy: -2.3, comprimento: 2.5 },
-  { xInicio: -8.6, yInicio: 9.4, z: -29, dx: -4.8, dy: -2.2, comprimento: 2.2 },
+  { xInicio: -2.4, yInicio: 6.2, z: -24, dx: -4.6, dy: -1.9, comprimento: 3.1 },
+  { xInicio: -8.6, yInicio: 5.4, z: -26, dx: -4.0, dy: -1.7, comprimento: 2.6 },
+  { xInicio: -1.4, yInicio: 4.5, z: -22, dx: -3.8, dy: -1.5, comprimento: 2.4 },
+  { xInicio: -6.2, yInicio: 3.6, z: -25, dx: -3.5, dy: -1.4, comprimento: 2.1 },
 ] as const;
 
 const PROGRESSOS_ESTATICOS = [0.32, 0.56, 0.44, 0.68] as const;
@@ -184,7 +184,7 @@ function criarLuaCrescente(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
 
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), material);
   mesh.name = "terraco-lua";
-  mesh.position.set(13.5, 16.5, -42);
+  mesh.position.set(11.5, 7.6, -38);
   mesh.lookAt(0, 2, 4);
   return { mesh, material };
 }
@@ -205,12 +205,13 @@ function criarArquiteturaTerraco(scene: THREE.Scene): void {
   piso.receiveShadow = true;
   scene.add(piso);
 
-  // Mureta perimetral (fundo e laterais mesclados em 1 draw call)
+  // Mureta perimetral e corpo do edifício abaixo da laje (mesclados em 1 draw call)
   const partesMureta: THREE.BufferGeometry[] = [];
   const specsMureta: Array<[number, number, number, number, number, number]> = [
     [10.2, 0.62, 0.32, 0, 0.31, -3.24],
     [0.32, 0.62, 6.4, -4.94, 0.31, -0.2],
     [0.32, 0.62, 6.4, 4.94, 0.31, -0.2],
+    [10.16, 8.0, 6.36, 0, -4.24, -0.2],
   ];
   for (const [w, h, d, x, y, z] of specsMureta) {
     const g = new THREE.BoxGeometry(w, h, d);
@@ -267,6 +268,7 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
   const janelasPos: number[] = [];
   const janelasFase: number[] = [];
 
+  const baseY = -16.0;
   const predioCount = 26;
   for (let i = 0; i < predioCount; i++) {
     const t = i / (predioCount - 1);
@@ -274,14 +276,15 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
     const z = -20 - rand() * 8;
     const largura = 1.1 + rand() * 1.6;
     const profundidade = 1.2 + rand() * 1.6;
-    const altura = 2.4 + rand() * 5.8;
+    const topoY = -0.2 + rand() * 2.4;
+    const altura = topoY - baseY;
     const g = new THREE.BoxGeometry(largura, altura, profundidade);
-    g.translate(x, altura / 2 - 2.2, z);
+    g.translate(x, (topoY + baseY) / 2, z);
     blocos.push(g);
 
     const numJanelas = 2 + Math.floor(rand() * 5);
     for (let j = 0; j < numJanelas; j++) {
-      janelasPos.push(x + (rand() - 0.5) * largura * 0.65, -1.2 + rand() * (altura - 0.8), z + profundidade / 2 + 0.05);
+      janelasPos.push(x + (rand() - 0.5) * largura * 0.65, -2.5 + rand() * (topoY + 2.2), z + profundidade / 2 + 0.05);
       janelasFase.push(rand() * Math.PI * 2);
     }
   }
@@ -361,7 +364,7 @@ export function criarCenaTerraco(
     semente: 20261207,
     quantidade: 240,
     raio: 52,
-    yMin: 3,
+    yMin: 2.0,
     yMax: 42,
     opacidadeCrepusculo: 0.24,
     opacidadeNoite: 0.95,

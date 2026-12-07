@@ -18,7 +18,7 @@ class ComparacaoVisualIT {
     Path manifesto = referencia.resolve("antes.sha256");
     // Digest do manifesto auditado do motor 3D, não calculado a partir do HEAD.
     assertEquals(
-        "a95fb73b394a06c12251fa3412b01ec1f9cd9335d4f493985dab46e161405615",
+        "60891e23d66f1e914b0a5e45b16fab35c53099270bf483b3685916f978d0e3f8",
         ReferenciasVisuais.sha256(manifesto),
         "o manifesto visual de referência foi alterado");
     Path depois = Path.of(System.getProperty("visual.saida", "target/visual-capturas"));

@@ -2,8 +2,8 @@
   "versao": 1,
   "tema": "praia",
   "camera": {
-    "desktop": { "pos": [0, 4.8, 8.8], "alvo": [0, 0.55, -0.8], "fov": 40 },
-    "mobile": { "pos": [0, 5.6, 10.6], "alvo": [0, 0.5, -0.5], "fov": 45 },
+    "desktop": { "pos": [0, 3.4, 8.5], "alvo": [0, 1.35, -1.4], "fov": 40 },
+    "mobile": { "pos": [0, 4.1, 10.5], "alvo": [0, 1.25, -1.2], "fov": 44 },
     "parallaxMax": [0.18, 0.08]
   },
   "lugares": {

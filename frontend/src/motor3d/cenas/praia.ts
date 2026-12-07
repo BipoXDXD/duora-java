@@ -119,9 +119,13 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
         vec3 corNoite = mix(fundoNoite, rasoNoite, pertoDaBeira);
         vec3 base = mix(corCrep, corNoite, uMistura);
 
-        // Reflexo dourado do sol poente no centro-horizonte
-        float trilhaSol = exp(-abs(vMundo.x) * 0.22) * (1.0 - pertoDaBeira * 0.65);
-        float cintilar = 0.65 + 0.35 * sin(vMundo.x * 3.4 + vMundo.z * 5.2 + uTempo * 2.1);
+        // Reflexo dourado orgânico multi-frequência no centro-horizonte
+        float trilhaSol = exp(-abs(vMundo.x) * 0.24) * (1.0 - pertoDaBeira * 0.62);
+        float w1 = sin(vMundo.x * 0.85 + vMundo.z * 1.45 + uTempo * 0.9);
+        float w2 = sin(vMundo.x * -1.35 + vMundo.z * 2.15 - uTempo * 0.7);
+        float w3 = cos(vMundo.x * 2.1 + vMundo.z * 3.6 + uTempo * 1.2);
+        float marola = (w1 * 0.45 + w2 * 0.35 + w3 * 0.20) * 0.5 + 0.5;
+        float cintilar = 0.55 + 0.45 * marola;
         vec3 brilhoSol = mix(vec3(1.0, 0.68, 0.36), vec3(0.58, 0.46, 0.78), uMistura);
         base += brilhoSol * trilhaSol * cintilar * mix(0.45, 0.18, uMistura);
 
@@ -140,6 +144,11 @@ function criarOceanoShader(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
           vec3 luzOnda = vec3(0.68, 0.90, 1.0);
           base += luzOnda * faixa * mascaraLado * pulso * 0.72;
         }
+
+        // Névoa suave fundindo o horizonte do mar ao céu
+        vec3 corHorizonteCeu = mix(vec3(0.955, 0.565, 0.345), vec3(0.325, 0.195, 0.355), uMistura);
+        float neblinaHorizonte = smoothstep(0.0, 0.24, vUv.y);
+        base = mix(corHorizonteCeu, base, neblinaHorizonte);
 
         gl_FragColor = vec4(base, 1.0);
         #include <tonemapping_fragment>
@@ -238,9 +247,9 @@ function criarDiscoSolar(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial }
     `,
   });
 
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.5), material);
+  const sol = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), material);
   sol.name = "praia-sol";
-  sol.position.set(0, 2.4, -40);
+  sol.position.set(0, 3.6, -42);
   return { mesh: sol, material };
 }
 
@@ -268,7 +277,7 @@ export function criarCenaPraia(
     semente: 20261208,
     quantidade: 180,
     raio: 52,
-    yMin: 5,
+    yMin: 2.0,
     yMax: 42,
     opacidadeCrepusculo: 0.04,
     opacidadeNoite: 0.76,
@@ -351,7 +360,7 @@ export function criarCenaPraia(
     fundoAtual.copy(corFundoCrep).lerp(corFundoNoite, t);
     definirUniform(matCeu, "uMistura", t);
     definirUniform(matSol, "uMistura", t);
-    sol.position.y = 2.4 - t * 1.35;
+    sol.position.y = 3.6 - t * 2.8;
     definirUniform(matEstrelas, "uMistura", t);
     definirUniform(matMar, "uMistura", t);
     luzes.aplicarMistura(t);
