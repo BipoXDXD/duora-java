@@ -16,10 +16,12 @@ import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,7 +55,7 @@ public class EncontrosPrivados {
   private final Fila fila;
   private final LimitesDeContaNova limitesDeContaNova;
   private final LimiteDeTaxa limiteDeTaxa;
-  private final ConfigDoPareamento config;
+  private final LimiteDeSimultaneidade limiteDeSimultaneidade;
   private final RepositorioDaFila repositorioDaFila;
   private final CanalDeEventos eventos;
 
@@ -72,6 +74,39 @@ public class EncontrosPrivados {
       ConfigDoPareamento config,
       RepositorioDaFila repositorioDaFila,
       CanalDeEventos eventos) {
+    this(
+        idempotencia,
+        contas,
+        perfis,
+        encontros,
+        ocupacao,
+        escolha,
+        historico,
+        vetos,
+        fila,
+        limitesDeContaNova,
+        limiteDeTaxa,
+        config::maximoSimultaneos,
+        repositorioDaFila,
+        eventos);
+  }
+
+  @Autowired
+  EncontrosPrivados(
+      Idempotencia idempotencia,
+      ConsultaDeContas contas,
+      Perfis perfis,
+      AberturaDeEncontro encontros,
+      OcupacaoDeEncontros ocupacao,
+      EscolhaDeCenario escolha,
+      HistoricoDeCenarios historico,
+      VetosDePar vetos,
+      Fila fila,
+      LimitesDeContaNova limitesDeContaNova,
+      LimiteDeTaxa limiteDeTaxa,
+      LimiteDeSimultaneidade limiteDeSimultaneidade,
+      RepositorioDaFila repositorioDaFila,
+      CanalDeEventos eventos) {
     this.idempotencia = idempotencia;
     this.contas = contas;
     this.perfis = perfis;
@@ -83,7 +118,8 @@ public class EncontrosPrivados {
     this.fila = fila;
     this.limitesDeContaNova = limitesDeContaNova;
     this.limiteDeTaxa = limiteDeTaxa;
-    this.config = config;
+    this.limiteDeSimultaneidade =
+        Objects.requireNonNull(limiteDeSimultaneidade, "limiteDeSimultaneidade");
     this.repositorioDaFila = repositorioDaFila;
     this.eventos = eventos;
   }
@@ -203,7 +239,7 @@ public class EncontrosPrivados {
     if (encontros.encontroAtivoDe(convidado).isPresent()) {
       throw CodigoSala.JA_EM_ENCONTRO.erro();
     }
-    if (ocupacao.ativos() >= config.maximoSimultaneos()) {
+    if (ocupacao.ativos() >= limiteDeSimultaneidade.maximo()) {
       throw new CapacidadeCheia();
     }
     fila.desistir(convidado);

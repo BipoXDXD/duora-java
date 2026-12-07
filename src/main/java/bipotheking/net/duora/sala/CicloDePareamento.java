@@ -35,6 +35,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -75,6 +76,7 @@ public class CicloDePareamento {
   private final CanalDeEventos canal;
   private final TransactionTemplate transacao;
   private final ConfigDoPareamento config;
+  private final LimiteDeSimultaneidade limiteDeSimultaneidade;
   private final Clock relogio;
   private final MeterRegistry metricas;
   private final Counter pares;
@@ -93,6 +95,39 @@ public class CicloDePareamento {
       ConfigDoPareamento config,
       Clock relogio,
       MeterRegistry metricas) {
+    this(
+        repositorio,
+        esperas,
+        perfis,
+        pareamento,
+        abertura,
+        ocupacao,
+        escolha,
+        historico,
+        canal,
+        transacao,
+        config,
+        config::maximoSimultaneos,
+        relogio,
+        metricas);
+  }
+
+  @Autowired
+  CicloDePareamento(
+      RepositorioDaFila repositorio,
+      RepositorioDeEsperas esperas,
+      Perfis perfis,
+      Pareamento pareamento,
+      AberturaDeEncontro abertura,
+      OcupacaoDeEncontros ocupacao,
+      EscolhaDeCenario escolha,
+      HistoricoDeCenarios historico,
+      CanalDeEventos canal,
+      TransactionTemplate transacao,
+      ConfigDoPareamento config,
+      LimiteDeSimultaneidade limiteDeSimultaneidade,
+      Clock relogio,
+      MeterRegistry metricas) {
     this.repositorio = repositorio;
     this.esperas = esperas;
     this.perfis = perfis;
@@ -104,6 +139,8 @@ public class CicloDePareamento {
     this.canal = canal;
     this.transacao = transacao;
     this.config = config;
+    this.limiteDeSimultaneidade =
+        Objects.requireNonNull(limiteDeSimultaneidade, "limiteDeSimultaneidade");
     this.relogio = relogio;
     this.metricas = metricas;
     this.pares =
@@ -166,7 +203,7 @@ public class CicloDePareamento {
         (encontro, linhas) -> devolvidas.addAll(acompanhar(encontro, linhas, agora)));
 
     List<Candidato> candidatos = candidatos(esperando, agora);
-    int vagas = Math.max(0, config.maximoSimultaneos() - ocupacao.ativos());
+    int vagas = Math.max(0, limiteDeSimultaneidade.maximo() - ocupacao.ativos());
     ResultadoDoCiclo resultado = pareamento.parear(candidatos, vagas, agora, config.ciclo());
 
     List<Envio> envios = new ArrayList<>();
@@ -358,7 +395,7 @@ public class CicloDePareamento {
    * da lista (a de chegada).
    */
   private Map<ContaId, EstadoNaFila> estados(List<EntradaNaFila> entradas, Instant agora) {
-    boolean cheia = ocupacao.ativos() >= config.maximoSimultaneos();
+    boolean cheia = ocupacao.ativos() >= limiteDeSimultaneidade.maximo();
     List<Instant> terminos = cheia ? ocupacao.terminosPrevistos() : List.of();
     Map<ContaId, EstadoNaFila> estados = new LinkedHashMap<>();
     int posicao = 0;

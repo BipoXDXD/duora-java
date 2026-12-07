@@ -4,7 +4,7 @@ import bipotheking.net.duora.nucleo.CodigoDeErro;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.TipoDeErro;
 
-/** Códigos de recusa estáveis do módulo piloto (feedback pós-encontro). */
+/** Códigos de recusa estáveis do módulo piloto. */
 public enum CodigoPiloto implements CodigoDeErro {
   ENCONTRO_INEXISTENTE(
       TipoDeErro.NAO_ENCONTRADO,
@@ -21,7 +21,14 @@ public enum CodigoPiloto implements CodigoDeErro {
   COMENTARIO_INVALIDO(
       TipoDeErro.REGRA_DE_NEGOCIO,
       "Comentário inválido",
-      "O comentário pode ter até 500 caracteres e não aceita caracteres de controle.");
+      "O comentário pode ter até 500 caracteres e não aceita caracteres de controle."),
+  CAPACIDADE_INVALIDA(
+      TipoDeErro.REGRA_DE_NEGOCIO, "Capacidade inválida", "A capacidade vai de 1 a 50 encontros."),
+  INTERVALO_INVALIDO(
+      TipoDeErro.REGRA_DE_NEGOCIO,
+      "Intervalo inválido",
+      "O intervalo de consulta deve ter no máximo 90 dias e a data inicial não pode ser"
+          + " posterior à final.");
 
   private final TipoDeErro tipo;
   private final String titulo;
