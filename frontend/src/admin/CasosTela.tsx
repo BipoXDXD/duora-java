@@ -9,8 +9,8 @@ import {
   LINK_DE_ACAO,
   ROTULO,
   TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
 } from "../componentes/estilos";
+import { TITULO_DE_SECAO } from "../componentes/estilosDaCasca";
 import { abrirCasoAdmin, listarCasosAdmin, type OrigemCasoAbuso } from "./api";
 import { formatarDataHora } from "./formatacao";
 import { AdminLink, useAdminNavegar } from "./navegacao";

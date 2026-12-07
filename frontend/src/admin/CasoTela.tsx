@@ -7,12 +7,11 @@ import {
   CAMPO,
   ENTRADA_DE_TEXTO,
   ERRO_DE_CAMPO,
-  LINK_DE_SAIDA,
   ROTULO,
   TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
   seDisponivel,
 } from "../componentes/estilos";
+import { LINK_DE_SAIDA, TITULO_DE_SECAO } from "../componentes/estilosDaCasca";
 import {
   apagarMaterialCasoAdmin,
   obterCasoAdmin,
@@ -246,7 +245,7 @@ export function CasoTela({ id: idProp }: { id?: string } = {}): ReactElement {
               <ul role="list" className="m-0 p-0 list-none grid gap-(--e-2)">
                 <li>
                   <a
-                    href="https://delegaciavirtual.sinesp.gov.br"
+                    href="https://servicos.dpf.gov.br/ferramentas/mobile/denuncia.html"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-ambar underline underline-offset-4 hover:text-ambar-claro"

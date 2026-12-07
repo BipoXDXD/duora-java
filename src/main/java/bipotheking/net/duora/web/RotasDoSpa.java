@@ -54,7 +54,9 @@ public class RotasDoSpa implements WebMvcConfigurer {
           "/admin/denuncias-publicas",
           "/admin/recursos",
           "/admin/casos",
-          "/admin/auditoria");
+          "/admin/auditoria",
+          "/admin/piloto",
+          "/admin/metricas");
 
   /**
    * Prefixos das rotas com identificadores. Somente os padrões declarados abaixo encaminham ao

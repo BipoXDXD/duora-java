@@ -1,6 +1,8 @@
 package bipotheking.net.duora.sala;
 
+import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.conta.LimitesDeContaNova;
 import bipotheking.net.duora.conta.TipoDeLimiteNovo;
 import bipotheking.net.duora.eventos.CanalDeEventos;
@@ -13,10 +15,13 @@ import bipotheking.net.duora.sala.dominio.RepositorioDaFila;
 import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +45,7 @@ public class EncontrosPrivados {
   private static final ContaId NINGUEM = new ContaId(new UUID(0L, 0L));
 
   private final Idempotencia idempotencia;
+  private final ConsultaDeContas contas;
   private final Perfis perfis;
   private final AberturaDeEncontro encontros;
   private final OcupacaoDeEncontros ocupacao;
@@ -49,12 +55,13 @@ public class EncontrosPrivados {
   private final Fila fila;
   private final LimitesDeContaNova limitesDeContaNova;
   private final LimiteDeTaxa limiteDeTaxa;
-  private final ConfigDoPareamento config;
+  private final LimiteDeSimultaneidade limiteDeSimultaneidade;
   private final RepositorioDaFila repositorioDaFila;
   private final CanalDeEventos eventos;
 
   EncontrosPrivados(
       Idempotencia idempotencia,
+      ConsultaDeContas contas,
       Perfis perfis,
       AberturaDeEncontro encontros,
       OcupacaoDeEncontros ocupacao,
@@ -67,7 +74,41 @@ public class EncontrosPrivados {
       ConfigDoPareamento config,
       RepositorioDaFila repositorioDaFila,
       CanalDeEventos eventos) {
+    this(
+        idempotencia,
+        contas,
+        perfis,
+        encontros,
+        ocupacao,
+        escolha,
+        historico,
+        vetos,
+        fila,
+        limitesDeContaNova,
+        limiteDeTaxa,
+        config::maximoSimultaneos,
+        repositorioDaFila,
+        eventos);
+  }
+
+  @Autowired
+  EncontrosPrivados(
+      Idempotencia idempotencia,
+      ConsultaDeContas contas,
+      Perfis perfis,
+      AberturaDeEncontro encontros,
+      OcupacaoDeEncontros ocupacao,
+      EscolhaDeCenario escolha,
+      HistoricoDeCenarios historico,
+      VetosDePar vetos,
+      Fila fila,
+      LimitesDeContaNova limitesDeContaNova,
+      LimiteDeTaxa limiteDeTaxa,
+      LimiteDeSimultaneidade limiteDeSimultaneidade,
+      RepositorioDaFila repositorioDaFila,
+      CanalDeEventos eventos) {
     this.idempotencia = idempotencia;
+    this.contas = contas;
     this.perfis = perfis;
     this.encontros = encontros;
     this.ocupacao = ocupacao;
@@ -77,7 +118,8 @@ public class EncontrosPrivados {
     this.fila = fila;
     this.limitesDeContaNova = limitesDeContaNova;
     this.limiteDeTaxa = limiteDeTaxa;
-    this.config = config;
+    this.limiteDeSimultaneidade =
+        Objects.requireNonNull(limiteDeSimultaneidade, "limiteDeSimultaneidade");
     this.repositorioDaFila = repositorioDaFila;
     this.eventos = eventos;
   }
@@ -190,13 +232,14 @@ public class EncontrosPrivados {
         || vetos
             .motivo(ParDeContas.de(criador, convidado))
             .filter(motivo -> motivo != MotivoVeto.CONECTADOS)
-            .isPresent()) {
+            .isPresent()
+        || ambientesDiferentes(criador, convidado)) {
       throw CodigoSala.CONVITE_INVALIDO.erro();
     }
     if (encontros.encontroAtivoDe(convidado).isPresent()) {
       throw CodigoSala.JA_EM_ENCONTRO.erro();
     }
-    if (ocupacao.ativos() >= config.maximoSimultaneos()) {
+    if (ocupacao.ativos() >= limiteDeSimultaneidade.maximo()) {
       throw new CapacidadeCheia();
     }
     fila.desistir(convidado);
@@ -204,5 +247,14 @@ public class EncontrosPrivados {
     historico.registrar(aberto.a(), aberto.cenarioId());
     historico.registrar(aberto.b(), aberto.cenarioId());
     return aberto;
+  }
+
+  private boolean ambientesDiferentes(ContaId criador, ContaId convidado) {
+    Map<ContaId, ContaResumo> resumos = contas.porIds(List.of(criador, convidado));
+    ContaResumo resumoCriador = resumos.get(criador);
+    ContaResumo resumoConvidado = resumos.get(convidado);
+    return resumoCriador == null
+        || resumoConvidado == null
+        || resumoCriador.deTeste() != resumoConvidado.deTeste();
   }
 }

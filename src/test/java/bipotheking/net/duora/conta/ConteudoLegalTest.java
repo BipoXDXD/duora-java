@@ -51,7 +51,7 @@ class ConteudoLegalTest {
 
   @Test
   void privacidadeTrazOObrigatorio() {
-    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-06");
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-07");
     assertThat(texto(DocumentoLegal.PRIVACIDADE))
         .contains(
             "cerca de 5 km",
@@ -72,6 +72,8 @@ class ConteudoLegalTest {
             "Registramos a versão do consentimento que você aceitou e quando.",
             "6 meses",
             "Clipe de voz de denúncia",
+            "Comentário do feedback pós-encontro",
+            "90 dias",
             "Evidência de denúncia",
             "30 dias depois de resolvida a denúncia",
             "3 dias úteis",

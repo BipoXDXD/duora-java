@@ -3,6 +3,7 @@ package bipotheking.net.duora.conta;
 import bipotheking.net.duora.conta.dominio.DominiosDescartaveis;
 import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeBloqueios;
+import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeLinks;
 import bipotheking.net.duora.conta.dominio.Token;
 import bipotheking.net.duora.conta.dominio.VerificacaoHumana;
@@ -48,6 +49,8 @@ public class PedidoDeEntrada {
   private final DominiosDescartaveis descartaveis;
   private final RepositorioDeLinks links;
   private final RepositorioDeBloqueios bloqueios;
+  private final RepositorioDeContas contas;
+  private final PortaoDeCadastro portao;
   private final ResumoDeEmail resumoDeEmail;
   private final Outbox outbox;
   private final MensagensDeEntrada mensagens;
@@ -63,6 +66,8 @@ public class PedidoDeEntrada {
       DominiosDescartaveis descartaveis,
       RepositorioDeLinks links,
       RepositorioDeBloqueios bloqueios,
+      RepositorioDeContas contas,
+      PortaoDeCadastro portao,
       ResumoDeEmail resumoDeEmail,
       Outbox outbox,
       MensagensDeEntrada mensagens,
@@ -76,6 +81,8 @@ public class PedidoDeEntrada {
     this.descartaveis = descartaveis;
     this.links = links;
     this.bloqueios = bloqueios;
+    this.contas = contas;
+    this.portao = portao;
     this.resumoDeEmail = resumoDeEmail;
     this.outbox = outbox;
     this.mensagens = mensagens;
@@ -132,6 +139,8 @@ public class PedidoDeEntrada {
     links.travarEmail(resumo);
     if (bloqueios.bloqueado(resumoDeEmail.de(email))) {
       outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeBloqueio(email));
+    } else if (!portao.aceitaNovaConta(email.deTeste()) && !contas.existePorEmail(email)) {
+      outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeCadastroFechado(email));
     } else {
       gravarLinkEMensagem(email, resumo, token);
     }

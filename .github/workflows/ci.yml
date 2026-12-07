@@ -21,6 +21,35 @@ env:
     -Daether.connector.http.retryHandler.interval=10000
 
 jobs:
+  seguranca:
+    name: Segurança (gitleaks e shellcheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Detectar segredos com gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+      - name: Verificar scripts shell com shellcheck
+        shell: bash
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+          shopt -s globstar nullglob
+          arquivos=(infra/**/*.sh infra/bin/montar-coturn)
+          if [ ${#arquivos[@]} -eq 0 ]; then
+            echo "Nenhum script encontrado em infra/" >&2
+            exit 1
+          fi
+          shellcheck -S style "${arquivos[@]}"
+
   verify:
     name: Build e testes
     runs-on: ubuntu-24.04
@@ -110,8 +139,8 @@ jobs:
     needs: verify
     # Referências históricas macOS; runner padrão arm64, sem variante large/xlarge.
     runs-on: xcode-27
-    # No run 47586396959 todos os testes, checagens JUnit, uploads e cleanup passaram em <20min e o job foi cancelado em 20m14s no post-save do cache do Playwright.
-    timeout-minutes: 30
+    # No run 47738153547 (3.169 testes Surefire + Vitest + VisualIT no xcode-27), 30min cortaram o job durante VisualIT; 45min cobrem setup, execução, uploads e post-save dos caches.
+    timeout-minutes: 45
     env:
       # Banco sintético efêmero; test/test preserva também as conexões diretas das fixtures.
       SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:55432/duora
@@ -381,3 +410,11 @@ jobs:
         run: docker build -t duora-java:ci .
       - name: Conferir a imagem
         run: scripts/ci/checar-imagem.sh duora-java:ci
+      - name: Escanear vulnerabilidades críticas na imagem (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: duora-java:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL

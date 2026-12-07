@@ -3,15 +3,8 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Link, useLoaderData, useNavigate, useSearchParams } from "react-router";
 import { ErroHttp } from "../../api/http";
 import type { MeuPerfil } from "../../api/perfil";
-import {
-  BOTAO_PRIMARIO,
-  DICA,
-  FOCAVEL_POR_SCRIPT,
-  LINK_DE_ACAO,
-  LINK_DE_SAIDA,
-  TITULO_DA_CASCA,
-  TITULO_DE_SECAO,
-} from "../../componentes/estilos";
+import { BOTAO_PRIMARIO, DICA, FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { LINK_DE_SAIDA, TITULO_DE_SECAO } from "../../componentes/estilosDaCasca";
 import { consultaDaFila } from "../../rotas/consultas";
 import type { DadosDoEncontrar } from "../../rotas/rotas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";

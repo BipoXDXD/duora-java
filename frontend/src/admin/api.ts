@@ -159,6 +159,38 @@ export interface PaginaDeAuditoria {
   proximaAntesDe: number | null;
 }
 
+export interface EstadoDoPiloto {
+  cadastroAberto: boolean;
+  maximoSimultaneos: number;
+  encontrosAtivos: number;
+  aguardandoVaga: number;
+  esperaMaisLonga: string | null;
+}
+
+export type ResultadoDoCriterio = "AMOSTRA_INSUFICIENTE" | "VALIDADO" | "PARCIAL" | "NAO_VALIDADO";
+
+export interface AvaliacaoDoPiloto {
+  resultado: ResultadoDoCriterio;
+  sugestao: string;
+  alertas: string[];
+  encontrosFaltantes: number;
+  respostasFaltantes: number;
+  semanasDecorridas: number;
+}
+
+export interface LinhaDeMetricas {
+  dia: string;
+  valores: Record<string, number>;
+}
+
+export interface MetricasDoPilotoResposta {
+  dias: LinhaDeMetricas[];
+  hoje: LinhaDeMetricas;
+  totais: Record<string, number>;
+  avaliacao: AvaliacaoDoPiloto;
+  recomendacaoDeCapacidade: number | null;
+}
+
 const CABECALHOS_POST_ADMIN: Record<string, string> = {
   "X-Duora-Origem": "1",
 };
@@ -174,6 +206,13 @@ async function postarAdmin<T>(caminho: string, corpo?: unknown): Promise<T> {
     cabecalhos: CABECALHOS_POST_ADMIN,
   });
   return resposta.dados as T;
+}
+
+async function putAdmin(caminho: string, corpo: unknown): Promise<void> {
+  await requisitarHttp("PUT", caminho, {
+    corpo,
+    cabecalhos: CABECALHOS_POST_ADMIN,
+  });
 }
 
 async function obterAdmin<T>(caminho: string): Promise<T> {
@@ -289,4 +328,21 @@ export function apagarMaterialCasoAdmin(id: string): Promise<ResultadoDaAcao> {
 export function listarAuditoriaAdmin(antesDe?: number | null): Promise<PaginaDeAuditoria> {
   const query = antesDe !== undefined && antesDe !== null ? `?antesDe=${String(antesDe)}` : "";
   return obterAdmin<PaginaDeAuditoria>(`/admin/auditoria${query}`);
+}
+
+export function obterPilotoAdmin(): Promise<EstadoDoPiloto> {
+  return obterAdmin<EstadoDoPiloto>("/admin/piloto");
+}
+
+export function alterarCadastroPilotoAdmin(aberto: boolean): Promise<void> {
+  return putAdmin("/admin/piloto/cadastro", { aberto });
+}
+
+export function alterarCapacidadePilotoAdmin(maximo: number): Promise<void> {
+  return putAdmin("/admin/piloto/capacidade", { maximo });
+}
+
+export function obterMetricasAdmin(de: string, ate: string): Promise<MetricasDoPilotoResposta> {
+  const params = new URLSearchParams({ de, ate });
+  return obterAdmin<MetricasDoPilotoResposta>(`/admin/metricas?${params.toString()}`);
 }

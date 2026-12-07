@@ -7,6 +7,8 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.moderacao.Banimentos;
+import bipotheking.net.duora.moderacao.dominio.MotivoBanimento;
 import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.Bloco;
 import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.ClienteSse;
 import bipotheking.net.duora.multiinstancia.AplicacoesDeTeste.No;
@@ -18,6 +20,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -375,6 +378,31 @@ class DuasInstanciasTest {
     verificarRevogacao(cliente, dona, inicio);
     assertThat(cliente.recebidos())
         .noneMatch(bloco -> "fila.concorrenteProibido".equals(bloco.evento()));
+  }
+
+  @Test
+  void banimentoEmAEntregaModeracaoContaEmBAntesDoFechamento() throws Exception {
+    ContaDeTeste admin = conta("Mod");
+    ContaDeTeste alvo = conta("AlvoBanido");
+    ClienteSse cliente = abrir(aplicacoes.b(), alvo);
+    aplicacoes.a().publicar(alvo.id(), "fila.antesDoBanimento", Map.of());
+    cliente.evento("fila.antesDoBanimento");
+
+    long inicio = System.nanoTime();
+    boolean banido =
+        aplicacoes
+            .a()
+            .contexto
+            .getBean(Banimentos.class)
+            .banir(alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id());
+    assertThat(banido).isTrue();
+
+    Bloco aviso = cliente.evento("moderacao.conta");
+    JsonNode payload = dados(aplicacoes.b(), aviso);
+    assertThat(payload.path("situacao").asString()).isEqualTo("BANIDA");
+    assertThat(payload.path("motivo").asString())
+        .isEqualTo("Foto de perfil com conteúdo proibido.");
+    verificarRevogacao(cliente, alvo, inicio);
   }
 
   @ParameterizedTest

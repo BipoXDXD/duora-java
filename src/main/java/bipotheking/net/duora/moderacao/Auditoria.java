@@ -53,6 +53,28 @@ public class Auditoria {
         geradorDeIds.novo(), admin, tipo, alvo, referencia, nota, relogio.instant());
   }
 
+  /** Registra abertura ou fechamento do cadastro administrativo do piloto. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void registrarCadastroAlterado(ContaId admin, boolean aberto) {
+    registrar(
+        admin,
+        TipoDeAcao.CADASTRO_ALTERADO,
+        Optional.empty(),
+        Optional.of(aberto ? "aberto" : "fechado"),
+        Optional.empty());
+  }
+
+  /** Registra alteração da capacidade máxima simultânea de encontros pelo painel. */
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void registrarCapacidadeAlterada(ContaId admin, int maximo) {
+    registrar(
+        admin,
+        TipoDeAcao.CAPACIDADE_ALTERADA,
+        Optional.empty(),
+        Optional.of(Integer.toString(maximo)),
+        Optional.empty());
+  }
+
   @Transactional(readOnly = true)
   public PaginaDeAuditoria pagina(Optional<Long> antesDeSeq, int limite) {
     Objects.requireNonNull(antesDeSeq, "antesDeSeq");

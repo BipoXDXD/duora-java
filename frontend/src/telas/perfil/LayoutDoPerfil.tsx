@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { Link, NavLink, Outlet } from "react-router";
-import { LINK_DE_SAIDA } from "../../componentes/estilos";
+import { LINK_DE_SAIDA } from "../../componentes/estilosDaCasca";
 import { NAVEGACAO_DO_PERFIL } from "./textos";
 
 const SECOES = [

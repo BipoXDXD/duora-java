@@ -1,12 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactElement, type Ref, type RefObject } from "react";
 import { pausarConta, voltarAAparecer, type MeuPerfil } from "../../api/perfil";
-import {
-  BOTAO_SECUNDARIO_SEM_MARGEM,
-  seDisponivel,
-  TEXTO_SECUNDARIO,
-  TITULO_DE_SECAO,
-} from "../../componentes/estilos";
+import { BOTAO_SECUNDARIO_SEM_MARGEM, seDisponivel, TEXTO_SECUNDARIO } from "../../componentes/estilos";
+import { TITULO_DE_SECAO } from "../../componentes/estilosDaCasca";
 import { consultaDoMeuPerfil } from "../../rotas/consultas";
 import { PAUSA } from "./textos";
 

@@ -4,13 +4,8 @@ import { novaChaveDeIdempotencia } from "../../api/http";
 import { enviarFoto, removerFoto, type FotoDoPerfil } from "../../api/perfil";
 import { DialogoDeConfirmacao } from "../../componentes/DialogoDeConfirmacao";
 import { FotoOuSilhueta } from "../../componentes/FotoOuSilhueta";
-import {
-  BOTAO_PRIMARIO,
-  BOTAO_SECUNDARIO_SEM_MARGEM,
-  DICA,
-  TEXTO_SECUNDARIO,
-  TITULO_DE_SECAO,
-} from "../../componentes/estilos";
+import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA, TEXTO_SECUNDARIO } from "../../componentes/estilos";
+import { TITULO_DE_SECAO } from "../../componentes/estilosDaCasca";
 import { consultaDoMeuPerfil } from "../../rotas/consultas";
 import { textoDeEspera } from "../conta/textos";
 import {

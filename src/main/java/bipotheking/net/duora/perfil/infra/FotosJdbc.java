@@ -104,12 +104,18 @@ class FotosJdbc implements RepositorioDeFotos {
 
   @Override
   public List<FotoPendente> pendentes(int limite) {
+    return pendentes(0, limite);
+  }
+
+  @Override
+  public List<FotoPendente> pendentes(int offset, int limite) {
     return jdbc.sql(
             """
             select id, conta_id, enviada_em from foto where estado = 'PENDENTE'
-            order by enviada_em, id limit :limite
+            order by enviada_em asc, id asc limit :limite offset :offset
             """)
         .param("limite", limite)
+        .param("offset", offset)
         .query((rs, linha) ->
             new FotoPendente(
                 new FotoId(rs.getObject("id", UUID.class)),

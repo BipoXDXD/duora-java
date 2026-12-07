@@ -48,12 +48,21 @@ class FilaDeFotosTest extends BancoDeTeste {
     relogio.avancar(Duration.ofMinutes(1));
     FotoId daPrimeira = fotosDeTeste.enviar(primeira);
     relogio.avancar(Duration.ofMinutes(1));
-    fotosDeTeste.enviar(terceira);
+    FotoId daTerceira = fotosDeTeste.enviar(terceira);
 
     assertThat(fila.pendentes(2))
         .containsExactly(
             new FotoPendente(daSegunda, segunda, INICIO),
             new FotoPendente(daPrimeira, primeira, INICIO.plus(Duration.ofMinutes(1))));
+    assertThat(fila.pendentes(1, 2))
+        .containsExactly(
+            new FotoPendente(daPrimeira, primeira, INICIO.plus(Duration.ofMinutes(1))),
+            new FotoPendente(daTerceira, terceira, INICIO.plus(Duration.ofMinutes(2))));
+  }
+
+  @Test
+  void offsetNegativoRecusado() {
+    assertThatThrownBy(() -> fila.pendentes(-1, 10)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @ParameterizedTest

@@ -51,10 +51,23 @@ public class FilaDeFotos {
    * @throws IllegalArgumentException se {@code limite} estiver fora de 1 a 50
    */
   public List<FotoPendente> pendentes(int limite) {
+    return pendentes(0, limite);
+  }
+
+  /**
+   * Até {@code limite} pendentes a partir de {@code offset}, das mais antigas para as mais novas.
+   *
+   * @throws IllegalArgumentException se {@code offset} for negativo ou {@code limite} estiver fora
+   *     de 1 a 50
+   */
+  public List<FotoPendente> pendentes(int offset, int limite) {
+    if (offset < 0) {
+      throw new IllegalArgumentException("offset negativo: " + offset);
+    }
     if (limite < 1 || limite > LIMITE_MAXIMO) {
       throw new IllegalArgumentException("limite fora de 1 a " + LIMITE_MAXIMO + ": " + limite);
     }
-    return fotos.pendentes(limite);
+    return fotos.pendentes(offset, limite);
   }
 
   public long contarPendentes() {

@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,6 +55,7 @@ public class Fila {
   private final CanalDeEventos canal;
   private final TransactionTemplate transacao;
   private final ConfigDoPareamento config;
+  private final LimiteDeSimultaneidade limiteDeSimultaneidade;
   private final Clock relogio;
 
   Fila(
@@ -69,6 +71,37 @@ public class Fila {
       TransactionTemplate transacao,
       ConfigDoPareamento config,
       Clock relogio) {
+    this(
+        repositorio,
+        esperas,
+        perfis,
+        contas,
+        localizacoes,
+        limiteDeTaxa,
+        encontros,
+        ocupacao,
+        canal,
+        transacao,
+        config,
+        config::maximoSimultaneos,
+        relogio);
+  }
+
+  @Autowired
+  Fila(
+      RepositorioDaFila repositorio,
+      RepositorioDeEsperas esperas,
+      Perfis perfis,
+      ConsultaDeContas contas,
+      Localizacoes localizacoes,
+      LimiteDeTaxa limiteDeTaxa,
+      AberturaDeEncontro encontros,
+      OcupacaoDeEncontros ocupacao,
+      CanalDeEventos canal,
+      TransactionTemplate transacao,
+      ConfigDoPareamento config,
+      LimiteDeSimultaneidade limiteDeSimultaneidade,
+      Clock relogio) {
     this.repositorio = repositorio;
     this.esperas = esperas;
     this.perfis = perfis;
@@ -80,6 +113,8 @@ public class Fila {
     this.canal = canal;
     this.transacao = transacao;
     this.config = config;
+    this.limiteDeSimultaneidade =
+        Objects.requireNonNull(limiteDeSimultaneidade, "limiteDeSimultaneidade");
     this.relogio = relogio;
   }
 
@@ -193,7 +228,7 @@ public class Fila {
           Objects.requireNonNull(entrada.encontroId()),
           Objects.requireNonNull(entrada.cenarioId()));
     }
-    if (ocupacao.ativos() < config.maximoSimultaneos()) {
+    if (ocupacao.ativos() < limiteDeSimultaneidade.maximo()) {
       return EstadoNaFila.aguardandoCompativel(entrada.entrouEm());
     }
     int posicao = repositorio.posicaoDe(entrada.conta());

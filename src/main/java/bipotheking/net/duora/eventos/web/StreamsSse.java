@@ -6,6 +6,7 @@ import bipotheking.net.duora.eventos.EntregaDeEventos;
 import bipotheking.net.duora.eventos.EstadoInicial;
 import bipotheking.net.duora.eventos.Evento;
 import bipotheking.net.duora.eventos.FiltroDeEventoEfemero;
+import bipotheking.net.duora.eventos.dominio.EventoGravado;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeEventos;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams;
 import bipotheking.net.duora.eventos.dominio.RepositorioDeStreams.Registro;
@@ -353,8 +354,17 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
           repositorio.renovar(dono, lote.stream().map(s -> s.registro().id()).toList(), lease);
       for (Stream stream : lote) {
         Situacao situacao = situacoes.getOrDefault(stream.registro().id(), Situacao.INVALIDO);
-        if (situacao != Situacao.ATIVO) {
-          stream.encerrar(situacao == Situacao.SUBSTITUIDO ? Stream.SUBSTITUIDO : null);
+        if (situacao == Situacao.SUBSTITUIDO) {
+          stream.encerrar(Stream.SUBSTITUIDO);
+        } else if (situacao == Situacao.INVALIDO) {
+          Optional<EventoGravado> aviso =
+              avisoTerminal(eventos, stream.conta(), stream.ultimoSeqEnviado());
+          if (aviso.isPresent()) {
+            EventoGravado evento = aviso.get();
+            stream.encerrarComAviso(evento.nome(), evento.dadosJson());
+          } else {
+            stream.encerrar(null);
+          }
         }
       }
     } catch (RuntimeException falha) {
@@ -410,6 +420,24 @@ public class StreamsSse implements EntregaDeEventos, SmartLifecycle {
           .filter(s -> s.registro().instancia().equals(dono))
           .forEach(stream -> stream.encerrar(null));
       registrarFalha(falha);
+    }
+  }
+
+  static Optional<EventoGravado> avisoTerminal(
+      RepositorioDeEventos eventos, ContaId conta, long aposSeq) {
+    long cursor = aposSeq;
+    @Nullable EventoGravado ultimo = null;
+    while (true) {
+      List<EventoGravado> lote = eventos.depoisDe(conta, cursor, Stream.LOTE);
+      for (EventoGravado gravado : lote) {
+        if (Stream.MODERACAO_CONTA.equals(gravado.nome())) {
+          ultimo = gravado;
+        }
+        cursor = gravado.seq();
+      }
+      if (lote.size() < Stream.LOTE) {
+        return Optional.ofNullable(ultimo);
+      }
     }
   }
 

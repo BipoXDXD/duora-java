@@ -73,6 +73,14 @@ class ContasJdbc implements RepositorioDeContas {
   }
 
   @Override
+  public boolean existePorEmail(Email email) {
+    return jdbc.sql("select exists (select 1 from conta where email = :email)")
+        .param("email", email.valor())
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
   public Optional<Conta> porId(ContaId id) {
     return jdbc.sql(COLUNAS + " where id = :id")
         .param("id", id.valor())

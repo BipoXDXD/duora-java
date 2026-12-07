@@ -14,9 +14,9 @@ import {
   ERRO_DE_CAMPO,
   FOCAVEL_POR_SCRIPT,
   LINK_DE_ACAO,
-  LINK_DE_SAIDA,
   TITULO_DA_CASCA,
 } from "../componentes/estilos";
+import { LINK_DE_SAIDA } from "../componentes/estilosDaCasca";
 import { AvisoDeSaida } from "../encontro/AvisoDeSaida";
 import { MensagemComLinks } from "../encontro/MensagemComLinks";
 import { canal, type Canal } from "../eventos/canal";

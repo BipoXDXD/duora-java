@@ -65,10 +65,7 @@ class FotosAdminController {
     if (pagina < 0 || pagina > FilaDeDenuncias.PAGINA_MAXIMA) {
       throw CodigoAdmin.PAGINA_INVALIDA.erro();
     }
-    if (pagina > 0) {
-      return List.of();
-    }
-    List<FotoPendente> fotos = filaDeFotos.pendentes(TAMANHO_PAGINA);
+    List<FotoPendente> fotos = filaDeFotos.pendentes(pagina * TAMANHO_PAGINA, TAMANHO_PAGINA);
     Instant agora = slas.agora();
     Map<ContaId, String> apelidos = new HashMap<>();
     return fotos.stream()

@@ -66,6 +66,16 @@ export default defineConfig(({ command }) => ({
               includeDependenciesRecursively: false,
             },
             {
+              name: "encontro-apoio",
+              test: /src\/(eventos\/(useEvento|canal|clienteDoDocumento)|conta\/estadoIndisponivel)\.ts$/,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: "casca-comum",
+              test: /src\/(rotas\/(convitePendente|navegacaoNoDocumento|NaoEncontrada|consultas)|componentes\/estilosDaCasca|conexao\/recusaDaSugestao|api\/(encontros|decisao|push|perfil|verificacao|fila|conta)|notificacao\/avisos|sw\/notificacao|telas\/encontrar\/textos)\.tsx?$/,
+              includeDependenciesRecursively: false,
+            },
+            {
               name: "verificacao-amplify",
               test: /node_modules\/(@aws-amplify|aws-amplify|@aws-sdk|@aws-crypto|@aws|@smithy|@tensorflow|@tensorflow-models|@mediapipe|xstate|@xstate|@radix-ui|@floating-ui|use-sync-external-store|use-isomorphic-layout-effect|use-callback-ref|use-sidecar|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|react-hook-form|aria-hidden|get-nonce|detect-node-es|uuid|tslib|lodash|qrcode|dijkstrajs|pngjs|encode-utf8|bowser|seedrandom|long)\/|__vite-browser-external/,
               includeDependenciesRecursively: false,

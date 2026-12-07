@@ -2,7 +2,8 @@ import type { ReactElement } from "react";
 import { Link, useLoaderData } from "react-router";
 import type { PerfilPublico } from "../../api/perfil";
 import { CartaoDoPerfil } from "../../componentes/CartaoDoPerfil";
-import { LINK_DE_ACAO, LINK_DE_SAIDA, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { LINK_DE_ACAO, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { LINK_DE_SAIDA } from "../../componentes/estilosDaCasca";
 import { PERFIL_DE_OUTRA_PESSOA as TEXTOS } from "./textos";
 
 /**

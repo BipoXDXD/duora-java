@@ -19,7 +19,8 @@ public final class RotasPublicas {
           "/api/conta/configuracao",
           "/api/legal/**",
           "/api/denuncias-publicas",
-          "/api/recursos");
+          "/api/recursos",
+          "/api/saude");
 
   private RotasPublicas() {}
 }

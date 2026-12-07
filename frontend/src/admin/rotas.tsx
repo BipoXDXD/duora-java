@@ -8,7 +8,9 @@ export { DenunciasTela as DenunciasDaRota } from "./DenunciasTela";
 export { DenunciaTela as DenunciaDaRota } from "./DenunciaTela";
 export { FotosTela as FotosDaRota } from "./FotosTela";
 export { LayoutAdmin as AdminCasca } from "./LayoutAdmin";
+export { MetricasTela as MetricasDaRota } from "./MetricasTela";
 export { ProvedorDeNavegacaoAdmin, type NavegacaoAdmin, type PropsLinkAdmin } from "./navegacao";
+export { PilotoTela as PilotoDaRota } from "./PilotoTela";
 export { RecursosTela as RecursosDaRota } from "./RecursosTela";
 export { ResumoTela as ResumoDaRota } from "./ResumoTela";
 

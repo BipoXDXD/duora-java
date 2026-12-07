@@ -1,5 +1,5 @@
 ---
-versao: 2026-12-06
+versao: 2026-12-07
 ---
 
 # Política de privacidade
@@ -39,6 +39,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Link de entrada | válido 15 minutos; removido 1 dia após vencer |
 | Sessão | validade de 30 dias sem uso; elegível para coleta ao vencer |
 | Mensagens e imagens do chat do encontro | 30 dias após o fim do encontro |
+| Comentário do feedback pós-encontro | 90 dias |
 | Mensagens da conversa entre conexões | enquanto ativa; coleta após 30 dias desfeita. Excluir conta apaga mensagens próprias |
 | Evidência de denúncia | 30 dias depois de resolvida a denúncia |
 | Clipe de voz de denúncia | 30 dias depois de resolvida a denúncia |
