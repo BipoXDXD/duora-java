@@ -47,6 +47,11 @@ describe("CasoTela", () => {
       ),
     ).toBeInTheDocument();
 
+    expect(screen.getByRole("link", { name: "Denúncia Online da Polícia Federal" })).toHaveAttribute(
+      "href",
+      "https://servicos.dpf.gov.br/ferramentas/mobile/denuncia.html",
+    );
+
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Apagar material" })).toBeDisabled();
 

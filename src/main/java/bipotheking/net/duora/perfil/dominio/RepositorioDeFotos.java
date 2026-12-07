@@ -39,6 +39,11 @@ public interface RepositorioDeFotos {
   /** Até {@code limite} pendentes, das mais antigas para as mais novas. */
   List<FotoPendente> pendentes(int limite);
 
+  /**
+   * Até {@code limite} pendentes a partir de {@code offset}, das mais antigas para as mais novas.
+   */
+  List<FotoPendente> pendentes(int offset, int limite);
+
   long contarPendentes();
 
   Optional<Instant> maisAntigaPendente();

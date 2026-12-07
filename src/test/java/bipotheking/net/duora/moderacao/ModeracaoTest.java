@@ -32,6 +32,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class ModeracaoTest extends BancoDeTeste {
 
@@ -262,6 +263,31 @@ class ModeracaoTest extends BancoDeTeste {
             ErroDeNegocio.class,
             erro ->
                 assertThat(erro.codigo()).isEqualTo(CodigoModeracao.DENUNCIA_PUBLICA_INEXISTENTE));
+  }
+
+  @Test
+  void constraintDenunciaResolvidaCoerenteRecusaConfirmadaSemResolvidaEm() {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+
+    assertThatThrownBy(() ->
+            jdbc.sql(
+                    """
+                    insert into denuncia (
+                        id, origem, denunciante, denunciado, motivo, contexto_tipo, contexto_ref,
+                        situacao, criada_em, resolvida_em
+                    )
+                    values (:id, 'PESSOA', :denunciante, :denunciado, 'ASSEDIO', 'ENCONTRO', :ref,
+                        'CONFIRMADA', :agora, null)
+                    """)
+                .param("id", UUID.randomUUID())
+                .param("denunciante", ana.id().valor())
+                .param("denunciado", bia.id().valor())
+                .param("ref", UUID.randomUUID().toString())
+                .param("agora", INICIO.atOffset(ZoneOffset.UTC))
+                .update())
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("denuncia_resolvida_coerente");
   }
 
   private UUID inserirDenuncia(

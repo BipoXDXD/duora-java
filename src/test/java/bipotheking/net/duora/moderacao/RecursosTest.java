@@ -13,14 +13,17 @@ import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao.ManterBanimento;
 import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao.ReverterBanimento;
 import bipotheking.net.duora.moderacao.dominio.MotivoBanimento;
 import bipotheking.net.duora.moderacao.dominio.Nota;
+import bipotheking.net.duora.moderacao.dominio.RepositorioDeRecursos;
 import bipotheking.net.duora.moderacao.dominio.TipoDeAcao;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
 import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,6 +42,7 @@ class RecursosTest extends BancoDeTeste {
   @Autowired private EmailNoLog emailNoLog;
   @Autowired private RepositorioDeBloqueios bloqueios;
   @Autowired private ResumoDeEmail resumoDeEmail;
+  @Autowired private RepositorioDeRecursos repositorioDeRecursos;
 
   @Test
   void enviarPedidoValidoEValidarCarenciaDe24hEReverter() {
@@ -142,6 +146,64 @@ class RecursosTest extends BancoDeTeste {
     assertThat(outbox.despacharAgora()).isEqualTo(1);
     assertThat(emailNoLog.ultimaPara(emailDe(mantido)).orElseThrow().texto())
         .contains("A decisão foi mantida. Este pedido não tem nova revisão.");
+  }
+
+  @Test
+  void rebanimentoAposReversaoGeraNovoTokenEAceitaSegundoRecurso() {
+    ContaDeTeste admin = contas.criar("Mod", NASCIMENTO);
+    ContaDeTeste alvo = contas.criar("Rebanido", NASCIMENTO);
+    assertThat(
+            banimentos.banir(
+                alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id()))
+        .isTrue();
+    assertThat(outbox.despacharAgora()).isEqualTo(1);
+    String primeiroToken = extrairToken(emailNoLog.ultimaPara(emailDe(alvo)).orElseThrow().texto());
+
+    recursos.enviarPedido(primeiroToken, "Primeiro pedido de revisão.", "127.0.0.1");
+    RecursoNaFila primeiroPendente = recursos.pendentes(0).getFirst();
+
+    relogio.avancar(Duration.ofHours(24));
+    moderacao.executar(admin.id(), new ReverterBanimento(primeiroPendente.id(), Optional.empty()));
+    assertThat(outbox.despacharAgora()).isEqualTo(1);
+    assertThat(recursos.pendentes(0)).isEmpty();
+
+    relogio.avancar(Duration.ofMinutes(5));
+    assertThat(
+            banimentos.banir(
+                alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id()))
+        .isTrue();
+    assertThat(outbox.despacharAgora()).isEqualTo(1);
+    String segundoToken = extrairToken(emailNoLog.ultimaPara(emailDe(alvo)).orElseThrow().texto());
+    assertThat(segundoToken).isNotEqualTo(primeiroToken);
+
+    assertThat(
+            repositorioDeRecursos.inserirSeAusente(
+                UUID.randomUUID(),
+                alvo.id(),
+                Resumos.sha256("token-duplicado-ativo"),
+                relogio.instant().plus(Duration.ofDays(30))))
+        .isFalse();
+
+    assertThatThrownBy(() -> recursos.enviarPedido(primeiroToken, "Token antigo", "127.0.0.1"))
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
+            erro -> assertThat(erro.codigo()).isEqualTo(CodigoModeracao.RECURSO_INDISPONIVEL));
+
+    recursos.enviarPedido(segundoToken, "Segundo pedido após rebanimento.", "127.0.0.1");
+
+    List<RecursoNaFila> pendentes = recursos.pendentes(0);
+    assertThat(pendentes).hasSize(1);
+    RecursoNaFila segundoPendente = pendentes.getFirst();
+    assertThat(segundoPendente.id()).isNotEqualTo(primeiroPendente.id());
+    assertThat(segundoPendente.texto()).isEqualTo("Segundo pedido após rebanimento.");
+    assertThat(segundoPendente.banidaEm()).isEqualTo(relogio.instant());
+
+    assertThatThrownBy(() ->
+            moderacao.executar(
+                admin.id(), new ReverterBanimento(primeiroPendente.id(), Optional.empty())))
+        .isInstanceOfSatisfying(
+            ErroDeNegocio.class,
+            erro -> assertThat(erro.codigo()).isEqualTo(CodigoModeracao.RECURSO_JA_DECIDIDO));
   }
 
   private static String extrairToken(String corpo) {

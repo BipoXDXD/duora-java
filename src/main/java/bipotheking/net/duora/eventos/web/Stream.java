@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -47,6 +48,7 @@ final class Stream {
 
   static final String BATIMENTO = "stream.batimento";
   static final String SUBSTITUIDO = "stream.substituido";
+  static final String MODERACAO_CONTA = "moderacao.conta";
   private static final String VAZIO = "{}";
   private static final Logger LOG = LoggerFactory.getLogger(Stream.class);
 
@@ -109,10 +111,14 @@ final class Stream {
   private final AtomicBoolean aceitando = new AtomicBoolean(true);
   private final AtomicBoolean concluido = new AtomicBoolean();
   private final AtomicBoolean desregistrado = new AtomicBoolean();
+  private final AtomicBoolean terminalEnviado = new AtomicBoolean();
+  private final Object encerramentoLock = new Object();
   private final CountDownLatch escritorTerminou = new CountDownLatch(1);
 
-  /** Só o escritor lê e escreve. */
-  private long ultimoEnviado;
+  /** O escritor atualiza; {@code StreamsSse.verificar} lê em caso de revogação remota. */
+  private volatile long ultimoEnviado;
+
+  private volatile @Nullable Fim fimRegistrado;
 
   private boolean primeiroEnviado;
 
@@ -147,6 +153,10 @@ final class Stream {
 
   SseEmitter emissor() {
     return emissor;
+  }
+
+  long ultimoSeqEnviado() {
+    return ultimoEnviado;
   }
 
   /** Começa o escritor; {@code ultimo} é o último {@code id} que o cliente diz ter recebido. */
@@ -186,11 +196,15 @@ final class Stream {
   }
 
   private void encerrarInterno(@Nullable String aviso, String dadosJson, boolean terminalDeConta) {
-    if (!aceitando.compareAndSet(true, false)) {
-      return;
+    Fim fim = new Fim(aviso, dadosJson, terminalDeConta);
+    synchronized (encerramentoLock) {
+      if (!aceitando.compareAndSet(true, false)) {
+        return;
+      }
+      this.fimRegistrado = fim;
+      fila.clear();
+      fila.offer(fim);
     }
-    fila.clear();
-    fila.offer(new Fim(aviso, dadosJson, terminalDeConta));
     if (aviso == null) {
       desregistrar();
     }
@@ -268,11 +282,7 @@ final class Stream {
           }
           case Fim fim -> {
             if (fim.aviso() != null && !concluido.get()) {
-              if (fim.terminalDeConta()) {
-                enviarTerminalDeConta(fim.aviso(), fim.dadosJson());
-              } else {
-                enviar(fim.aviso(), fim.dadosJson(), null);
-              }
+              enviarFim(fim);
             }
             if (!concluido.get()) {
               emissor.complete();
@@ -363,6 +373,27 @@ final class Stream {
     enviar(evento.nome(), ambiente.json().writeValueAsString(evento.dados()), null);
   }
 
+  private void enviarFim(Fim fim) throws IOException {
+    if (fim.aviso() == null || concluido.get() || !terminalEnviado.compareAndSet(false, true)) {
+      return;
+    }
+    if (fim.terminalDeConta()) {
+      enviarTerminalDeConta(fim.aviso(), fim.dadosJson());
+    } else {
+      enviar(fim.aviso(), fim.dadosJson(), null);
+    }
+  }
+
+  private void enviarTerminalPendente() throws IOException {
+    Fim fim;
+    synchronized (encerramentoLock) {
+      fim = this.fimRegistrado;
+    }
+    if (fim != null && fim.terminalDeConta()) {
+      enviarFim(fim);
+    }
+  }
+
   private void enviarTerminalDeConta(String nome, String dadosJson) throws IOException {
     if (concluido.get()) {
       return;
@@ -410,7 +441,11 @@ final class Stream {
   }
 
   private void verificarEnvelope(boolean terminal) throws IOException {
-    if (concluido.get() || (!terminal && !aceitando.get())) {
+    if (concluido.get()) {
+      throw new Encerrado();
+    }
+    if (!terminal && !aceitando.get()) {
+      enviarTerminalPendente();
       throw new Encerrado();
     }
     Situacao situacao;
@@ -422,14 +457,32 @@ final class Stream {
     }
     boolean permitido = terminal ? situacao == Situacao.SUBSTITUIDO : situacao == Situacao.ATIVO;
     if (!permitido) {
-      encerrar(situacao == Situacao.SUBSTITUIDO ? SUBSTITUIDO : null);
-      if (!terminal && situacao == Situacao.SUBSTITUIDO && !concluido.get()) {
-        // A consulta acabou de confirmar o único terminal permitido; não há carga de domínio.
-        emissor.send(SseEmitter.event().name(SUBSTITUIDO).data(VAZIO));
+      if (situacao == Situacao.SUBSTITUIDO) {
+        encerrar(SUBSTITUIDO);
+        if (!terminal && !concluido.get() && terminalEnviado.compareAndSet(false, true)) {
+          // A consulta acabou de confirmar o único terminal permitido; não há carga de domínio.
+          emissor.send(SseEmitter.event().name(SUBSTITUIDO).data(VAZIO));
+        }
+      } else {
+        Optional<EventoGravado> aviso =
+            !terminal
+                ? StreamsSse.avisoTerminal(ambiente.repositorio(), conta, ultimoEnviado)
+                : Optional.empty();
+        if (aviso.isPresent()) {
+          EventoGravado evento = aviso.get();
+          encerrarComAviso(evento.nome(), evento.dadosJson());
+        } else {
+          encerrar(null);
+        }
+        enviarTerminalPendente();
       }
       throw new Encerrado();
     }
-    if (concluido.get() || (!terminal && !aceitando.get())) {
+    if (concluido.get()) {
+      throw new Encerrado();
+    }
+    if (!terminal && !aceitando.get()) {
+      enviarTerminalPendente();
       throw new Encerrado();
     }
   }

@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Persistência JDBC da tabela {@code recurso} ({@code V124}). */
+/** Persistência JDBC da tabela {@code recurso} ({@code V124}, {@code V126}). */
 @Repository
 class RepositorioDeRecursosJdbc implements RepositorioDeRecursos {
 
@@ -36,7 +36,7 @@ class RepositorioDeRecursosJdbc implements RepositorioDeRecursos {
                 """
                 insert into recurso (id, conta_id, token_hash, token_expira_em)
                 values (:id, :contaId, :tokenHash, :expiraEm)
-                on conflict (conta_id) do nothing
+                on conflict (conta_id) where decisao is distinct from 'REVERTIDA' do nothing
                 """)
             .param("id", id)
             .param("contaId", contaId.valor())
@@ -65,6 +65,7 @@ class RepositorioDeRecursosJdbc implements RepositorioDeRecursos {
                 where token_hash = :tokenHash
                   and enviado_em is null
                   and token_expira_em > :agora
+                  and decisao is null
                 """)
             .param("texto", texto)
             .param("agora", utc(agora))
