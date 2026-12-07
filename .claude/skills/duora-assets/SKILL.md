@@ -1,88 +1,76 @@
 ---
 name: duora-assets
-description: Use ao gerar, trocar, retocar ou reexportar qualquer asset visual ou sonoro do Duora (render de prop ou terraço, céu, ícone, imagem 2D, modelo 3D, trilha, ambiência ou efeito sonoro), inclusive pedidos como "deixe a lanterna mais quente", "troque o céu" ou "gere um som novo".
+description: Use ao gerar, otimizar, trocar, retocar ou reexportar qualquer asset 3D, 2D ou sonoro do Duora (modelos .glb, miniaturas de inventário, posters de fallback, céus/skyboxes, trilhas, ambiências e efeitos sonoros).
 ---
 
-# Assets do Duora
+# Assets do Duora (Pipeline WebGL2 / Three.js — ZERO Blender)
 
-## Visão geral
+## Visão geral e regra absoluta
 
-Todo asset da página sai de um master versionado (ou baixável) por um pipeline local reprodutível, num formato único por tipo, e fica registrado em `assets/manifest.md`. Ajuste de cor, luz, enquadramento ou mixagem se faz **localmente**, sem gastar crédito de nuvem.
+**ZERO Blender:** é proibido usar `Blender.app`, scripts Python de cena (`cena.py`) ou qualquer ferramenta `hi3d-studio:blender_*`. Todo o pipeline de assets do Duora usa **Three.js + WebGL2** em tempo real no cliente, com modelos `.glb` gerados em nuvem pelo **Hi3D (`hi3d-studio`)**, otimizados localmente via **`gltf-transform`**, imagens 2D pelo **Tripo (`tripo-studio`)** e áudios pelo **ElevenLabs (`elevenlabs`)**.
 
-Estas regras valem para este projeto e vencem as regras genéricas de geração (inclusive "imagens 2D pelo Hi3D").
+Todo asset servido pela página sai de um master versionado (ou baixável por `task_id` documentado) por um pipeline local reprodutível, em formato único por tipo, e fica registrado em `assets/manifest.md`.
 
-## Formatos (sem exceção por fonte)
+## Formatos obrigatórios (sem exceção)
 
-| Tipo | Formato do export | Onde |
-|---|---|---|
-| Imagem (render, céu, recorte) | **WebP qualidade 88** (nunca PNG, JPEG ou WebP com qualidade padrão) | `src/main/resources/static/assets/cenarios/<id>/{cena,ceu}/` |
-| Áudio | **MP3 192 kbps, 48 kHz** (os efeitos do ElevenLabs chegam em 44,1 kHz / 128 kbps: sempre passe pelo `ffmpeg`) | `src/main/resources/static/assets/cenarios/<id>/audio/` |
-| Vetor | SVG desenhado à mão | `src/main/resources/static/assets/` |
+| Tipo | Formato do export | Orçamento / Padrão | Onde |
+|---|---|---|---|
+| Modelo 3D (prop) | **GLB** (`EXT_mesh_quantization`, zero WASM/Draco/Meshopt) | `<= 12k tris`, `<= 600 KB`, texturas WebP max `1024×1024`, pivô na base (`y = 0`), escala em metros | `src/main/resources/static/assets/cenarios/<id>/modelos/<prop>.glb` |
+| Miniatura de inventário | **WebP qualidade 88** | `128×128`, gerada via `scripts/assets/capturar-miniaturas.mjs` (Playwright headless) | `src/main/resources/static/assets/cenarios/<id>/miniaturas/<prop>.webp` |
+| Poster de fallback / Céu 2D | **WebP qualidade 88** | Nunca PNG ou JPEG; posters gerados do preview WebGL headless (`crepusculo` e `noite`) | `src/main/resources/static/assets/cenarios/<id>/{posters,ceu}/` |
+| Áudio | **MP3 192 kbps, 48 kHz** | Normalizado em `-20 LUFS` via `ffmpeg -ar 48000 -b:a 192k`; notas curtas `<= 2,9 s` (WCAG 1.4.2) | `src/main/resources/static/assets/cenarios/<id>/audio/` |
+| Vetor | **SVG** desenhado à mão | Sem dependências externas | `src/main/resources/static/assets/` |
 
-## Fontes de geração
+## Fontes de geração na nuvem
 
 | Tipo | Ferramenta | Observação |
 |---|---|---|
-| Modelo 3D | MCP `Hi3D` (assinatura/OAuth) | GLB baixado por `get_task_outputs` para `assets/source/modelos/<nome>.glb` (fora do Git) |
-| Imagem 2D | MCP `tripo`, modelo `chat_image_2.5_sunburst`, 4K | Master em `assets/source/<tema>/`; a Tripo cobra créditos: rode `tripo_plan` e espere o aceite do dono |
-| Áudio | MCP do ElevenLabs | Brutos em `assets/source/audio/brutos/`; só o bruto escolhido entra no Git |
+| Modelo 3D | MCP `hi3d-studio` (nuvem: `text_to_3d`, `image_to_3d`, `retexture_model`, `retopology`, `convert_mesh`, `download_asset`) | Masters salvos em `assets/source/modelos/<nome>.glb` (fora do Git). **Proibido** chamar `hi3d-studio:blender_*`. |
+| Imagem 2D (skybox, textura, referência) | MCP `tripo-studio` (`tripo_generate_image`, `tripo_studio_upscale_image`, `tripo_download`) | Consultar `tripo_plan` e confirmar créditos com o dono antes de gerar. |
+| Áudio (ambiência, SFX, notas) | MCP `elevenlabs` | Brutos escolhidos em `assets/source/audio/brutos/`; sempre passar pelo `ffmpeg`. |
 
-Fallback pago (Rodin Business ou Tripo para 3D) só se o Hi3D falhar ou não tiver o recurso: informe o impedimento e o custo **antes** de gerar.
+## Decisão: ajuste local ou geração na nuvem?
 
-## Decisão: local ou nuvem?
+Gere na nuvem **apenas** quando o objeto, textura ou som não existir em nenhum master. Ajustes de iluminação, temperatura de cor, atmosfera, ângulo, posição, escala, rotação, shader de água/estrelas/fogo, fade ou volume são feitos **localmente** sem gastar créditos:
 
-Gere na nuvem **só** quando o objeto ou som novo não existe em nenhum master. Mudou cor, temperatura, brilho, intensidade de luz, ângulo, recorte, tamanho, volume, fade ou duração? É edição local:
+- **Iluminação, atmosfera, câmera, escala e posição 3D:** edite `cena3d.json` ou os módulos de cena em `frontend/src/motor3d/cenas/`.
+- **Otimização e compressão de `.glb`:** rode `node scripts/assets/otimizar-glb.mjs` (usa `@gltf-transform/core`, `@gltf-transform/extensions`, `@gltf-transform/functions`: `prune`, `dedup`, `weld`, `simplify`, `quantize` via `EXT_mesh_quantization`, resize/WebP `<= 1024×1024`, normalização de pivô em `y = 0` e relatório de triângulos/bytes).
+- **Miniaturas e posters de fallback:** rode `node scripts/assets/capturar-miniaturas.mjs` (Playwright headless sobre o renderer WebGL real).
+- **Áudio:** ajuste `assets/source/audio/montar.sh` (`ffmpeg -ar 48000 -b:a 192k`) e reexporte.
 
-- Render 3D: edite `assets/source/blender/cena.py` (materiais, luzes, `_GIROS_PADRAO`, `_MEDIDAS`) e rerenderize.
-- Céu: edite o master 4K localmente e reexporte com `assets/source/ceu/exportar.sh`.
-- Áudio: ajuste `assets/source/audio/montar.sh` e rode de novo.
-- Efeito que vive no CSS (ex.: `.halo` e `.brilho` da lanterna à noite): confira `frontend/src/estilos/cena.css` antes de mexer no render; o brilho percebido soma render + CSS.
+Nunca edite o `.webp`, `.glb` ou `.mp3` exportado diretamente fora do pipeline — toda saída deve ser reprodutível a partir do master.
 
-Nunca retoque o `.webp` ou `.mp3` exportado direto (PIL, editor de imagem): o export tem de sair do master pelo pipeline, senão a próxima regeneração desfaz o retoque.
+## Inspeção visual obrigatória
 
-## Pipeline de render (Blender headless, sem créditos)
-
-1. **Confira os GLBs.** `ls assets/source/modelos/<nome>.glb`. Eles são ignorados pelo Git, então um worktree novo **não** os tem. Sem o GLB, o `cena.py` volta em silêncio ao prop procedural low-poly e sobrescreve o render do Hi3D. Se faltar, copie do checkout principal ou baixe de novo pelo `get_task_outputs` do Hi3D com o ID da tarefa 3D listado no manifesto (download não gera tarefa nova).
-2. **Edite** `cena.py`.
-3. **Renderize** só o que mudou, da raiz do repositório:
-   ```sh
-   DUORA_SO=lanterna /Applications/Blender.app/Contents/MacOS/Blender -b -P assets/source/blender/cena.py -- "$PWD"
-   ```
-   Sem `DUORA_SO`, renderiza tudo. `DUORA_AMOSTRAS=32` acelera as iterações; o render final usa o padrão (96). A saída precisa terminar com `DUORA_OK`.
-4. **Confira** que os dois momentos saíram nas três larguras (`<prop>-crepusculo-{900,1800,2700}.webp` e `<prop>-noite-{900,1800,2700}.webp`) e que `cena/cena.json` mudou junto: o render parcial atualiza as medidas do prop, e o JSON entra no mesmo commit.
-5. **Olhe** o resultado (abra o `.webp`) antes de declarar pronto.
-6. **Mudou asset em `static/`:** o `sw.js` é gerado no build do front (`pluginServiceWorker`), com o `CACHE_VERSION` tirado da impressão dos arquivos servidos. Rode `./mvnw -q verify`: o `ServiceWorkerVersaoTest` confere que a versão acompanhou o asset novo. Um asset novo que deva abrir offline também entra em `assetsDoShell` no `frontend/vite.config.ts`.
+- Sempre inspecione resultados em **Playwright headless** (desktop `1440×900` e mobile `390×844`) — **nunca** abra janelas visíveis de navegador sem pedido explícito do dono.
+- Ao trocar ou adicionar qualquer arquivo em `src/main/resources/static/`, confirme que ele está fora do precache do shell quando pertencer a `/assets/cenarios/<id>/` e rode `./mvnw -q verify` para validar `ServiceWorkerVersaoTest`, `ShellDoServiceWorkerTest` e `AtributosDoGitTest`.
 
 ## Verificação do formato
 
 ```sh
-file src/main/resources/static/assets/cenarios/terraco/cena/lanterna-noite-1800.webp # RIFF ... Web/P image
+npx @gltf-transform/cli inspect src/main/resources/static/assets/cenarios/terraco/modelos/lanterna.glb
+file src/main/resources/static/assets/cenarios/terraco/miniaturas/lanterna.webp # RIFF ... Web/P image
 ffprobe -v error -show_entries stream=codec_name,sample_rate,bit_rate -of csv=p=0 \
-  src/main/resources/static/assets/cenarios/terraco/audio/meteoro.mp3                 # mp3,48000,192000
+  src/main/resources/static/assets/cenarios/terraco/audio/meteoro.mp3          # mp3,48000,192000
 ```
 
 ## Manifesto (obrigatório)
 
-Todo asset novo ou trocado ganha ou atualiza sua linha em `assets/manifest.md` **no mesmo commit** do export. A linha traz:
-
-- **fonte:** ferramenta e modelo (ex.: `Hi3D imagem → 3D v3.0`, `Tripo chat_image_2.5_sunburst`, `eleven_text_to_sound_v3`, ou `cena.py` para edição local);
-- **task id** de cada geração na nuvem (ou "—" quando só houve edição local, citando a tarefa original do master);
-- **data** (AAAA-MM-DD);
-- **licença:** `CC BY 4.0 (gerado pelo autor no <serviço>)` para gerações do Hi3D, Tripo ou ElevenLabs (ver `LICENSE-ASSETS`); `Própria` para itens procedurais ou feitos em código; `SIL OFL 1.1` para fontes;
-- **status:** `PROVISÓRIO` ou `Candidato a FINAL`. Só o dono promove a `FINAL`, depois do aceite visual ou sonoro.
-
-Edição local também muda a linha: descreva o ajuste (ex.: "luz da vela mais quente no `cena.py`") e a data.
+Todo asset novo ou atualizado recebe ou atualiza sua linha em `assets/manifest.md` **no mesmo commit** do export, contendo:
+- **fonte:** ferramenta e modelo (ex.: `Hi3D v3.0 + gltf-transform`, `Tripo`, `eleven_text_to_sound_v3`);
+- **task id** de cada geração na nuvem;
+- **data** (`AAAA-MM-DD`);
+- **orçamento medido** (triângulos e tamanho em KB para `.glb`, dimensões para `.webp`, duração/LUFS para `.mp3`);
+- **licença:** `CC BY 4.0 (gerado pelo autor no <serviço>)`, `Própria` ou `SIL OFL 1.1`;
+- **status:** `PROVISÓRIO` ou `Candidato a FINAL` (somente o dono promove a `FINAL`).
 
 ## Erros comuns
 
 | Erro | Correção |
 |---|---|
-| Gerar outra lanterna no Hi3D ou Tripo para mudar a cor | Edite material e luz no `cena.py` e rerenderize |
-| Renderizar num worktree sem os GLBs | Passo 1 do pipeline: copie ou baixe os GLBs antes |
-| Exportar PNG, JPEG ou WebP com qualidade padrão | WebP qualidade 88, sempre |
-| Usar o MP3 do ElevenLabs como veio (44,1 kHz / 128 kbps) | Passe por `montar.sh` / `ffmpeg -ar 48000 -b:a 192k` |
-| Gerar imagem 2D no Hi3D | 2D é no Tripo `chat_image_2.5_sunburst` 4K |
-| Esquecer o `cena.json`, um dos momentos ou uma largura | Commit leva `<prop>-crepusculo-<largura>.webp` e `<prop>-noite-<largura>.webp` nas três larguras, e o `cena.json` |
-| Editar o `CACHE_VERSION` do `sw.js` à mão depois de trocar asset em `static/` | O `CACHE_VERSION` vem do build; rode o `ServiceWorkerVersaoTest` (passo 6) |
-| Pular o manifesto ou marcar `FINAL` por conta própria | Linha completa, status `Candidato a FINAL` |
-| Versionar GLB, brutos não escolhidos ou masters gigantes | Respeite o `.gitignore`; o manifesto diz como baixar de novo |
+| Usar `Blender.app`, `cena.py` ou `hi3d-studio:blender_*` | Proibido: use `hi3d-studio` nuvem + `otimizar-glb.mjs` + Three.js |
+| Usar Draco ou Meshopt nos `.glb` exportados | Proibido: exige WASM na CSP. Use `EXT_mesh_quantization` (`quantize`) + WebP + gzip HTTP |
+| Exportar `.glb` acima de 12k tris ou 600 KB | Ajuste razão de `simplify` e limite texturas a `1024×1024` WebP em `otimizar-glb.mjs` |
+| Usar PNG ou JPEG em miniaturas/posters | Sempre WebP qualidade 88 |
+| Áudio fora do padrão 48 kHz / 192 kbps ou notas > 2,9 s | Passe por `ffmpeg -ar 48000 -b:a 192k` e corte notas abaixo de 3 s (WCAG 1.4.2) |
+| Pular `assets/manifest.md` ou marcar `FINAL` sozinho | Preencha o manifesto completo com status `Candidato a FINAL` |
