@@ -76,6 +76,11 @@ export default defineConfig(({ command }) => ({
               includeDependenciesRecursively: false,
             },
             {
+              name: "motor-3d",
+              test: /node_modules\/three\/|src\/motor3d\//,
+              includeDependenciesRecursively: false,
+            },
+            {
               name: "verificacao-amplify",
               test: /node_modules\/(@aws-amplify|aws-amplify|@aws-sdk|@aws-crypto|@aws|@smithy|@tensorflow|@tensorflow-models|@mediapipe|xstate|@xstate|@radix-ui|@floating-ui|use-sync-external-store|use-isomorphic-layout-effect|use-callback-ref|use-sidecar|react-remove-scroll|react-remove-scroll-bar|react-style-singleton|react-hook-form|aria-hidden|get-nonce|detect-node-es|uuid|tslib|lodash|qrcode|dijkstrajs|pngjs|encode-utf8|bowser|seedrandom|long)\/|__vite-browser-external/,
               includeDependenciesRecursively: false,

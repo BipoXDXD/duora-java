@@ -15,8 +15,10 @@ import org.junit.jupiter.api.Test;
 class AtributosDoGitTest {
 
   private static final String MANIFEST = "src/main/resources/static/manifest.webmanifest";
-  private static final String TERRACO =
-      "src/main/resources/static/assets/cenarios/terraco/cena/terraco-crepusculo-1800.webp";
+  private static final String CEU_WEBP =
+      "src/main/resources/static/assets/cenarios/terraco/ceu/ceu-crepusculo-1280.webp";
+  private static final String MODELO_GLB =
+      "src/main/resources/static/assets/cenarios/terraco/modelos/lanterna.glb";
 
   @Test
   void textoDeStaticNormalizaParaLf() throws Exception {
@@ -27,7 +29,12 @@ class AtributosDoGitTest {
 
   @Test
   void webpEBinario() throws Exception {
-    assertThat(checkAttr(TERRACO)).contains(TERRACO + ": text: unset");
+    assertThat(checkAttr(CEU_WEBP)).contains(CEU_WEBP + ": text: unset");
+  }
+
+  @Test
+  void glbEBinario() throws Exception {
+    assertThat(checkAttr(MODELO_GLB)).contains(MODELO_GLB + ": text: unset");
   }
 
   private static String checkAttr(String caminho) throws IOException, InterruptedException {

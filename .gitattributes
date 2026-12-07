@@ -6,3 +6,4 @@ src/main/resources/static/**/*.webp binary
 src/main/resources/static/**/*.png binary
 src/main/resources/static/**/*.woff2 binary
 src/main/resources/static/**/*.mp3 binary
+src/main/resources/static/**/*.glb binary
