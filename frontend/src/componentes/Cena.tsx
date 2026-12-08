@@ -174,7 +174,6 @@ export function Cena({
     }
     let cancelado = false;
     let rafInicio = 0;
-    let timerInicio: ReturnType<typeof setTimeout> | undefined;
     let instancia: MotorCena3D | null = null;
     const canvas = elemento(refCanvas);
     const conteiner = elemento(refPalco);
@@ -220,13 +219,7 @@ export function Cena({
         } else {
           rafInicio = requestAnimationFrame(() => {
             rafInicio = 0;
-            if (cancelado) {
-              return;
-            }
-            timerInicio = setTimeout(() => {
-              timerInicio = undefined;
-              iniciar();
-            }, 300);
+            iniciar();
           });
         }
       })
@@ -241,9 +234,6 @@ export function Cena({
       cancelado = true;
       if (rafInicio !== 0) {
         cancelAnimationFrame(rafInicio);
-      }
-      if (timerInicio !== undefined) {
-        clearTimeout(timerInicio);
       }
       instancia?.destruir();
       motor.current = null;

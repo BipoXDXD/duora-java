@@ -10,6 +10,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -77,26 +78,25 @@ final class Navegador {
     if (webglDeterministico && "chromium".equals(NOME)) {
       opcoes.setArgs(FLAGS_SWIFTSHADER);
     }
-    if (audioSimulado) {
-      switch (NOME) {
-        case "chromium" -> {
-          Path wav = Objects.requireNonNull(arquivoWav, "arquivoWav");
-          opcoes.setArgs(
-              List.of(
-                  "--use-fake-device-for-media-stream",
-                  "--use-fake-ui-for-media-stream",
-                  "--use-file-for-fake-audio-capture=" + wav.toAbsolutePath()));
-        }
-        case "firefox" ->
-            opcoes.setFirefoxUserPrefs(
-                Map.of(
-                    "media.navigator.streams.fake", true,
-                    "media.navigator.permission.disabled", true,
-                    "media.autoplay.default", 0));
-        default -> {
-          // WebKit não oferece captura simulada declarada; mantém execução limpa sem flags globais.
-        }
+    if ("firefox".equals(NOME)) {
+      Map<String, Object> prefsFirefox = new LinkedHashMap<>();
+      prefsFirefox.put("webgl.force-enabled", true);
+      prefsFirefox.put("webgl.disabled", false);
+      prefsFirefox.put("webgl.enable-webgl2", true);
+      prefsFirefox.put("gfx.webrender.software", true);
+      if (audioSimulado) {
+        prefsFirefox.put("media.navigator.streams.fake", true);
+        prefsFirefox.put("media.navigator.permission.disabled", true);
+        prefsFirefox.put("media.autoplay.default", 0);
       }
+      opcoes.setFirefoxUserPrefs(prefsFirefox);
+    } else if (audioSimulado && "chromium".equals(NOME)) {
+      Path wav = Objects.requireNonNull(arquivoWav, "arquivoWav");
+      opcoes.setArgs(
+          List.of(
+              "--use-fake-device-for-media-stream",
+              "--use-fake-ui-for-media-stream",
+              "--use-file-for-fake-audio-capture=" + wav.toAbsolutePath()));
     }
     return tipo.launch(opcoes);
   }

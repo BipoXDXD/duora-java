@@ -325,6 +325,142 @@ describe("criarMotor3D", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("desativa pos-processamento e sombras em software WebGL2 animado, mas preserva no movimento reduzido", async () => {
+    for (const reduzido of [false, true]) {
+      const renderSpy = vi.fn();
+      const setPixelRatioSpy = vi.fn();
+      const composerCtorSpy = vi.fn();
+      const composerRenderSpy = vi.fn();
+      const shadowEnabledObservado: boolean[] = [];
+      const callbacksRaf: FrameRequestCallback[] = [];
+
+      vi.resetModules();
+      vi.doMock("three", async () => {
+        const real = await vi.importActual<typeof import("three")>("three");
+        class WebGLRendererFake {
+          capabilities = { getMaxAnisotropy: () => 4 };
+          shadowMap = { enabled: false, type: real.PCFShadowMap, autoUpdate: true, needsUpdate: false };
+          toneMapping = real.NoToneMapping;
+          toneMappingExposure = 1;
+          setPixelRatio = setPixelRatioSpy;
+          setSize = vi.fn();
+          getPixelRatio = () => 1;
+          render = renderSpy;
+          dispose = vi.fn();
+          constructor() {
+            queueMicrotask(() => {
+              shadowEnabledObservado.push(this.shadowMap.enabled);
+            });
+          }
+        }
+        class PMREMGeneratorFake {
+          fromScene = () => ({ texture: new real.Texture(), dispose: vi.fn() });
+          dispose = vi.fn();
+        }
+        return {
+          ...real,
+          WebGLRenderer: WebGLRendererFake,
+          PMREMGenerator: PMREMGeneratorFake,
+        };
+      });
+      vi.doMock("three/addons/postprocessing/EffectComposer.js", () => ({
+        EffectComposer: class {
+          setPixelRatio = vi.fn();
+          setSize = vi.fn();
+          addPass = vi.fn();
+          render = composerRenderSpy;
+          dispose = vi.fn();
+          constructor() {
+            composerCtorSpy();
+          }
+        },
+      }));
+      vi.doMock("three/addons/postprocessing/RenderPass.js", () => ({
+        RenderPass: class {
+          enabled = true;
+        },
+      }));
+      vi.doMock("three/addons/postprocessing/UnrealBloomPass.js", () => ({
+        UnrealBloomPass: class {
+          resolution = new THREE.Vector2();
+          dispose = vi.fn();
+        },
+      }));
+      vi.doMock("three/addons/postprocessing/OutputPass.js", () => ({
+        OutputPass: class {
+          dispose = vi.fn();
+        },
+      }));
+
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          observe = vi.fn();
+          disconnect = vi.fn();
+        },
+      );
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+        callbacksRaf.push(cb);
+        return callbacksRaf.length;
+      });
+      vi.stubGlobal("cancelAnimationFrame", vi.fn());
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+
+      try {
+        const { criarMotor3D: criarMotorMockado } = await import("./criarMotor3D");
+        const canvas = document.createElement("canvas");
+        const glFake = {
+          RENDERER: 0x1f01,
+          getExtension: () => null,
+          getParameter: () => "Google SwiftShader",
+        } as unknown as WebGL2RenderingContext;
+        const getContextFalso = ((id: string) => (id === "webgl2" ? glFake : null)) as HTMLCanvasElement["getContext"];
+        vi.spyOn(canvas, "getContext").mockImplementation(getContextFalso);
+
+        const conteiner = document.createElement("div");
+        Object.defineProperty(conteiner, "clientWidth", { value: 1280, configurable: true });
+        Object.defineProperty(conteiner, "clientHeight", { value: 720, configurable: true });
+
+        const motor = criarMotorMockado({
+          canvas,
+          conteiner,
+          cenario: cenarioDaPraia(),
+          momentoInicial: "crepusculo",
+          ladoEventoInicial: null,
+          movimentoReduzido: () => reduzido,
+          aoProjetar: vi.fn(),
+          aoEventoPeriodico: vi.fn(),
+          aoFicarPronto: vi.fn(),
+        });
+
+        await Promise.resolve();
+        callbacksRaf.shift()?.(16);
+
+        if (reduzido) {
+          expect(composerCtorSpy).toHaveBeenCalledTimes(1);
+          expect(composerRenderSpy).toHaveBeenCalledTimes(1);
+          expect(shadowEnabledObservado).toEqual([true]);
+        } else {
+          expect(setPixelRatioSpy).toHaveBeenCalledWith(1);
+          expect(composerCtorSpy).not.toHaveBeenCalled();
+          expect(composerRenderSpy).not.toHaveBeenCalled();
+          expect(renderSpy).toHaveBeenCalledTimes(1);
+          expect(shadowEnabledObservado).toEqual([false]);
+        }
+
+        motor.destruir();
+      } finally {
+        vi.doUnmock("three");
+        vi.doUnmock("three/addons/postprocessing/EffectComposer.js");
+        vi.doUnmock("three/addons/postprocessing/RenderPass.js");
+        vi.doUnmock("three/addons/postprocessing/UnrealBloomPass.js");
+        vi.doUnmock("three/addons/postprocessing/OutputPass.js");
+        vi.resetModules();
+        vi.unstubAllGlobals();
+      }
+    }
+  });
 });
 
 describe("detectarRenderizadorSoftware", () => {
@@ -340,6 +476,7 @@ describe("detectarRenderizadorSoftware", () => {
   it("identifica SwiftShader e llvmpipe via RENDERER ou WEBGL_debug_renderer_info", () => {
     expect(detectarRenderizadorSoftware(glComRenderer("Google SwiftShader"))).toBe(true);
     expect(detectarRenderizadorSoftware(glComRenderer("WebKit WebGL", "ANGLE (llvmpipe)"))).toBe(true);
+    expect(detectarRenderizadorSoftware(glComRenderer("softpipe"))).toBe(true);
     expect(detectarRenderizadorSoftware(glComRenderer("Apple M3 Pro", "Apple M3 Pro"))).toBe(false);
   });
 });

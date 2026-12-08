@@ -16,7 +16,7 @@ import { coordenadasFallback, projetarPonto3D } from "./projecao";
 import { type CarregadorModelos, criarCarregadorModelos } from "./recursos";
 import type { MotorCena3D, OpcoesMotor3D } from "./tipos";
 
-const RENDERIZADOR_SOFTWARE = /swiftshader|llvmpipe|software|mesa offscreen/i;
+const RENDERIZADOR_SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|mesa offscreen/i;
 
 /** Detecta rasterização em software (ex.: SwiftShader em CI headless) para aliviar `tick()` contínuo. */
 export function detectarRenderizadorSoftware(gl: WebGL2RenderingContext): boolean {
@@ -76,69 +76,74 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   }
 
   const renderizadorSoftware = detectarRenderizadorSoftware(contexto);
+  const modoLeveSoftware = renderizadorSoftware && !movimentoReduzido();
   const renderer = new THREE.WebGLRenderer({
     canvas,
     context: contexto,
     antialias: true,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(modoLeveSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !modoLeveSoftware;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 140);
 
   let envRT: THREE.WebGLRenderTarget | null = null;
-  try {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const ambiente = new RoomEnvironment();
-    envRT = pmrem.fromScene(ambiente, 0.04);
-    ambiente.dispose();
-    pmrem.dispose();
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.55;
-  } catch {
-    envRT = null;
+  if (!modoLeveSoftware) {
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const ambiente = new RoomEnvironment();
+      envRT = pmrem.fromScene(ambiente, 0.04);
+      ambiente.dispose();
+      pmrem.dispose();
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.55;
+    } catch {
+      envRT = null;
+    }
   }
 
   let composer: EffectComposer | null = null;
   let composerRT: THREE.WebGLRenderTarget | null = null;
   let bloomPass: UnrealBloomPass | null = null;
   let outputPass: OutputPass | null = null;
-  try {
-    const larguraInicial = conteiner.clientWidth || 1280;
-    const alturaInicial = conteiner.clientHeight || 720;
+  if (!modoLeveSoftware) {
     try {
-      composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
-        type: THREE.HalfFloatType,
-        samples: 4,
-      });
+      const larguraInicial = conteiner.clientWidth || 1280;
+      const alturaInicial = conteiner.clientHeight || 720;
+      try {
+        composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
+          type: THREE.HalfFloatType,
+          samples: 4,
+        });
+      } catch {
+        composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
+          type: THREE.HalfFloatType,
+        });
+      }
+      composer = new EffectComposer(renderer, composerRT);
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.addPass(new RenderPass(scene, camera));
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(larguraInicial, alturaInicial), 0.28, 0.35, 1.08);
+      composer.addPass(bloomPass);
+      outputPass = new OutputPass();
+      composer.addPass(outputPass);
     } catch {
-      composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
-        type: THREE.HalfFloatType,
-      });
+      composer?.dispose();
+      composerRT?.dispose();
+      bloomPass?.dispose();
+      outputPass?.dispose();
+      composer = null;
+      composerRT = null;
+      bloomPass = null;
+      outputPass = null;
     }
-    composer = new EffectComposer(renderer, composerRT);
-    composer.setPixelRatio(renderer.getPixelRatio());
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(larguraInicial, alturaInicial), 0.28, 0.35, 1.08);
-    composer.addPass(bloomPass);
-    outputPass = new OutputPass();
-    composer.addPass(outputPass);
-  } catch {
-    composer?.dispose();
-    composerRT?.dispose();
-    bloomPass?.dispose();
-    outputPass?.dispose();
-    composer = null;
-    composerRT = null;
-    bloomPass = null;
-    outputPass = null;
   }
 
   const basePos = new THREE.Vector3();
@@ -158,7 +163,9 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   let proximoRenderPermitidoMs = 0;
 
   function invalidarSombras(): void {
-    renderer.shadowMap.needsUpdate = true;
+    if (renderer.shadowMap.enabled) {
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -177,7 +184,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   function redimensionarSeNecessario(): boolean {
     const largura = conteiner.clientWidth || 1280;
     const altura = conteiner.clientHeight || 720;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = modoLeveSoftware ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     if (largura === larguraAtual && altura === alturaAtual && dpr === dprAtual) {
       return false;
     }

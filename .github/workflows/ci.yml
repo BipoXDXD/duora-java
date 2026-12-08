@@ -341,11 +341,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvips-tools
           vips --version
-      # Firefox (cubeb) em Ubuntu 24.04 headless precisa de sink de áudio para o AudioContext/AudioWorklet rodar.
+      # Firefox (cubeb) em Ubuntu 24.04 headless precisa de sink de áudio para o AudioContext/AudioWorklet rodar,
+      # além de Mesa DRI/EGL e renderização em software para habilitar WebGL2 no runner sem GPU.
       - name: Preparar saída de áudio virtual (PulseAudio null sink) para o Firefox
         if: matrix.navegador == 'firefox'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
+          sudo apt-get install -y --no-install-recommends pulseaudio libgl1-mesa-dri libegl-mesa0 libglx-mesa0
+          echo "LIBGL_ALWAYS_SOFTWARE=1" >> "$GITHUB_ENV"
           pulse_dir="$(mktemp -d /tmp/duora-pulse.XXXXXX)"
           chmod 700 "$pulse_dir"
           pulseaudio --daemonize=yes --exit-idle-time=-1 --disable-shm=yes -n \
