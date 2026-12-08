@@ -79,6 +79,9 @@ final class Navegador {
       opcoes.setArgs(FLAGS_SWIFTSHADER);
     }
     if ("firefox".equals(NOME)) {
+      if ("1".equals(System.getenv("DUORA_FIREFOX_XVFB"))) {
+        opcoes.setHeadless(false);
+      }
       Map<String, Object> prefsFirefox = new LinkedHashMap<>();
       prefsFirefox.put("webgl.force-enabled", true);
       prefsFirefox.put("webgl.disabled", false);

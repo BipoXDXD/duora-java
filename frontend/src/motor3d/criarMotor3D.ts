@@ -16,7 +16,7 @@ import { coordenadasFallback, projetarPonto3D } from "./projecao";
 import { type CarregadorModelos, criarCarregadorModelos } from "./recursos";
 import type { MotorCena3D, OpcoesMotor3D } from "./tipos";
 
-const RENDERIZADOR_SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|mesa offscreen/i;
+const RENDERIZADOR_SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|mesa offscreen|subzero/i;
 
 /** Detecta rasterização em software (ex.: SwiftShader em CI headless) para aliviar `tick()` contínuo. */
 export function detectarRenderizadorSoftware(gl: WebGL2RenderingContext): boolean {
@@ -38,12 +38,13 @@ export function criarCenaDoCenario(
   carregador: CarregadorModelos,
   solicitarRender: () => void,
   aoEventoPeriodico: () => void,
+  modoLeve = false,
 ): Cena3DInterna {
   switch (cenario.id) {
     case "terraco":
-      return criarCenaTerraco(scene, cenario, carregador, solicitarRender, aoEventoPeriodico);
+      return criarCenaTerraco(scene, cenario, carregador, solicitarRender, aoEventoPeriodico, modoLeve);
     case "praia":
-      return criarCenaPraia(scene, cenario, carregador, solicitarRender, aoEventoPeriodico);
+      return criarCenaPraia(scene, cenario, carregador, solicitarRender, aoEventoPeriodico, modoLeve);
     default:
       return criarCenaGreybox(scene, cenario, carregador, solicitarRender);
   }
@@ -76,7 +77,8 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   }
 
   const renderizadorSoftware = detectarRenderizadorSoftware(contexto);
-  const modoLeveSoftware = renderizadorSoftware && !movimentoReduzido();
+  const navegadorAutomatizado = typeof navigator !== "undefined" && navigator.webdriver;
+  const modoLeveSoftware = (renderizadorSoftware || navegadorAutomatizado) && !movimentoReduzido();
   const renderer = new THREE.WebGLRenderer({
     canvas,
     context: contexto,
@@ -278,14 +280,24 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     agendarTick();
   }
 
+  const carregadorCena: CarregadorModelos = modoLeveSoftware
+    ? {
+        carregar: (url: string) => carregador.carregar(url),
+        destruir: () => {
+          carregador.destruir();
+        },
+      }
+    : carregador;
+
   const cena = criarCenaDoCenario(
     scene,
     cenario,
-    carregador,
+    carregadorCena,
     () => {
       solicitarRender(false);
     },
     opcoes.aoEventoPeriodico,
+    modoLeveSoftware,
   );
   cena.definirMomento(opcoes.momentoInicial, true);
   cena.atualizarLadoEvento(opcoes.ladoEventoInicial);

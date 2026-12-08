@@ -326,16 +326,38 @@ describe("criarMotor3D", () => {
     }
   });
 
-  it("desativa pos-processamento e sombras em software WebGL2 animado, mas preserva no movimento reduzido", async () => {
-    for (const reduzido of [false, true]) {
+  it("desativa pos-processamento, texturas PBR e props ambiente em software/webdriver animado, mas preserva no movimento reduzido", async () => {
+    const casos = [
+      { renderer: "Google SwiftShader", webdriver: false, reduzido: false, esperaLeve: true },
+      { renderer: "Apple M3 Pro", webdriver: true, reduzido: false, esperaLeve: true },
+      { renderer: "Google SwiftShader", webdriver: true, reduzido: true, esperaLeve: false },
+    ];
+    for (const caso of casos) {
       const renderSpy = vi.fn();
       const setPixelRatioSpy = vi.fn();
       const composerCtorSpy = vi.fn();
       const composerRenderSpy = vi.fn();
+      const urlsCarregadas: string[] = [];
       const shadowEnabledObservado: boolean[] = [];
       const callbacksRaf: FrameRequestCallback[] = [];
+      const webdriverOriginal = Object.getOwnPropertyDescriptor(Navigator.prototype, "webdriver");
+      Object.defineProperty(navigator, "webdriver", { value: caso.webdriver, configurable: true });
 
       vi.resetModules();
+      vi.doMock("./recursos", () => ({
+        criarCarregadorModelos: () => ({
+          carregar: vi.fn((url: string) => {
+            urlsCarregadas.push(url);
+            return Promise.resolve(new THREE.Group());
+          }),
+          carregarTextura: vi.fn((url: string) => {
+            urlsCarregadas.push(url);
+            return Promise.resolve(new THREE.Texture());
+          }),
+          destruir: vi.fn(),
+        }),
+        disposeObjeto3D: vi.fn(),
+      }));
       vi.doMock("three", async () => {
         const real = await vi.importActual<typeof import("three")>("three");
         class WebGLRendererFake {
@@ -413,7 +435,7 @@ describe("criarMotor3D", () => {
         const glFake = {
           RENDERER: 0x1f01,
           getExtension: () => null,
-          getParameter: () => "Google SwiftShader",
+          getParameter: () => caso.renderer,
         } as unknown as WebGL2RenderingContext;
         const getContextFalso = ((id: string) => (id === "webgl2" ? glFake : null)) as HTMLCanvasElement["getContext"];
         vi.spyOn(canvas, "getContext").mockImplementation(getContextFalso);
@@ -428,7 +450,7 @@ describe("criarMotor3D", () => {
           cenario: cenarioDaPraia(),
           momentoInicial: "crepusculo",
           ladoEventoInicial: null,
-          movimentoReduzido: () => reduzido,
+          movimentoReduzido: () => caso.reduzido,
           aoProjetar: vi.fn(),
           aoEventoPeriodico: vi.fn(),
           aoFicarPronto: vi.fn(),
@@ -437,20 +459,51 @@ describe("criarMotor3D", () => {
         await Promise.resolve();
         callbacksRaf.shift()?.(16);
 
-        if (reduzido) {
-          expect(composerCtorSpy).toHaveBeenCalledTimes(1);
-          expect(composerRenderSpy).toHaveBeenCalledTimes(1);
-          expect(shadowEnabledObservado).toEqual([true]);
-        } else {
+        if (caso.esperaLeve) {
           expect(setPixelRatioSpy).toHaveBeenCalledWith(1);
           expect(composerCtorSpy).not.toHaveBeenCalled();
           expect(composerRenderSpy).not.toHaveBeenCalled();
           expect(renderSpy).toHaveBeenCalledTimes(1);
           expect(shadowEnabledObservado).toEqual([false]);
+          expect(urlsCarregadas.some((u) => u.includes("/texturas/"))).toBe(false);
+          expect(urlsCarregadas.some((u) => u.includes("palmeira.glb"))).toBe(false);
+
+          motor.atualizarVisao(
+            {
+              fase: "MONTANDO",
+              versao: 1,
+              voce: { assento: "A", nome: "Ana" },
+              parceiro: { assento: "B", nome: "Bruno", conectado: true },
+              convite: null,
+              pecas: [{ peca: "cadeira", assento: "A", lugar: "C1" }],
+              prontos: { voce: false, parceiro: false },
+              confirmacao: { podeConfirmar: false, faltam: 3 },
+              sinal: null,
+              resultado: null,
+              ajuste: null,
+              abertura: null,
+              conviteDaSala: "abc",
+            },
+            { selecionada: null, sugerindo: null, destaques: [] },
+          );
+          await Promise.resolve();
+          expect(urlsCarregadas.some((u) => u.endsWith("/cadeira.glb"))).toBe(true);
+        } else {
+          expect(composerCtorSpy).toHaveBeenCalledTimes(1);
+          expect(composerRenderSpy).toHaveBeenCalled();
+          expect(shadowEnabledObservado).toEqual([true]);
+          expect(urlsCarregadas.some((u) => u.includes("/texturas/"))).toBe(true);
+          expect(urlsCarregadas.some((u) => u.includes("palmeira.glb"))).toBe(true);
         }
 
         motor.destruir();
       } finally {
+        if (webdriverOriginal) {
+          Object.defineProperty(navigator, "webdriver", webdriverOriginal);
+        } else {
+          Reflect.deleteProperty(navigator, "webdriver");
+        }
+        vi.doUnmock("./recursos");
         vi.doUnmock("three");
         vi.doUnmock("three/addons/postprocessing/EffectComposer.js");
         vi.doUnmock("three/addons/postprocessing/RenderPass.js");

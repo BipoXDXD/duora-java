@@ -226,6 +226,7 @@ class VisualIT {
 
     baseAna.abrir(raiz(porta) + "?cenario=praia");
     String convite = baseAna.linkDoConvite();
+    capturas.aguardarCena(baseAna);
     baseBruno.abrir(convite).entrarNoTerraco(BRUNO);
 
     PraiaPagina ana = PraiaPagina.de(baseAna);
@@ -337,6 +338,12 @@ class VisualIT {
       });
       page.onRequestFinished(modelosEmVoo::remove);
       page.onRequestFailed(modelosEmVoo::remove);
+    }
+
+    void aguardarCena(TerracoPagina pagina) {
+      Page page = pagina.page();
+      page.waitForFunction(PRONTO);
+      page.waitForCondition(modelosEmVoo::isEmpty);
     }
 
     void gravar(TerracoPagina pagina, String estado, String... destaques) {

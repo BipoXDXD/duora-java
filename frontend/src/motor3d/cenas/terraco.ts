@@ -453,6 +453,7 @@ export function criarCenaTerraco(
   carregador: CarregadorModelos,
   solicitarRender: () => void,
   aoEventoPeriodico: () => void,
+  modoLeve = false,
 ): Cena3DInterna {
   const corFundoCrep = new THREE.Color(0x07101c);
   const corFundoNoite = new THREE.Color(0x050c15);
@@ -521,29 +522,31 @@ export function criarCenaTerraco(
   scene.add(luzVaral);
 
   // Props decorativos ambientais (vaso de oliveira + vaso de lavanda nos cantos traseiros)
-  const ambiente = carregarPropsAmbiente(
-    scene,
-    carregador,
-    [
-      {
-        id: "vaso-oliveira",
-        url: "/assets/cenarios/terraco/modelos/vaso-oliveira.glb",
-        pos: [-4.15, 0, -2.42],
-        escala: 1.75,
-        rotacaoY: 0.45,
-        raioSombra: 0.68,
-      },
-      {
-        id: "vaso-lavanda",
-        url: "/assets/cenarios/terraco/modelos/vaso-lavanda.glb",
-        pos: [4.12, 0, -2.42],
-        escala: 1.18,
-        rotacaoY: -0.55,
-        raioSombra: 0.52,
-      },
-    ],
-    solicitarRender,
-  );
+  const ambiente = modoLeve
+    ? null
+    : carregarPropsAmbiente(
+        scene,
+        carregador,
+        [
+          {
+            id: "vaso-oliveira",
+            url: "/assets/cenarios/terraco/modelos/vaso-oliveira.glb",
+            pos: [-4.15, 0, -2.42],
+            escala: 1.75,
+            rotacaoY: 0.45,
+            raioSombra: 0.68,
+          },
+          {
+            id: "vaso-lavanda",
+            url: "/assets/cenarios/terraco/modelos/vaso-lavanda.glb",
+            pos: [4.12, 0, -2.42],
+            escala: 1.18,
+            rotacaoY: -0.55,
+            raioSombra: 0.52,
+          },
+        ],
+        solicitarRender,
+      );
 
   // Luzes de abertura e lanterna pré-alocadas
   const texHaloQuente = criarTexturaHalo(0xffc97a);
@@ -771,7 +774,7 @@ export function criarCenaTerraco(
       return movendoMomento || animandoEfeitos;
     },
     destruir() {
-      ambiente.destruir();
+      ambiente?.destruir();
       gerenciadorProps.destruir();
       disposeObjeto3D(scene);
     },

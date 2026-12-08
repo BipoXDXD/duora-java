@@ -557,6 +557,7 @@ export function criarCenaPraia(
   carregador: CarregadorModelos,
   solicitarRender: () => void,
   aoEventoPeriodico: () => void,
+  modoLeve = false,
 ): Cena3DInterna {
   const corFundoCrep = new THREE.Color(0x1a122b);
   const corFundoNoite = new THREE.Color(0x110e24);
@@ -626,39 +627,41 @@ export function criarCenaPraia(
 
   // Props ambientais 3D hero fora dos 6 lugares de jogo
   let palmeiraObj: THREE.Object3D | null = null;
-  const ambiente = carregarPropsAmbiente(
-    scene,
-    carregador,
-    [
-      {
-        id: "palmeira",
-        url: "/assets/cenarios/praia/modelos/palmeira.glb",
-        pos: [-4.65, -0.18, -0.68],
-        escala: 3.35,
-        rotacaoY: 0.52,
-      },
-      {
-        id: "rocha",
-        url: "/assets/cenarios/praia/modelos/rocha.glb",
-        pos: [4.55, -0.34, -2.55],
-        escala: 1.95,
-        rotacaoY: -0.78,
-      },
-      {
-        id: "tronco",
-        url: "/assets/cenarios/praia/modelos/tronco.glb",
-        pos: [3.95, -0.04, 0.92],
-        escala: 1.45,
-        rotacaoY: -0.62,
-      },
-    ],
-    solicitarRender,
-    (id, objeto) => {
-      if (id === "palmeira") {
-        palmeiraObj = objeto;
-      }
-    },
-  );
+  const ambiente = modoLeve
+    ? null
+    : carregarPropsAmbiente(
+        scene,
+        carregador,
+        [
+          {
+            id: "palmeira",
+            url: "/assets/cenarios/praia/modelos/palmeira.glb",
+            pos: [-4.65, -0.18, -0.68],
+            escala: 3.35,
+            rotacaoY: 0.52,
+          },
+          {
+            id: "rocha",
+            url: "/assets/cenarios/praia/modelos/rocha.glb",
+            pos: [4.55, -0.34, -2.55],
+            escala: 1.95,
+            rotacaoY: -0.78,
+          },
+          {
+            id: "tronco",
+            url: "/assets/cenarios/praia/modelos/tronco.glb",
+            pos: [3.95, -0.04, 0.92],
+            escala: 1.45,
+            rotacaoY: -0.62,
+          },
+        ],
+        solicitarRender,
+        (id, objeto) => {
+          if (id === "palmeira") {
+            palmeiraObj = objeto;
+          }
+        },
+      );
 
   const texHaloQuente = criarTexturaHalo(0xff9845);
   const chamaAberturaA = criarPontoDeChama(
@@ -845,7 +848,7 @@ export function criarCenaPraia(
       return movendoMomento || animandoEfeitos;
     },
     destruir() {
-      ambiente.destruir();
+      ambiente?.destruir();
       gerenciadorProps.destruir();
       disposeObjeto3D(scene);
     },

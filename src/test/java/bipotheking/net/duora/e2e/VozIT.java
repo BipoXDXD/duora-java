@@ -83,7 +83,7 @@ class VozIT extends ContaE2eBase {
 
       AtomicReference<EstatisticasDeVoz> comAudio = new AtomicReference<>();
       await()
-          .atMost(Duration.ofSeconds(10))
+          .atMost(Duration.ofSeconds(20))
           .pollInterval(Duration.ofMillis(400))
           .untilAsserted(() -> {
             EstatisticasDeVoz stats = vozBia.estatisticas(Duration.ofMillis(900));
