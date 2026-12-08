@@ -765,7 +765,8 @@ class SalaApiTest {
             header()
                 .string(
                     "Content-Security-Policy",
-                    "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+                    "default-src 'self'; img-src 'self' data: blob:; "
+                        + "connect-src 'self' blob:; object-src 'none'; "
                         + "base-uri 'none'; "
                         + "frame-ancestors 'none'; form-action 'self'; "
                         + "script-src 'self' https://challenges.cloudflare.com; "

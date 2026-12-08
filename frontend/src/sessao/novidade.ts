@@ -3,6 +3,7 @@
 import type { CenarioFront } from "../cenario/tipos";
 import { situacaoDoAjuste, textoDoPedido } from "../dominio/ajuste";
 import {
+  localNoTexto,
   nomeDoParceiro,
   nomeDoParceiroNoMeio,
   textoConexaoDoParceiro,
@@ -24,9 +25,9 @@ export function novidade(c: CenarioFront, anterior: Visao, visao: Visao, propria
     (anterior.sinal?.peca !== sinal.peca ||
       anterior.sinal.deAssento !== sinal.deAssento ||
       anterior.sinal.lugar !== sinal.lugar);
-  // Vale também para quem deu o segundo toque: a resposta da própria ação traz as lanternas acesas.
+  // Vale também para quem deu o segundo toque: a resposta da própria ação traz as peças acesas.
   if (lanternasAcenderam(anterior, visao)) {
-    return "As lanternas acenderam.";
+    return c.id === "praia" ? "As tochas acenderam." : "As lanternas acenderam.";
   }
   if (sinalNovo) {
     return textoSinalRecebido(c, visao, sinal);
@@ -37,10 +38,11 @@ export function novidade(c: CenarioFront, anterior: Visao, visao: Visao, propria
     return pecas;
   }
   if (!anterior.parceiro && visao.parceiro) {
-    // Na abertura, o painel ainda não mostra as peças: o convite vem das lanternas, sem palavras.
+    // Na abertura, o painel ainda não mostra as peças: o convite vem da abertura, sem palavras.
+    const local = localNoTexto(c);
     return aberturaAtiva(visao)
-      ? `${parceiro} entrou no terraço.`
-      : `${parceiro} entrou no terraço. Escolham as primeiras peças.`;
+      ? `${parceiro} entrou ${local}.`
+      : `${parceiro} entrou ${local}. Escolham as primeiras peças.`;
   }
   if (anterior.fase === "MONTANDO" && visao.fase === "REVELADO") {
     return TEXTO_NOITE_REVELADA;
@@ -132,7 +134,7 @@ export function instrucao(
   }
   const minhas = visao.pecas.filter((p) => p.assento === visao.voce.assento && p.lugar);
   if (minhas.length === 0) {
-    return "Escolha uma das suas peças e depois um lugar no terraço.";
+    return `Escolha uma das suas peças e depois um lugar ${localNoTexto(c)}.`;
   }
   return "Escolha sua segunda peça ou reorganize as que já colocou.";
 }

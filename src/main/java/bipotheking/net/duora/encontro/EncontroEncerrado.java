@@ -8,7 +8,12 @@ import java.util.Optional;
 
 /** Evento publicado na transação de encerramento de um encontro com par. */
 public record EncontroEncerrado(
-    String encontroId, ParDeContas par, Motivo motivo, Optional<ContaId> quem, Instant em) {
+    String encontroId,
+    ParDeContas par,
+    Motivo motivo,
+    Optional<ContaId> quem,
+    Instant em,
+    String cenarioId) {
 
   /** Motivo público do encerramento exposto fora do módulo de encontro. */
   public enum Motivo {
@@ -29,5 +34,6 @@ public record EncontroEncerrado(
     Objects.requireNonNull(motivo, "motivo");
     Objects.requireNonNull(quem, "quem");
     Objects.requireNonNull(em, "em");
+    Objects.requireNonNull(cenarioId, "cenarioId");
   }
 }

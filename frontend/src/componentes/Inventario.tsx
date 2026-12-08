@@ -1,7 +1,6 @@
 import { useCenario } from "../cenario/contexto";
 import type { CenarioFront } from "../cenario/tipos";
 import { porArtigo } from "../dominio/artigos";
-import { LARGURA_MINIATURA } from "../dominio/dados";
 import { textoBloqueio } from "../dominio/mensagens";
 import { aberturaAtiva, type Visao, type VisaoPeca, type VisaoSinal } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
@@ -50,7 +49,7 @@ function estadoDoItem(c: CenarioFront, p: VisaoPeca, minhas: VisaoPeca[], visao:
     return textoBloqueio(p.bloqueio, visao);
   }
   if (p.lugar) {
-    return `No terraço: ${c.lugar(p.lugar).nome}`;
+    return `${c.textos.noLocal}: ${c.lugar(p.lugar).nome}`;
   }
   const outraSecundaria = minhas.find((o) => o !== p && !c.peca(o.peca).obrigatoria && o.lugar);
   if (!info.obrigatoria && outraSecundaria) {
@@ -89,7 +88,7 @@ function Item({ peca, estado, pressionado, indisponivel, aoEscolher, sugerido, e
         <img
           className="miniatura w-[56px] h-[56px] object-contain group-aria-disabled/item:opacity-50"
           alt=""
-          src={c.urlSprite(c.sprite(peca.peca, peca.lugar), "crepusculo", LARGURA_MINIATURA)}
+          src={c.urlMiniatura(peca.peca)}
         />
         <span>
           <span className="nome-item block font-semibold">{c.peca(peca.peca).nome}</span>
@@ -163,7 +162,7 @@ export function Inventario({ visao, selecionada, enviando, acoes }: PropsInventa
         aria-disabled={enviando !== null ? true : undefined}
         onClick={seDisponivel(enviando !== null, () => void acoes.retirar())}
       >
-        {enviando === "retirar" ? "Enviando…" : "Tirar do terraço"}
+        {enviando === "retirar" ? "Enviando…" : c.textos.retirar}
       </button>
     </section>
   );

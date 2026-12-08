@@ -10,9 +10,14 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
+# Espelho e tentativas reduzem falhas HTTP 429 transitórias do Maven Central no wrapper e no resolver.
+ENV MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2 \
+    MAVEN_OPTS="-Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000"
+
 # Camada de dependências: muda só quando o pom.xml ou o wrapper mudam.
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
+COPY scripts/ci/maven-mirror.xml /root/.m2/settings.xml
 RUN ./mvnw -B -q dependency:go-offline
 
 # Camada do front: Node, pnpm e node_modules mudam só com o package.json ou o lockfile.

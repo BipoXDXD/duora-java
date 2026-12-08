@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Visao, VisaoPeca } from "../dominio/visao";
+import { cenarioDaPraia } from "../teste/cenarioDaPraia";
 import { CENARIO_MINIMO } from "../teste/cenarioMinimo";
 import { renderComCenario } from "../teste/comCenario";
 import { Inventario } from "./Inventario";
@@ -116,11 +117,11 @@ describe("Inventario", () => {
     expect(item(/^Rádio/)).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("a miniatura usa o sprite do crepúsculo na família menor", () => {
+  it("a miniatura usa o webp estático do cenário", () => {
     renderizar(MONTANDO);
 
     const miniatura = item(/^Telescópio/).querySelector("img.miniatura");
-    expect(miniatura).toHaveAttribute("src", "/assets/cenarios/terraco/cena/telescopio-esq-crepusculo-900.webp");
+    expect(miniatura).toHaveAttribute("src", "/assets/cenarios/terraco/miniaturas/telescopio.webp");
     expect(miniatura).toHaveAttribute("alt", "");
   });
 
@@ -199,5 +200,24 @@ describe("Inventario", () => {
     );
 
     expect(within(item(/^Pedra/)).getByText("Vai em qualquer lugar")).toBeInTheDocument();
+  });
+
+  it("na praia usa textos do cenario.textos (Na praia e Tirar da praia)", () => {
+    const praia: Visao = {
+      ...visao([]),
+      pecas: [
+        { peca: "cadeira", assento: "A", lugar: "C1", lugaresPermitidos: [], bloqueio: null },
+        { peca: "violao", assento: "A", lugar: "L1", lugaresPermitidos: [], bloqueio: null },
+        { peca: "fogueira", assento: "B", lugar: null },
+      ],
+    };
+
+    renderComCenario(
+      <Inventario visao={praia} selecionada="violao" enviando={null} acoes={acoesEspiadas().acoes} />,
+      cenarioDaPraia(),
+    );
+
+    expect(within(item(/^Cadeira/)).getByText("Na praia: centro, à esquerda")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tirar da praia" })).toBeVisible();
   });
 });

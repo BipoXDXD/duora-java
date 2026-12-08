@@ -1,3 +1,4 @@
+import { useCenario } from "../cenario/contexto";
 import { textoMotivoConfirmacao } from "../dominio/mensagens";
 import { aberturaAtiva, type Visao } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
@@ -18,10 +19,11 @@ interface PropsAcoes {
  * meteoros. Durante a abertura o bloco inteiro some: a lanterna na cena é a única ação.
  */
 export function Acoes({ visao, enviando, somLigado, acoes, aoAlternarSom }: PropsAcoes) {
+  const c = useCenario();
   const voceConfirmou = visao.prontos.voce;
   const revelado = visao.fase === "REVELADO";
   const indisponivel = enviando !== null || (!visao.confirmacao.podeConfirmar && !voceConfirmou);
-  let textoPronto = voceConfirmou ? "Voltar a ajustar" : "Pronto para olhar o céu";
+  let textoPronto = voceConfirmou ? "Voltar a ajustar" : c.textos.pronto;
   if (enviando === "pronto") {
     textoPronto = "Enviando…";
   }
@@ -42,7 +44,7 @@ export function Acoes({ visao, enviando, somLigado, acoes, aoAlternarSom }: Prop
         {textoPronto}
       </button>
       <p className="motivo m-0 text-texto-2 text-[0.875rem] min-h-[1.3em]" id="motivo" hidden={revelado}>
-        {textoMotivoConfirmacao(visao)}
+        {textoMotivoConfirmacao(visao, c)}
       </p>
       <BotaoSom somLigado={somLigado} aoAlternarSom={aoAlternarSom} />
     </div>

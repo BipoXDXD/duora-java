@@ -75,24 +75,29 @@ class ReinicioDoEncontroTest {
     ContaDeTeste ana;
     ContaDeTeste bia;
 
+    String cenario;
     try (Instancia app1 = new Instancia(esquema, relogio)) {
       ana = app1.contas().criar("Ana", NASCIMENTO);
       bia = app1.contas().criar("Bia", NASCIMENTO);
       encontroId = app1.pares().parear(ana, bia);
-      assertThat(app1.get("/api/encontro", ana.cookie()).statusCode()).isEqualTo(200);
+      HttpResponse<String> getAna = app1.get("/api/encontro", ana.cookie());
+      assertThat(getAna.statusCode()).isEqualTo(200);
+      cenario = app1.json().readTree(getAna.body()).path("cenario").asString();
+      String pecaA = "praia".equals(cenario) ? "cadeira" : "telescopio";
+      String pecaB = "praia".equals(cenario) ? "fogueira" : "banco";
       assertThat(app1.get("/api/encontro", bia.cookie()).statusCode()).isEqualTo(200);
       assertThat(
               app1.post(
                       "/api/encontro/pecas",
                       ana.cookie(),
-                      Map.of("peca", "telescopio", "lugar", "C1", "versaoEsperada", 0))
+                      Map.of("peca", pecaA, "lugar", "C1", "versaoEsperada", 0))
                   .statusCode())
           .isEqualTo(200);
       assertThat(
               app1.post(
                       "/api/encontro/pecas",
                       bia.cookie(),
-                      Map.of("peca", "banco", "lugar", "C2", "versaoEsperada", 1))
+                      Map.of("peca", pecaB, "lugar", "C2", "versaoEsperada", 1))
                   .statusCode())
           .isEqualTo(200);
     }
@@ -100,13 +105,16 @@ class ReinicioDoEncontroTest {
     relogio.avancar(Duration.ofMinutes(10));
 
     try (Instancia app2 = new Instancia(esquema, relogio)) {
+      String pecaA = "praia".equals(cenario) ? "cadeira" : "telescopio";
+      String pecaB = "praia".equals(cenario) ? "fogueira" : "banco";
+      String lateralA = "praia".equals(cenario) ? "guarda-sol" : "manta";
       HttpResponse<String> respostaAna = app2.get("/api/encontro", ana.cookie());
       assertThat(respostaAna.statusCode()).isEqualTo(200);
       JsonNode visao = app2.json().readTree(respostaAna.body());
       assertThat(visao.path("encontroId").asString()).isEqualTo(encontroId);
       assertThat(visao.path("versao").asLong()).isEqualTo(2);
-      assertThat(lugarDaPeca(visao, "telescopio")).isEqualTo("C1");
-      assertThat(lugarDaPeca(visao, "banco")).isEqualTo("C2");
+      assertThat(lugarDaPeca(visao, pecaA)).isEqualTo("C1");
+      assertThat(lugarDaPeca(visao, pecaB)).isEqualTo("C2");
       Instant terminaEm =
           app2.jdbc()
               .sql("select termina_em from encontro where id = :id")
@@ -118,7 +126,7 @@ class ReinicioDoEncontroTest {
               app2.post(
                       "/api/encontro/pecas",
                       ana.cookie(),
-                      Map.of("peca", "manta", "lugar", "L1", "versaoEsperada", 2))
+                      Map.of("peca", lateralA, "lugar", "L1", "versaoEsperada", 2))
                   .statusCode())
           .isEqualTo(200);
     }
@@ -136,13 +144,16 @@ class ReinicioDoEncontroTest {
       ana = app1.contas().criar("Ana", NASCIMENTO);
       bia = app1.contas().criar("Bia", NASCIMENTO);
       encontroId = app1.pares().parear(ana, bia);
-      assertThat(app1.get("/api/encontro", ana.cookie()).statusCode()).isEqualTo(200);
+      HttpResponse<String> getAna = app1.get("/api/encontro", ana.cookie());
+      assertThat(getAna.statusCode()).isEqualTo(200);
+      String cenario = app1.json().readTree(getAna.body()).path("cenario").asString();
+      String pecaA = "praia".equals(cenario) ? "cadeira" : "telescopio";
       assertThat(app1.get("/api/encontro", bia.cookie()).statusCode()).isEqualTo(200);
       assertThat(
               app1.post(
                       "/api/encontro/pecas",
                       ana.cookie(),
-                      Map.of("peca", "telescopio", "lugar", "C1", "versaoEsperada", 0))
+                      Map.of("peca", pecaA, "lugar", "C1", "versaoEsperada", 0))
                   .statusCode())
           .isEqualTo(200);
     }

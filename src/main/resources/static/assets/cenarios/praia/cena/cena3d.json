@@ -1,0 +1,35 @@
+{
+  "versao": 1,
+  "tema": "praia",
+  "camera": {
+    "desktop": { "pos": [0, 3.4, 8.5], "alvo": [0, 1.35, -1.4], "fov": 40 },
+    "mobile": { "pos": [0, 3.7, 7.2], "alvo": [0, 1.25, -1.3], "fov": 46 },
+    "parallaxMax": [0.18, 0.08]
+  },
+  "lugares": {
+    "C1": { "pos": [-1.25, 0, -0.4], "fallback": { "x": 0.397, "y": 0.723 } },
+    "C2": { "pos": [1.25, 0, -0.4], "fallback": { "x": 0.603, "y": 0.723 } },
+    "L1": { "pos": [-2.85, 0, -0.95], "fallback": { "x": 0.279, "y": 0.695 } },
+    "L2": { "pos": [-2.05, 0, 0.95], "fallback": { "x": 0.304, "y": 0.806 } },
+    "R1": { "pos": [2.85, 0, -0.95], "fallback": { "x": 0.721, "y": 0.695 } },
+    "R2": { "pos": [2.05, 0, 0.95], "fallback": { "x": 0.696, "y": 0.806 } }
+  },
+  "props": {
+    "cadeira": {
+      "modelo": "cadeira",
+      "escala": 1.1,
+      "rotacaoY": 3.1416,
+      "alturaAncora": 0.9,
+      "rotacaoPorLugar": { "C1": 2.9, "C2": -2.9 }
+    },
+    "fogueira": { "modelo": "fogueira", "escala": 1.15, "rotacaoY": 0, "alturaAncora": 0.52 },
+    "guarda-sol": { "modelo": "guarda-sol", "escala": 2.1, "rotacaoY": 0.2, "alturaAncora": 1.55 },
+    "violao": { "modelo": "violao", "escala": 0.95, "rotacaoY": -0.35, "alturaAncora": 0.8 },
+    "cesta": { "modelo": "cesta", "escala": 0.52, "rotacaoY": 0.3, "alturaAncora": 0.5 },
+    "tocha": { "modelo": "tocha", "escala": 1.15, "rotacaoY": 0, "alturaAncora": 1.0 }
+  },
+  "posters": {
+    "crepusculo": "posters/poster-crepusculo.webp",
+    "noite": "posters/poster-noite.webp"
+  }
+}

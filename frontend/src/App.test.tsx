@@ -2,6 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Resposta } from "./api/cliente";
 import type { Visao } from "./dominio/visao";
+import type { CenarioFront } from "./cenario/tipos";
+import { cenarioDaPraia } from "./teste/cenarioDaPraia";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 import { stubarFetch } from "./teste/fetchFalso";
 
@@ -32,10 +34,7 @@ vi.mock("./api/cliente", async (original) => {
   return { ...real, api: { ...real.api, obterSala } };
 });
 
-vi.mock("./cena/ceu", async (original) => {
-  const real = await original<typeof import("./cena/ceu")>();
-  return { ...real, prepararCeuPintado: () => Promise.resolve(false) };
-});
+vi.mock("./motor3d/metricasCena", () => ({ registrarMetricaCena: () => {} }));
 
 const { App } = await import("./App");
 const { ErroApi } = await import("./api/cliente");
@@ -111,5 +110,36 @@ describe("App", () => {
     expect(container.querySelector("#lugares")?.children).toHaveLength(0);
     // O painel fica parado como estava.
     expect(container.querySelector("#inventario")).not.toBeNull();
+  });
+
+  it("troca dinamicamente para praia quando visao.cenario difere do cenario inicial", async () => {
+    const visaoPraia: Visao = {
+      cenario: "praia",
+      fase: "MONTANDO",
+      versao: 1,
+      voce: { assento: "A", nome: "Ana" },
+      parceiro: { assento: "B", nome: "Bruno", conectado: true },
+      convite: null,
+      pecas: [
+        { peca: "cadeira", assento: "A", lugar: "C1", lugaresPermitidos: ["C2"], bloqueio: null },
+        { peca: "violao", assento: "A", lugar: null, lugaresPermitidos: ["L1"], bloqueio: null },
+        { peca: "fogueira", assento: "B", lugar: null },
+      ],
+      prontos: { voce: false, parceiro: false },
+      confirmacao: { podeConfirmar: false, faltam: 1 },
+      sinal: null,
+      resultado: null,
+      ajuste: null,
+      abertura: null,
+      conviteDaSala: "resumo-praia",
+    };
+    obterSala.mockResolvedValue({ naoMudou: false, visao: visaoPraia, etag: '"p1"' });
+    const carregar = vi.fn<(id: string) => Promise<CenarioFront>>(() => Promise.resolve(cenarioDaPraia()));
+
+    render(<App convite={null} cenario={cenarioDoTerraco()} carregarCenario={carregar} />);
+
+    expect(await screen.findByRole("heading", { name: "Praia" })).toBeInTheDocument();
+    expect(carregar).toHaveBeenCalledWith("praia");
+    expect(screen.getByRole("button", { name: "Pronto para ver o pôr do sol" })).toBeInTheDocument();
   });
 });

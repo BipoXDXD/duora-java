@@ -5,6 +5,13 @@ import { carregarCenario, CENARIO_PADRAO } from "./cenario/carregar";
 import type { CenarioFront } from "./cenario/tipos";
 import { ErroDeCenario } from "./componentes/ErroDeCenario";
 
+const ID_CENARIO_URL = /^[a-z0-9-]+$/;
+
+function lerCenarioInicial(busca: string): string {
+  const param = new URLSearchParams(busca).get("cenario");
+  return param !== null && ID_CENARIO_URL.test(param) ? param : CENARIO_PADRAO;
+}
+
 /**
  * Espera o cenário e só então monta o app; até lá o esqueleto estático do index.html (título e céu
  * da primeira pintura) fica na tela, e o createRoot o troca pelo app ou pela tela de erro.
@@ -17,14 +24,24 @@ export async function iniciarApp(
   carregar: (id: string) => Promise<CenarioFront> = carregarCenario,
   acesso: "legado" | "conta" = "legado",
 ): Promise<Root> {
+  const pedido = lerCenarioInicial(typeof location === "object" ? location.search : "");
   let cenario: CenarioFront;
   try {
-    cenario = await carregar(CENARIO_PADRAO);
+    cenario = await carregar(pedido);
   } catch (erro) {
-    console.error("Não foi possível carregar o cenário:", erro);
-    return montar(raiz, <ErroDeCenario />);
+    if (pedido !== CENARIO_PADRAO) {
+      try {
+        cenario = await carregar(CENARIO_PADRAO);
+      } catch (erroPadrao) {
+        console.error("Não foi possível carregar o cenário:", erroPadrao);
+        return montar(raiz, <ErroDeCenario />);
+      }
+    } else {
+      console.error("Não foi possível carregar o cenário:", erro);
+      return montar(raiz, <ErroDeCenario />);
+    }
   }
-  return montar(raiz, <App convite={convite} cenario={cenario} acesso={acesso} />);
+  return montar(raiz, <App convite={convite} cenario={cenario} acesso={acesso} carregarCenario={carregar} />);
 }
 
 function montar(raiz: HTMLElement, tela: ReactElement): Root {

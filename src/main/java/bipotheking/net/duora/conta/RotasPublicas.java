@@ -20,6 +20,7 @@ public final class RotasPublicas {
           "/api/legal/**",
           "/api/denuncias-publicas",
           "/api/recursos",
+          "/api/metricas/cena",
           "/api/saude");
 
   private RotasPublicas() {}

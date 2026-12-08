@@ -240,27 +240,29 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     pares.parear(ana, bia);
     consultar(bia).andExpect(status().isOk());
     consultar(ana).andExpect(status().isOk());
+    TrioDePecas pecas = pecasDoCenario(ana);
     agir(ana, "abertura", "{}").andExpect(status().isOk());
     agir(bia, "abertura", "{}").andExpect(status().isOk());
     long versao = salas.consultar(ana.id()).orElseThrow().versao();
-    String pedido = "{\"peca\":\"telescopio\",\"lugar\":\"C1\",\"versaoEsperada\":" + versao + "}";
+    String pedido =
+        "{\"peca\":\"" + pecas.centroA() + "\",\"lugar\":\"C1\",\"versaoEsperada\":" + versao + "}";
 
     agir(ana, "pecas", pedido)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.pecas[?(@.peca == '" + pecas.centroA() + "')].lugar").value("C1"))
         .andExpect(jsonPath("$.versao").value(versao + 1));
     agir(ana, "pecas", pedido)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.pecas[?(@.peca == '" + pecas.centroA() + "')].lugar").value("C1"))
         .andExpect(jsonPath("$.versao").value(versao + 1));
     String mudancaObsoleta =
-        "{\"peca\":\"telescopio\",\"lugar\":\"C2\",\"versaoEsperada\":" + versao + "}";
+        "{\"peca\":\"" + pecas.centroA() + "\",\"lugar\":\"C2\",\"versaoEsperada\":" + versao + "}";
     agir(ana, "pecas", mudancaObsoleta)
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.codigo").value("VERSAO_OBSOLETA"));
     consultar(bia)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
+        .andExpect(jsonPath("$.pecas[?(@.peca == '" + pecas.centroA() + "')].lugar").value("C1"))
         .andExpect(jsonPath("$.versao").value(versao + 1));
   }
 
@@ -329,12 +331,19 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     pares.parear(ana, bia);
     consultar(bia).andExpect(status().isOk());
     consultar(ana).andExpect(status().isOk());
+    TrioDePecas pecas = pecasDoCenario(ana);
     agir(ana, "abertura", "{}").andExpect(status().isOk());
     agir(bia, "abertura", "{}").andExpect(status().isOk());
-    agir(ana, "pecas", "{\"peca\":\"telescopio\",\"lugar\":\"C1\",\"versaoEsperada\":0}")
+    agir(
+            ana,
+            "pecas",
+            "{\"peca\":\"" + pecas.centroA() + "\",\"lugar\":\"C1\",\"versaoEsperada\":0}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.versao").value(1));
-    agir(bia, "pecas", "{\"peca\":\"banco\",\"lugar\":\"C2\",\"versaoEsperada\":1}")
+    agir(
+            bia,
+            "pecas",
+            "{\"peca\":\"" + pecas.centroB() + "\",\"lugar\":\"C2\",\"versaoEsperada\":1}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.versao").value(2));
     String antes =
@@ -348,7 +357,10 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
         .when(encontrosRepo)
         .salvar(anyString(), anyLong(), any());
     try {
-      agir(ana, "pecas", "{\"peca\":\"manta\",\"lugar\":\"L1\",\"versaoEsperada\":2}")
+      agir(
+              ana,
+              "pecas",
+              "{\"peca\":\"" + pecas.lateralA() + "\",\"lugar\":\"L1\",\"versaoEsperada\":2}")
           .andExpect(status().isServiceUnavailable())
           .andExpect(jsonPath("$.codigo").value("INDISPONIVEL"));
     } finally {
@@ -365,8 +377,8 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
     consultar(bia)
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.versao").value(2))
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'telescopio')].lugar").value("C1"))
-        .andExpect(jsonPath("$.pecas[?(@.peca == 'banco')].lugar").value("C2"));
+        .andExpect(jsonPath("$.pecas[?(@.peca == '" + pecas.centroA() + "')].lugar").value("C1"))
+        .andExpect(jsonPath("$.pecas[?(@.peca == '" + pecas.centroB() + "')].lugar").value("C2"));
   }
 
   @Test
@@ -473,6 +485,15 @@ class EncontroAutenticadoApiTest extends BancoDeTeste {
         .andExpect(status().isNotFound());
     mvc.perform(get(UrlDaFoto.borrada(fotoAna)).cookie(cookie(estranho)))
         .andExpect(status().isNotFound());
+  }
+
+  private record TrioDePecas(String centroA, String centroB, String lateralA) {}
+
+  private TrioDePecas pecasDoCenario(ContaDeTeste conta) {
+    String cenario = salas.consultar(conta.id()).orElseThrow().cenario();
+    return "praia".equals(cenario)
+        ? new TrioDePecas("cadeira", "fogueira", "guarda-sol")
+        : new TrioDePecas("telescopio", "banco", "manta");
   }
 
   private ContaDeTeste conta(String apelido) {

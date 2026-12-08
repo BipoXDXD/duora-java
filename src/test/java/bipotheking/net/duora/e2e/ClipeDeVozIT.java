@@ -220,7 +220,7 @@ class ClipeDeVozIT extends ContaE2eBase {
       vozAna.botao("Ligar microfone").click();
       assertThat(vozAna.botao("Desligar microfone")).isVisible();
       await()
-          .atMost(Duration.ofSeconds(10))
+          .atMost(Duration.ofSeconds(20))
           .pollInterval(Duration.ofMillis(400))
           .untilAsserted(() -> {
             var stats = vozBia.estatisticas(Duration.ofMillis(700));

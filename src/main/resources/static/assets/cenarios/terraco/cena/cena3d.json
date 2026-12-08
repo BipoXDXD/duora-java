@@ -1,0 +1,35 @@
+{
+  "versao": 1,
+  "tema": "terraco",
+  "camera": {
+    "desktop": { "pos": [0, 3.6, 8.6], "alvo": [0, 1.35, -1.2], "fov": 40 },
+    "mobile": { "pos": [0, 3.8, 7.6], "alvo": [0, 1.25, -1.2], "fov": 44 },
+    "parallaxMax": [0.18, 0.08]
+  },
+  "lugares": {
+    "C1": { "pos": [-1.25, 0, -0.4], "fallback": { "x": 0.399, "y": 0.714 } },
+    "C2": { "pos": [1.25, 0, -0.4], "fallback": { "x": 0.601, "y": 0.714 } },
+    "L1": { "pos": [-2.85, 0, -0.95], "fallback": { "x": 0.282, "y": 0.686 } },
+    "L2": { "pos": [-2.05, 0, 0.95], "fallback": { "x": 0.308, "y": 0.799 } },
+    "R1": { "pos": [2.85, 0, -0.95], "fallback": { "x": 0.718, "y": 0.686 } },
+    "R2": { "pos": [2.05, 0, 0.95], "fallback": { "x": 0.692, "y": 0.799 } }
+  },
+  "props": {
+    "telescopio": {
+      "modelo": "telescopio",
+      "escala": 1.55,
+      "rotacaoY": -1.5708,
+      "alturaAncora": 1.25,
+      "rotacaoPorLugar": { "C1": -1.5708, "C2": 1.5708 }
+    },
+    "banco": { "modelo": "banco", "escala": 1.25, "rotacaoY": 3.1416, "alturaAncora": 0.78 },
+    "manta": { "modelo": "manta", "escala": 1.15, "rotacaoY": 0.2, "alturaAncora": 0.42 },
+    "radio": { "modelo": "radio", "escala": 0.75, "rotacaoY": 0, "alturaAncora": 0.62 },
+    "lanterna": { "modelo": "lanterna", "escala": 0.78, "rotacaoY": 0.35, "alturaAncora": 0.68 },
+    "garrafa": { "modelo": "garrafa", "escala": 0.85, "rotacaoY": 0, "alturaAncora": 0.72 }
+  },
+  "posters": {
+    "crepusculo": "posters/poster-crepusculo.webp",
+    "noite": "posters/poster-noite.webp"
+  }
+}

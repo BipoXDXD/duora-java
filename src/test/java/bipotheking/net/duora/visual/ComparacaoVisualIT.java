@@ -9,20 +9,20 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
-/** Todos os casos reais da antiga fábrica condicional: obrigatórios no perfil visual. */
+/** Todos os casos do motor 3D (22 do terraço + 6 da praia): obrigatórios no perfil visual. */
 class ComparacaoVisualIT {
 
   @TestFactory
   Stream<DynamicTest> capturasDeDepoisBatemComAsDeAntes() throws IOException {
-    Path referencia = Path.of("src/test/resources/visual/etapa-1a");
+    Path referencia = Path.of("src/test/resources/visual/motor-3d");
     Path manifesto = referencia.resolve("antes.sha256");
-    // Digest do manifesto histórico preservado, não calculado a partir do HEAD.
+    // Digest do manifesto auditado do motor 3D, não calculado a partir do HEAD.
     assertEquals(
-        "9af48124fa811cf4f65de5a036b91f1a5b3bc9972350a701a3ea3bf953bb2f47",
+        "16d2e1893cef11aea85d9ec1d2303bb568122304d4863f9cea8ffd4b9af75a0c",
         ReferenciasVisuais.sha256(manifesto),
-        "o manifesto histórico foi alterado");
+        "o manifesto visual de referência foi alterado");
     Path depois = Path.of(System.getProperty("visual.saida", "target/visual-capturas"));
-    return ReferenciasVisuais.listar(referencia.resolve("antes"), manifesto).stream()
+    return ReferenciasVisuais.listar(referencia.resolve("antes"), manifesto, 28).stream()
         .map(antes -> {
           String nome = antes.getFileName().toString();
           return DynamicTest.dynamicTest(

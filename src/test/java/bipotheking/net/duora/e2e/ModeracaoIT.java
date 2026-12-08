@@ -89,7 +89,7 @@ class ModeracaoIT extends ContaE2eBase {
         });
 
     String linkConvite =
-        EncontrarPagina.de(terracoAna).abrir(raiz()).criarConvite("Terraço das Estrelas Cadentes");
+        EncontrarPagina.de(terracoAna).abrir(raiz()).criarConvite("O Terraço Estrelado");
     EncontrarPagina.de(terracoBruno).abrirConvite(linkConvite).entrarNoEncontro();
     EncontroPagina ana = EncontroPagina.de(terracoAna);
     EncontroPagina bruno = EncontroPagina.de(terracoBruno);

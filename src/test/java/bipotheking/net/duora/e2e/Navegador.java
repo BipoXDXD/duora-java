@@ -10,6 +10,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,18 +36,35 @@ final class Navegador {
           ? "Alt+Tab"
           : "Tab";
 
+  private static final List<String> FLAGS_SWIFTSHADER =
+      List.of(
+          "--use-gl=angle",
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--ignore-gpu-blocklist");
+
   private Navegador() {}
 
   static Browser abrir(Playwright playwright) {
-    return abrir(playwright, false, null);
+    if ("chromium".equals(NOME) && System.getProperty("visual.saida") != null) {
+      return abrirDeterministicoWebGL(playwright);
+    }
+    return abrir(playwright, false, false, null);
+  }
+
+  static Browser abrirDeterministicoWebGL(Playwright playwright) {
+    return abrir(playwright, false, true, null);
   }
 
   static Browser abrirComAudioSimulado(Playwright playwright, Path arquivoWav) {
-    return abrir(playwright, true, Objects.requireNonNull(arquivoWav, "arquivoWav"));
+    return abrir(playwright, true, false, Objects.requireNonNull(arquivoWav, "arquivoWav"));
   }
 
   private static Browser abrir(
-      Playwright playwright, boolean audioSimulado, @Nullable Path arquivoWav) {
+      Playwright playwright,
+      boolean audioSimulado,
+      boolean webglDeterministico,
+      @Nullable Path arquivoWav) {
     BrowserType tipo =
         switch (NOME) {
           case "chromium" -> playwright.chromium();
@@ -57,26 +75,31 @@ final class Navegador {
                   "navegador desconhecido: '" + NOME + "' (use chromium, firefox ou webkit)");
         };
     BrowserType.LaunchOptions opcoes = new BrowserType.LaunchOptions().setHeadless(true);
-    if (audioSimulado) {
-      switch (NOME) {
-        case "chromium" -> {
-          Path wav = Objects.requireNonNull(arquivoWav, "arquivoWav");
-          opcoes.setArgs(
-              List.of(
-                  "--use-fake-device-for-media-stream",
-                  "--use-fake-ui-for-media-stream",
-                  "--use-file-for-fake-audio-capture=" + wav.toAbsolutePath()));
-        }
-        case "firefox" ->
-            opcoes.setFirefoxUserPrefs(
-                Map.of(
-                    "media.navigator.streams.fake", true,
-                    "media.navigator.permission.disabled", true,
-                    "media.autoplay.default", 0));
-        default -> {
-          // WebKit não oferece captura simulada declarada; mantém execução limpa sem flags globais.
-        }
+    if (webglDeterministico && "chromium".equals(NOME)) {
+      opcoes.setArgs(FLAGS_SWIFTSHADER);
+    }
+    if ("firefox".equals(NOME)) {
+      if ("1".equals(System.getenv("DUORA_FIREFOX_XVFB"))) {
+        opcoes.setHeadless(false);
       }
+      Map<String, Object> prefsFirefox = new LinkedHashMap<>();
+      prefsFirefox.put("webgl.force-enabled", true);
+      prefsFirefox.put("webgl.disabled", false);
+      prefsFirefox.put("webgl.enable-webgl2", true);
+      prefsFirefox.put("gfx.webrender.software", true);
+      if (audioSimulado) {
+        prefsFirefox.put("media.navigator.streams.fake", true);
+        prefsFirefox.put("media.navigator.permission.disabled", true);
+        prefsFirefox.put("media.autoplay.default", 0);
+      }
+      opcoes.setFirefoxUserPrefs(prefsFirefox);
+    } else if (audioSimulado && "chromium".equals(NOME)) {
+      Path wav = Objects.requireNonNull(arquivoWav, "arquivoWav");
+      opcoes.setArgs(
+          List.of(
+              "--use-fake-device-for-media-stream",
+              "--use-fake-ui-for-media-stream",
+              "--use-file-for-fake-audio-capture=" + wav.toAbsolutePath()));
     }
     return tipo.launch(opcoes);
   }

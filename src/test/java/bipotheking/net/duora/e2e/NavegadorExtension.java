@@ -36,6 +36,10 @@ final class NavegadorExtension
   @Target(ElementType.TYPE)
   @interface ComAudioSimulado {}
 
+  @Retention(RetentionPolicy.RUNTIME)
+  @Target(ElementType.TYPE)
+  @interface ComWebGLDeterministico {}
+
   private static final ExtensionContext.Namespace ESPACO =
       ExtensionContext.Namespace.create(NavegadorExtension.class);
 
@@ -51,6 +55,10 @@ final class NavegadorExtension
         tempAudio = Files.createTempDirectory("duora-e2e-audio-");
         Path wav = Navegador.criarWavSenoidalTemporario(tempAudio);
         browser = Navegador.abrirComAudioSimulado(playwright, wav);
+      } else if (contexto
+          .getRequiredTestClass()
+          .isAnnotationPresent(ComWebGLDeterministico.class)) {
+        browser = Navegador.abrirDeterministicoWebGL(playwright);
       } else {
         browser = Navegador.abrir(playwright);
       }

@@ -11,7 +11,13 @@ import java.util.regex.Pattern;
 /** Page Object do terraço: fala com a página só por papéis e rótulos acessíveis. */
 final class TerracoPagina {
 
-  enum Peca {
+  interface PecaDoCenario {
+    String nome();
+
+    String artigo();
+  }
+
+  enum Peca implements PecaDoCenario {
     TELESCOPIO("Telescópio", "o telescópio"),
     MANTA("Manta", "a manta"),
     RADIO("Rádio", "o rádio"),
@@ -25,6 +31,16 @@ final class TerracoPagina {
     Peca(String nome, String artigo) {
       this.nome = nome;
       this.artigo = artigo;
+    }
+
+    @Override
+    public String nome() {
+      return nome;
+    }
+
+    @Override
+    public String artigo() {
+      return artigo;
     }
   }
 
@@ -97,11 +113,34 @@ final class TerracoPagina {
                 .setHasText(Pattern.compile("^" + literal(apelido) + "( · sem sinal)?$")));
   }
 
+  boolean temPecaNoInventario(PecaDoCenario peca) {
+    return itemDoInventario(peca).count() > 0;
+  }
+
+  PecaDoCenario pecaObrigatoriaDoInventario() {
+    for (PecaDoCenario candidata :
+        java.util.List.of(
+            Peca.TELESCOPIO, Peca.BANCO, PraiaPagina.Peca.CADEIRA, PraiaPagina.Peca.FOGUEIRA)) {
+      if (temPecaNoInventario(candidata)) {
+        return candidata;
+      }
+    }
+    throw new AssertionError("Nenhuma peça obrigatória encontrada no inventário");
+  }
+
+  static Lugar lugarPadraoPara(PecaDoCenario peca) {
+    return (peca == Peca.TELESCOPIO || peca == PraiaPagina.Peca.CADEIRA) ? Lugar.C1 : Lugar.C2;
+  }
+
   Locator itemDoInventario(Peca peca) {
+    return itemDoInventario((PecaDoCenario) peca);
+  }
+
+  Locator itemDoInventario(PecaDoCenario peca) {
     return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Suas peças"))
         .getByRole(
             AriaRole.BUTTON,
-            new Locator.GetByRoleOptions().setName(Pattern.compile("^" + literal(peca.nome))));
+            new Locator.GetByRoleOptions().setName(Pattern.compile("^" + literal(peca.nome()))));
   }
 
   /** A sua lanterna na abertura: tocá-la conta o seu toque. */
@@ -123,17 +162,29 @@ final class TerracoPagina {
   }
 
   Locator lugarLivre(Peca peca, Lugar lugar) {
-    return botao("Colocar " + peca.artigo + ": " + lugar.nome);
+    return lugarLivre((PecaDoCenario) peca, lugar);
+  }
+
+  Locator lugarLivre(PecaDoCenario peca, Lugar lugar) {
+    return botao("Colocar " + peca.artigo() + ": " + lugar.nome);
   }
 
   /** Um destino da sugestão para a peça do parceiro (o "Que tal aqui?" na cena). */
   Locator destinoSugerivel(Peca peca, Lugar lugar) {
-    return botao("Que tal aqui? Sugerir " + peca.artigo + ": " + lugar.nome);
+    return destinoSugerivel((PecaDoCenario) peca, lugar);
+  }
+
+  Locator destinoSugerivel(PecaDoCenario peca, Lugar lugar) {
+    return botao("Que tal aqui? Sugerir " + peca.artigo() + ": " + lugar.nome);
   }
 
   /** O aceite, no inventário, da sugestão do parceiro para a peça. */
   Locator botaoMover(Peca peca, Lugar lugar) {
-    return botao("Mover " + peca.artigo + ": " + lugar.nome);
+    return botaoMover((PecaDoCenario) peca, lugar);
+  }
+
+  Locator botaoMover(PecaDoCenario peca, Lugar lugar) {
+    return botao("Mover " + peca.artigo() + ": " + lugar.nome);
   }
 
   Locator lugarOcupado(Lugar lugar, String dono) {
@@ -142,29 +193,45 @@ final class TerracoPagina {
 
   /** A peça desenhada na cena, no lugar dado (vale para as próprias e as do parceiro). */
   Locator pecaNoTerraco(Peca peca, String dono, Lugar lugar) {
+    return pecaNaCena(peca, dono, lugar);
+  }
+
+  Locator pecaNaCena(PecaDoCenario peca, String dono, Lugar lugar) {
     return page.getByRole(
         AriaRole.BUTTON,
         new Page.GetByRoleOptions()
             .setName(
                 Pattern.compile(
-                    "^" + literal(peca.nome + " de " + dono + ", " + lugar.nome) + "(\\.|$)")));
+                    "^" + literal(peca.nome() + " de " + dono + ", " + lugar.nome) + "(\\.|$)")));
   }
 
   Locator pecaDeNoTerraco(Peca peca, String dono) {
+    return pecaDeNaCena(peca, dono);
+  }
+
+  Locator pecaDeNaCena(PecaDoCenario peca, String dono) {
     return page.getByRole(
         AriaRole.BUTTON,
         new Page.GetByRoleOptions()
-            .setName(Pattern.compile("^" + literal(peca.nome + " de " + dono + ", "))));
+            .setName(Pattern.compile("^" + literal(peca.nome() + " de " + dono + ", "))));
   }
 
   /** Escolhe a peça no inventário e depois o lugar na cena; espera a cena confirmar. */
   void colocar(Peca peca, Lugar lugar, String dono) {
+    colocar((PecaDoCenario) peca, lugar, dono);
+  }
+
+  void colocar(PecaDoCenario peca, Lugar lugar, String dono) {
     selecionar(peca);
     lugarLivre(peca, lugar).click();
-    assertThat(pecaNoTerraco(peca, dono, lugar)).isVisible();
+    assertThat(pecaNaCena(peca, dono, lugar)).isVisible();
   }
 
   void selecionar(Peca peca) {
+    selecionar((PecaDoCenario) peca);
+  }
+
+  void selecionar(PecaDoCenario peca) {
     itemDoInventario(peca).click();
     assertThat(itemDoInventario(peca)).hasAttribute("aria-pressed", "true");
   }

@@ -68,11 +68,12 @@ describe("rotaDoPedido", () => {
   });
 
   it("o JSON de /assets/ vem da rede e renova a cópia guardada", () => {
-    expect(rota({ caminho: "/assets/cenarios/terraco/cena/cena.json" })).toBe("rede-guardando");
+    expect(rota({ caminho: "/assets/cenarios/terraco/cena/cena3d.json" })).toBe("rede-guardando");
   });
 
-  it("os binários de /assets/ vêm do cache primeiro", () => {
-    expect(rota({ caminho: "/assets/cenarios/terraco/cena/banco-noite-900.webp" })).toBe("cache-primeiro");
+  it("os binários e modelos .glb de /assets/ vêm do cache primeiro", () => {
+    expect(rota({ caminho: "/assets/cenarios/terraco/modelos/banco.glb" })).toBe("cache-primeiro");
+    expect(rota({ caminho: "/assets/cenarios/terraco/miniaturas/banco.webp" })).toBe("cache-primeiro");
   });
 
   // Bundle novo com o worker antigo no controle: o arquivo /app/ novo não está no cache e vem da rede.

@@ -512,8 +512,9 @@ class EncerramentoApiTest extends BancoDeTeste {
   }
 
   private double contagemMetrica(String motivo) {
-    Counter counter = metricas.find("duora.encontros.encerrados").tag("motivo", motivo).counter();
-    return counter == null ? 0.0 : counter.count();
+    return metricas.find("duora.encontros.encerrados").tag("motivo", motivo).counters().stream()
+        .mapToDouble(Counter::count)
+        .sum();
   }
 
   private static Cookie cookie(ContaDeTeste conta) {

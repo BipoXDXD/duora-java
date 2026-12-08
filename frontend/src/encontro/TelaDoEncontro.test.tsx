@@ -6,6 +6,8 @@ import * as chatApi from "../api/chat";
 import type { MensagemDoEncontro } from "../api/chat";
 import type { Visao } from "../dominio/visao";
 import type { Canal } from "../eventos/canal";
+import type { CenarioFront } from "../cenario/tipos";
+import { cenarioDaPraia } from "../teste/cenarioDaPraia";
 import { cenarioDoTerraco } from "../teste/cenarioDoTerraco";
 import { TelaDoEncontro } from "./TelaDoEncontro";
 
@@ -254,5 +256,61 @@ describe("TelaDoEncontro", () => {
         body: JSON.stringify({ motivo: "SPAM_OU_GOLPE", contexto: { tipo: "MENSAGEM_ENCONTRO", id: "msg-link-1" } }),
       }),
     );
+  });
+
+  it("troca dinamicamente de cenario quando visao.cenario chega como praia", async () => {
+    const { canal } = canalFalso();
+    const visaoPraia: Visao = {
+      ...VISAO,
+      cenario: "praia",
+      pecas: [
+        { peca: "cadeira", assento: "A", lugar: null, lugaresPermitidos: ["C1"] },
+        { peca: "fogueira", assento: "B", lugar: null },
+      ],
+    };
+    const api: ApiDoCenario = {
+      obterSala: vi.fn().mockResolvedValue({ naoMudou: false, visao: visaoPraia, etag: '"p1"' }),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn(),
+    };
+    const carregar = vi.fn<(id: string) => Promise<CenarioFront>>(() => Promise.resolve(cenarioDaPraia()));
+
+    render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} carregarCenario={carregar} />);
+
+    expect(await screen.findByRole("heading", { name: "Praia" })).toBeInTheDocument();
+    expect(carregar).toHaveBeenCalledWith("praia");
+    expect(screen.getByRole("button", { name: "Pronto para ver o pôr do sol" })).toBeVisible();
+  });
+
+  it("preserva o mesmo no canvas da Cena ao sair de carregando para montando", async () => {
+    const { canal } = canalFalso();
+    let resolver!: (valor: { naoMudou: false; visao: Visao; etag: string }) => void;
+    const promessa = new Promise<{ naoMudou: false; visao: Visao; etag: string }>((resolve) => {
+      resolver = resolve;
+    });
+    const api: ApiDoCenario = {
+      obterSala: vi.fn().mockReturnValue(promessa),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn(),
+    };
+
+    const { container } = render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} />);
+    const canvasAntes = container.querySelector("canvas.canvas-3d");
+    expect(canvasAntes).not.toBeNull();
+
+    resolver({ naoMudou: false, visao: VISAO, etag: '"e1"' });
+    expect(await screen.findByRole("button", { name: "Pronto para olhar o céu" })).toBeVisible();
+    const canvasDepois = container.querySelector("canvas.canvas-3d");
+    expect(canvasDepois).toBe(canvasAntes);
   });
 });

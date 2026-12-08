@@ -29,7 +29,9 @@ final class EncontroDaContaPagina {
         .page()
         .onRequest(pedido -> {
           String caminho = URI.create(pedido.url()).getPath();
-          if (caminho.startsWith("/api/")) pedidos.add(pedido.method() + " " + caminho);
+          if (caminho != null && caminho.startsWith("/api/")) {
+            pedidos.add(pedido.method() + " " + caminho);
+          }
         });
   }
 
@@ -39,7 +41,7 @@ final class EncontroDaContaPagina {
 
   /** Cria pela UI autenticada, no cenário dos testes; nenhuma resposta positiva é simulada. */
   String criarConvite(String raiz) {
-    return EncontrarPagina.de(cenario).abrir(raiz).criarConvite("Terraço das Estrelas Cadentes");
+    return EncontrarPagina.de(cenario).abrir(raiz).criarConvite("O Terraço Estrelado");
   }
 
   String linkDoConvite() {

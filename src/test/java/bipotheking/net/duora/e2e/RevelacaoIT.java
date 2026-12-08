@@ -62,13 +62,19 @@ class RevelacaoIT {
             COM_SONDA.andThen(page -> page.clock().install()));
     TerracoPagina bruno = participantes.novo(COM_SONDA);
 
-    revelarComTelescopioEmC1(ana, bruno);
+    entrarEmPar(ana, bruno, raiz(porta));
+    ana.botao("Som").click();
+    ana.page().waitForFunction("() => window.__sonda.fontes.some((f) => f.loop && f.iniciada)");
+    comporTerraco(ana, bruno);
+    ana.confirmar();
+    bruno.botaoPronto().click();
+    assertThat(ana.app()).hasAttribute("data-momento", "noite");
 
     // Telescópio em C1 aponta para o lado esquerdo do céu.
-    assertThat(camada(ana)).hasAttribute("data-lado", "esquerdo");
-    // 3 s até o primeiro e 5–7 s entre os seguintes: 60 s cobrem a sequência inteira (6 a 8).
+    assertThat(ana.page().locator("#resultado-texto")).containsText("lado esquerdo");
+    // 3 s até o primeiro e 5,4 s entre os seguintes: 60 s cobrem a sequência inteira (até 8).
     ana.page().clock().runFor(60_000);
-    int lancados = lancados(ana);
+    int lancados = meteorosSonoros(ana);
     assertTrue(lancados >= 6 && lancados <= 8, "lançados: " + lancados);
 
     // Consultas seguintes (200 ou 304) mantêm a revelação sem relançar a sequência.
@@ -76,25 +82,31 @@ class RevelacaoIT {
       ana.page().clock().runFor(2_000);
       ana.page().waitForTimeout(150);
     }
-    assertEquals(lancados, lancados(ana));
-    assertThat(camada(ana)).hasAttribute("data-lado", "esquerdo");
+    assertEquals(lancados, meteorosSonoros(ana));
+    assertThat(ana.page().locator("#resultado-texto")).containsText("lado esquerdo");
   }
 
   @Test
-  void movimentoReduzidoMostraRiscosParadosQueSomemAoAjustar(Participantes participantes) {
+  void movimentoReduzidoNaoLancaMeteorosAnimadosEVoltaAoCrepusculoAoAjustar(
+      Participantes participantes) {
     TerracoPagina ana = participantes.novo(COM_SONDA);
     TerracoPagina bruno = participantes.novo(COM_SONDA);
 
-    revelarComTelescopioEmC1(ana, bruno);
+    entrarEmPar(ana, bruno, raiz(porta));
+    ana.botao("Som").click();
+    ana.page().waitForFunction("() => window.__sonda.fontes.some((f) => f.loop && f.iniciada)");
+    comporTerraco(ana, bruno);
+    ana.confirmar();
+    bruno.botaoPronto().click();
+    assertThat(ana.app()).hasAttribute("data-momento", "noite");
 
-    assertThat(camada(ana)).hasAttribute("data-lado", "esquerdo");
-    assertThat(camada(ana).locator(".meteoro-parado")).hasCount(4);
-    assertEquals(0, lancados(ana));
+    assertThat(ana.page().locator("#resultado-texto")).containsText("lado esquerdo");
+    assertEquals(0, meteorosSonoros(ana));
 
     ana.pedirAjuste();
     bruno.aceitarAjuste();
-    assertThat(camada(ana).locator(".meteoro")).hasCount(0);
-    assertThat(camada(ana)).not().hasAttribute("data-lado", "esquerdo");
+    assertThat(ana.app()).hasAttribute("data-momento", "crepusculo");
+    assertEquals(0, meteorosSonoros(ana));
   }
 
   @Test
@@ -114,20 +126,15 @@ class RevelacaoIT {
     assertThat(EncontroPagina.de(ana).tituloDecisao()).isVisible();
   }
 
-  private void revelarComTelescopioEmC1(TerracoPagina ana, TerracoPagina bruno) {
-    entrarEmPar(ana, bruno, raiz(porta));
-    comporTerraco(ana, bruno);
-    ana.confirmar();
-    bruno.botaoPronto().click();
-    assertThat(ana.app()).hasAttribute("data-momento", "noite");
-  }
-
-  private static Locator camada(TerracoPagina pagina) {
-    return pagina.page().locator("#meteoros");
-  }
-
-  private static int lancados(TerracoPagina pagina) {
-    return SondaDeAudio.lancados(pagina.page());
+  private static int meteorosSonoros(TerracoPagina pagina) {
+    int naoLoop =
+        ((Number)
+                pagina
+                    .page()
+                    .evaluate(
+                        "() => window.__sonda.fontes.filter((f) => !f.loop && f.iniciada).length"))
+            .intValue();
+    return Math.max(0, naoLoop - 1);
   }
 
   /** Contas e perfis reais; o convite dá A à criadora e B a quem entra, como a jornada exige. */

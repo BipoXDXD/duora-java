@@ -20,8 +20,16 @@ export const nomeDoParceiro = (visao: Visao | null | undefined): string => visao
 export const nomeDoParceiroNoMeio = (visao: Visao | null | undefined): string =>
   visao?.parceiro?.nome ?? "a outra pessoa";
 
+export const localNoTexto = (c?: CenarioFront): string => (c ? c.textos.noLocal.toLowerCase() : "no terraço");
+
+export const doLocalTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "da praia" : "do terraço");
+
+export const aoLocalTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "à praia" : "ao terraço");
+
+export const itensAberturaTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "as tochas" : "as lanternas");
+
 /** Mensagem curta para um ErroApi: diz o que aconteceu e o que fazer. */
-export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefined): string {
+export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefined, c?: CenarioFront): string {
   const parceiro = nomeDoParceiro(visao);
   switch (erro.codigo) {
     case "REDE":
@@ -34,7 +42,7 @@ export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefi
     case "CONVITE_INVALIDO":
       return "Este convite não vale mais. Peça um link novo ou crie seu próprio terraço.";
     case "PECA_ALHEIA":
-      return `Essa peça é de ${nomeDoParceiroNoMeio(visao)}. Toque nela no terraço para sugerir que mova.`;
+      return `Essa peça é de ${nomeDoParceiroNoMeio(visao)}. Toque nela ${localNoTexto(c)} para sugerir que mova.`;
     case "ORIGEM_RECUSADA":
       return "O servidor recusou o pedido. Recarregue a página e tente de novo.";
     case "LUGAR_OCUPADO":
@@ -44,14 +52,16 @@ export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefi
     case "ESPERE_PRIMEIRA_PECA":
       return textoBloqueio("ESPERE_PRIMEIRA_PECA", visao);
     case "FASE_INVALIDA":
-      return "Essa ação não vale nesta etapa. O terraço foi atualizado.";
+      return c?.id === "praia"
+        ? "Essa ação não vale nesta etapa. A praia foi atualizada."
+        : "Essa ação não vale nesta etapa. O terraço foi atualizado.";
     case "ACAO_DE_ENCONTRO_INVALIDA":
       return "Essa ação não vale neste momento do encontro.";
     case "ABERTURA_EM_ANDAMENTO":
       // O mesmo texto do detalhe do servidor: as peças esperam a abertura acabar.
-      return "Espere as lanternas acenderem.";
+      return `Espere ${itensAberturaTexto(c)} acenderem.`;
     case "INCOMPLETA":
-      return "Ainda faltam peças no terraço para confirmar.";
+      return `Ainda faltam peças ${localNoTexto(c)} para confirmar.`;
     case "LUGAR_INVALIDO":
       return "Esse lugar não serve para essa peça. Escolha um dos lugares marcados.";
     case "PECA_INVALIDA":
@@ -73,14 +83,14 @@ export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefi
  * A recusa de um sinal. Os textos gerais de PECA_ALHEIA e LUGAR_OCUPADO falam de colocar a própria
  * peça; aqui a peça é do parceiro e o lugar pode estar ocupado por qualquer um dos dois.
  */
-export function textoRecusaDoSinal(erro: ErroComCodigo, visao: Visao | null): string {
+export function textoRecusaDoSinal(erro: ErroComCodigo, visao: Visao | null, c?: CenarioFront): string {
   switch (erro.codigo) {
     case "PECA_ALHEIA":
       return "Esta peça é sua. Para mover, escolha a peça em Suas peças.";
     case "LUGAR_OCUPADO":
       return "Este lugar não está mais livre. Escolha outro.";
     default:
-      return mensagemDeErro(erro, visao);
+      return mensagemDeErro(erro, visao, c);
   }
 }
 
@@ -127,10 +137,11 @@ export function textoEncerrado(motivo: string, nomeParceiro?: string | null): { 
   }
 }
 
-export function textoMotivoConfirmacao(visao: Visao): string {
+export function textoMotivoConfirmacao(visao: Visao, c?: CenarioFront): string {
   const { faltam } = visao.confirmacao;
   if (faltam > 0) {
-    return faltam === 1 ? "Falta 1 peça no terraço." : `Faltam ${String(faltam)} peças no terraço.`;
+    const local = localNoTexto(c);
+    return faltam === 1 ? `Falta 1 peça ${local}.` : `Faltam ${String(faltam)} peças ${local}.`;
   }
   if (visao.prontos.voce && !visao.prontos.parceiro) {
     return `Você confirmou. Esperando ${nomeDoParceiroNoMeio(visao)}.`;
@@ -181,7 +192,7 @@ export function textoPecasDoParceiro(c: CenarioFront, anterior: Visao, visao: Vi
     }
     const { artigo } = c.peca(p.peca);
     if (!agora) {
-      frases.push(`${nome} tirou ${artigo} do terraço.`);
+      frases.push(`${nome} tirou ${artigo} ${doLocalTexto(c)}.`);
     } else {
       frases.push(`${nome} ${antes ? "moveu" : "colocou"} ${artigo}: ${c.lugar(agora).nome}.`);
     }

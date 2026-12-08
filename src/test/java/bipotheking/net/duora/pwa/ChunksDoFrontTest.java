@@ -19,10 +19,13 @@ import org.junit.jupiter.api.Test;
 class ChunksDoFrontTest {
 
   private static final String CHUNK_DO_AMPLIFY = "app/verificacao-amplify-[^/]+\\.js";
+  private static final String CHUNK_DO_MOTOR_3D = "app/motor-3d-[^/]+\\.js";
   private static final String CHUNK_DO_FALSO = "app/DetectorFalso-[^/]+\\.js";
 
-  /** Fora o chunk do Amplify, nenhum JS passa do teto de aviso do Vite (500 KB sem gzip). */
+  /** Fora Amplify e motor-3d, nenhum JS passa do teto de aviso do Vite (500 KB sem gzip). */
   private static final long TETO_DOS_OUTROS_CHUNKS = 512_000;
+
+  private static final long TETO_DO_MOTOR_3D = 768_000;
 
   @Test
   void pollingTemChunkProprio() {
@@ -96,6 +99,20 @@ class ChunksDoFrontTest {
         .isFalse();
   }
 
+  @Test
+  void motor3dNumChunkProprioForaDoJsInicial() {
+    String motor = chunkUnico(CHUNK_DO_MOTOR_3D);
+
+    assertThat(tamanho(motor)).isLessThanOrEqualTo(TETO_DO_MOTOR_3D);
+    assertThat(Estaticos.jsInicial()).noneMatch(url -> url.contains("motor-3d"));
+    assertThat(Estaticos.texto(chunkUnico("app/casca-de-conta-[^/]+\\.js")))
+        .doesNotContain("motor-3d");
+    Pattern importDoInicial = Pattern.compile("(from|import)\\s*[\"'`]\\./index-");
+    assertThat(importDoInicial.matcher(Estaticos.texto(motor)).find())
+        .as("Import de volta para o chunk inicial no motor-3d")
+        .isFalse();
+  }
+
   private static String chunkUnico(String padrao) {
     List<String> achados = jsDoApp().stream().filter(c -> c.matches(padrao)).toList();
     assertThat(achados).as("Chunk %s", padrao).hasSize(1);
@@ -103,10 +120,10 @@ class ChunksDoFrontTest {
   }
 
   @Test
-  void soOChunkDoAmplifyPassaDe500KB() {
+  void soOChunkDoAmplifyEMotor3dPassamDe500KB() {
     List<String> grandes =
         jsDoApp().stream()
-            .filter(c -> !c.matches(CHUNK_DO_AMPLIFY))
+            .filter(c -> !c.matches(CHUNK_DO_AMPLIFY) && !c.matches(CHUNK_DO_MOTOR_3D))
             .filter(c -> tamanho(c) > TETO_DOS_OUTROS_CHUNKS)
             .toList();
 

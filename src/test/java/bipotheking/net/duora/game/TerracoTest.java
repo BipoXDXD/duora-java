@@ -39,7 +39,7 @@ class TerracoTest {
   @Test
   void parametrosDeHoje() {
     assertThat(CENARIO.id()).isEqualTo("terraco");
-    assertThat(CENARIO.nome()).isEqualTo("Terraço das Estrelas Cadentes");
+    assertThat(CENARIO.nome()).isEqualTo("O Terraço Estrelado");
     assertThat(CENARIO.limiteAntesDoParceiro()).isEqualTo(1);
     assertThat(CENARIO.duracaoSinal()).isEqualTo(Duration.ofSeconds(20));
     assertThat(CENARIO.pecasPorPessoaCompleta()).isEqualTo(2);

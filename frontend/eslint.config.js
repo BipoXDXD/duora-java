@@ -34,6 +34,11 @@ const AMPLIFY = {
   message: MENSAGEM_DO_AMPLIFY,
   allowTypeImports: true,
 };
+const THREE = {
+  group: ["three", "three/*"],
+  message: "Three.js só em src/motor3d/ (chunk lazy motor-3d fora do JS inicial).",
+  allowTypeImports: true,
+};
 
 export default defineConfig([
   // O frontend-maven-plugin instala o Node em node/; nada ali é código do projeto.
@@ -86,11 +91,21 @@ export default defineConfig([
     },
   },
   {
-    // O Amplify (vários MB) só no detector, que o CapturaDeVida carrega por import(): fora do JS
-    // inicial e do chunk da rota (ChunksDoFrontTest). A versão com tipos da regra deixa passar o
-    // import de tipo.
+    // O Amplify (vários MB) só no detector (import dinâmico) e Three.js só em src/motor3d/ (chunk lazy).
     files: ["**/*.{ts,tsx}"],
-    ignores: [DETECTOR_AMPLIFY],
+    ignores: [DETECTOR_AMPLIFY, "src/motor3d/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": ["error", { patterns: [AMPLIFY, THREE] }],
+    },
+  },
+  {
+    files: [DETECTOR_AMPLIFY],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": ["error", { patterns: [THREE] }],
+    },
+  },
+  {
+    files: ["src/motor3d/**/*.{ts,tsx}"],
     rules: {
       "@typescript-eslint/no-restricted-imports": ["error", { patterns: [AMPLIFY] }],
     },

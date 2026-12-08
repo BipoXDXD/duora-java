@@ -4,6 +4,8 @@ import { App } from "./App";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 import { prepararRespostas } from "./teste/respostasFalsas";
 
+vi.mock("./motor3d/metricasCena", () => ({ registrarMetricaCena: () => {} }));
+
 const VISAO = {
   encontroId: "enc-tempo",
   fase: "MONTANDO",

@@ -1,0 +1,84 @@
+{
+  "id": "praia",
+  "nome": "O Pôr do Sol Vermelho",
+  "fundo": "praia",
+  "textos": {
+    "noLocal": "Na praia",
+    "retirar": "Tirar da praia",
+    "tituloCena": "Praia",
+    "acaoAbertura": "Acender sua tocha",
+    "pronto": "Pronto para ver o pôr do sol"
+  },
+  "zonas": {
+    "centro": {
+      "descricao": "Vai na beira do mar, no centro",
+      "instrucao": "na beira do mar, no centro",
+      "checklist": "{nome} no centro"
+    },
+    "lateral": {
+      "descricao": "Vai em um dos lugares na areia",
+      "instrucao": "em um lugar na areia",
+      "checklist": ""
+    }
+  },
+  "lugares": {
+    "C1": { "nome": "centro, à esquerda" },
+    "C2": { "nome": "centro, à direita" },
+    "L1": { "nome": "fundo, à esquerda" },
+    "L2": { "nome": "frente, à esquerda" },
+    "R1": { "nome": "fundo, à direita" },
+    "R2": { "nome": "frente, à direita" }
+  },
+  "pecas": {
+    "cadeira": { "nome": "Cadeira de praia", "artigo": "a cadeira de praia", "assento": "A", "zona": "centro", "obrigatoria": true },
+    "guarda-sol": { "nome": "Guarda-sol", "artigo": "o guarda-sol", "assento": "A", "zona": "lateral", "obrigatoria": false },
+    "violao": { "nome": "Violão", "artigo": "o violão", "assento": "A", "zona": "lateral", "obrigatoria": false },
+    "fogueira": { "nome": "Fogueira", "artigo": "a fogueira", "assento": "B", "zona": "centro", "obrigatoria": true },
+    "cesta": { "nome": "Cesta de piquenique", "artigo": "a cesta de piquenique", "assento": "B", "zona": "lateral", "obrigatoria": false },
+    "tocha": { "nome": "Tocha de bambu", "artigo": "a tocha de bambu", "assento": "B", "zona": "lateral", "obrigatoria": false }
+  },
+  "abertura": { "tipo": "acender-junto", "modelo": "tocha", "escala": 0.55, "lugares": { "A": "L2", "B": "R2" } },
+  "revelacao": {
+    "cadeira": [
+      { "tipo": "ondas" },
+      { "tipo": "brilho", "cor": "#f2bd70", "largura": 1.6 }
+    ],
+    "guarda-sol": [{ "tipo": "brilho", "cor": "#f09a91", "largura": 1.3 }],
+    "violao": [{ "tipo": "notas", "som": "violao-notas", "volume": 0.45 }],
+    "fogueira": [
+      { "tipo": "brilho-piso", "largura": 2.6 },
+      { "tipo": "brasas" },
+      { "tipo": "tremular" }
+    ],
+    "cesta": [{ "tipo": "brilho", "cor": "#7fc2b5", "largura": 1.2 }],
+    "tocha": [
+      { "tipo": "brilho-piso", "largura": 2.0 },
+      { "tipo": "halo", "alturaProjetada": 0.45, "largura": 0.7 },
+      { "tipo": "tremular" }
+    ]
+  },
+  "sons": {
+    "ambiente": { "volume": 0.35 },
+    "evento": { "som": "onda", "volume": 0.5 },
+    "revelacao": { "volume": 0.6 }
+  },
+  "legenda": {
+    "titulo": "Um fim de tarde de {secundariaA.nomeMinusculo} e {secundariaB.nomeMinusculo}",
+    "texto": "A cadeira de {nomeA} fica virada para o mar do lado {ladoCadeira}, onde as ondas quebram na areia. {nomeA} trouxe {secundariaA.artigo}; {nomeB}, a fogueira e {secundariaB.artigo}."
+  },
+  "raioPerto": 2.0,
+  "relacoes": [
+    { "pecas": ["guarda-sol", "fogueira"], "perto": "O guarda-sol ficou perto da fogueira, marcando a sombra do fim de tarde." },
+    { "pecas": ["violao", "fogueira"], "perto": "O violão ficou junto da fogueira, no calor das brasas." },
+    { "pecas": ["cesta", "cadeira"], "perto": "A cesta de piquenique ficou ao alcance da cadeira." },
+    { "pecas": ["tocha", "cadeira"], "perto": "A tocha ilumina a cadeira de frente para o mar." },
+    { "pecas": ["guarda-sol", "cadeira"], "perto": "O guarda-sol faz abrigo logo ao lado da cadeira." },
+    { "pecas": ["violao", "cadeira"], "perto": "O violão acompanha quem descansa na cadeira." },
+    { "pecas": ["cesta", "fogueira"], "perto": "A cesta ficou perto da fogueira, pronta para dividir." },
+    { "pecas": ["tocha", "fogueira"], "perto": "Tocha e fogueira somam duas chamas quentes na areia." },
+    { "pecas": ["guarda-sol", "cesta"], "perto": "Guarda-sol e cesta juntos formam um canto de descanso." },
+    { "pecas": ["guarda-sol", "tocha"], "perto": "Guarda-sol e tocha marcam o caminho da areia." },
+    { "pecas": ["violao", "cesta"], "perto": "Violão e cesta de piquenique lado a lado: música e algo fresco." },
+    { "pecas": ["violao", "tocha"], "perto": "Violão e tocha juntos animam a hora mágica na praia." }
+  ]
+}

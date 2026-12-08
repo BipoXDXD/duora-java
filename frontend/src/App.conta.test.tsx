@@ -8,6 +8,8 @@ import { App } from "./App";
 import { cenarioDoTerraco } from "./teste/cenarioDoTerraco";
 import { prepararRespostas } from "./teste/respostasFalsas";
 
+vi.mock("./motor3d/metricasCena", () => ({ registrarMetricaCena: () => {} }));
+
 beforeEach(() => {
   vi.stubGlobal("matchMedia", (media: string) => ({
     media,

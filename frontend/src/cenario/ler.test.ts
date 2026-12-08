@@ -36,7 +36,7 @@ describe("lerCenario: validação", () => {
     const c = cenarioDoTerraco();
 
     expect(c.id).toBe("terraco");
-    expect(c.nome).toBe("Terraço das Estrelas Cadentes");
+    expect(c.nome).toBe("O Terraço Estrelado");
   });
 
   it("bate com as peças e os lugares do terraço", () => {
@@ -108,11 +108,25 @@ describe("lerCenario: validação", () => {
     expect(erroAoLer(cenario, geometria)).toContain("pecas.manta");
   });
 
-  it("sprite de peça inexistente é recusado", () => {
+  it("modelo de peça ausente em props é recusado", () => {
     const { cenario, geometria } = jsonsDoTerraco();
-    em(cenario, "sprites").vaso = { padrao: "banco" };
+    delete em(geometria, "props").telescopio;
 
-    expect(erroAoLer(cenario, geometria)).toContain("sprites.vaso");
+    expect(erroAoLer(cenario, geometria)).toContain("telescopio");
+  });
+
+  it("lugar sem posição 3D de 3 coordenadas no cena3d.json é recusado", () => {
+    const { cenario, geometria } = jsonsDoTerraco();
+    em(geometria, "lugares", "C1").pos = [1, 2];
+
+    expect(erroAoLer(cenario, geometria)).toContain("lugares.C1.pos");
+  });
+
+  it("lugar sem ponto no cena3d.json é recusado", () => {
+    const { cenario, geometria } = jsonsDoTerraco();
+    delete em(geometria, "lugares").C1;
+
+    expect(erroAoLer(cenario, geometria)).toContain("C1");
   });
 
   it("zona inexistente é recusada", () => {
@@ -120,20 +134,6 @@ describe("lerCenario: validação", () => {
     em(cenario, "pecas", "manta").zona = "teto";
 
     expect(erroAoLer(cenario, geometria)).toContain("pecas.manta.zona");
-  });
-
-  it("lugar sem ponto no cena.json é recusado", () => {
-    const { cenario, geometria } = jsonsDoTerraco();
-    delete em(geometria, "lugares").C1;
-
-    expect(erroAoLer(cenario, geometria)).toContain("C1");
-  });
-
-  it("sprite sem medidas é recusado", () => {
-    const { cenario, geometria } = jsonsDoTerraco();
-    delete em(geometria, "props")["telescopio-dir"];
-
-    expect(erroAoLer(cenario, geometria)).toContain("telescopio-dir");
   });
 
   it("id diferente do pedido é recusado", () => {
@@ -191,11 +191,11 @@ describe("lerCenario: validação", () => {
     expect(erroAoLer(cenario, geometria)).toContain("abertura.lugares.A");
   });
 
-  it("aberturaComSpriteSemMedidasRecusada", () => {
+  it("aberturaComModeloSemPropsRecusada", () => {
     const { cenario, geometria } = jsonsDoTerracoComAbertura();
-    em(cenario, "abertura").sprite = "lampiao";
+    em(cenario, "abertura").modelo = "lampiao";
 
-    expect(erroAoLer(cenario, geometria)).toContain("abertura.sprite");
+    expect(erroAoLer(cenario, geometria)).toContain("abertura.modelo");
   });
 
   it.each([0, -0.5])("aberturaComEscalaSemTamanhoRecusada: %d", (escala) => {
@@ -257,26 +257,25 @@ describe("lerCenario: consultas", () => {
     });
   });
 
-  it.each([
-    ["telescopio", "C2", "telescopio-dir"],
-    ["telescopio", "C1", "telescopio-esq"],
-    ["telescopio", null, "telescopio-dir"],
-    ["banco", "L1", "banco"],
-    ["manta", "L2", "manta"],
-  ])("sprite(%s, %s) é %s", (peca, lugar, esperado) => {
-    expect(c.sprite(peca, lugar)).toBe(esperado);
+  it("urlModelo aponta para o modelo .glb do cenário", () => {
+    expect(c.urlModelo("banco")).toBe("/assets/cenarios/terraco/modelos/banco.glb");
   });
 
-  it("urlSprite aponta para a cena do cenário", () => {
-    expect(c.urlSprite("banco", "noite", 900)).toBe("/assets/cenarios/terraco/cena/banco-noite-900.webp");
+  it("urlMiniatura aponta para a miniatura WebP do cenário", () => {
+    expect(c.urlMiniatura("banco")).toBe("/assets/cenarios/terraco/miniaturas/banco.webp");
   });
 
-  it("urlCeu aponta para o céu do cenário", () => {
-    expect(c.urlCeu("crepusculo", 1280)).toBe("/assets/cenarios/terraco/ceu/ceu-crepusculo-1280.webp");
+  it("urlPoster aponta para o poster do momento", () => {
+    expect(c.urlPoster("crepusculo")).toBe("/assets/cenarios/terraco/posters/poster-crepusculo.webp");
   });
 
   it("som traz url e volume", () => {
     expect(c.som("meteoro")).toEqual({ url: "/assets/cenarios/terraco/audio/meteoro.mp3", volume: 0.5 });
+    expect(c.eventoSonoro()).toEqual({
+      som: "meteoro",
+      url: "/assets/cenarios/terraco/audio/meteoro.mp3",
+      volume: 0.5,
+    });
   });
 
   it("audio usa o nome-base", () => {
@@ -295,10 +294,10 @@ describe("lerCenario: consultas", () => {
     ]);
   });
 
-  it("aberturaTrazSpriteEscalaELugares", () => {
+  it("aberturaTrazModeloEscalaELugares", () => {
     expect(cenarioDoTerracoComAbertura().abertura()).toEqual({
       tipo: "acender-junto",
-      sprite: "lanterna",
+      modelo: "lanterna",
       escala: 0.5,
       lugares: { A: "L2", B: "R2" },
     });

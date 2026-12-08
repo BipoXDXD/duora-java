@@ -80,6 +80,7 @@ export interface VisaoImagens {
 }
 
 export interface Visao {
+  cenario?: string;
   fase: Fase;
   versao: number;
   voce: Voce;

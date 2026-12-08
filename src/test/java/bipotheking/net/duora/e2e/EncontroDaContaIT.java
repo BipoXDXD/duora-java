@@ -1,15 +1,14 @@
 package bipotheking.net.duora.e2e;
 
-import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C1;
-import static bipotheking.net.duora.e2e.TerracoPagina.Lugar.C2;
-import static bipotheking.net.duora.e2e.TerracoPagina.Peca.BANCO;
-import static bipotheking.net.duora.e2e.TerracoPagina.Peca.TELESCOPIO;
+import static bipotheking.net.duora.e2e.TerracoPagina.lugarPadraoPara;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
+import bipotheking.net.duora.e2e.TerracoPagina.Lugar;
+import bipotheking.net.duora.e2e.TerracoPagina.PecaDoCenario;
 import bipotheking.net.duora.eventos.EntregaEspia;
 import bipotheking.net.duora.perfil.PerfisDeTeste;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
@@ -70,16 +69,16 @@ class EncontroDaContaIT extends ContaE2eBase {
     transporteDoBruno.abrir(raiz());
     assertThat(ana.parceiro("Bruno")).isVisible();
     assertThat(bruno.parceiro("Ana")).isVisible();
-    // A fixture pareia contas reais: o assento vem da ordem do par, não do apelido ou do cookie.
-    boolean anaNoAssentoA = ana.itemDoInventario(TELESCOPIO).count() > 0;
-    var peca = anaNoAssentoA ? TELESCOPIO : BANCO;
-    var lugar = anaNoAssentoA ? C1 : C2;
+    // A fixture pareia contas reais: o cenário é sorteado (terraco/praia) e o assento vem da ordem
+    // do par.
+    PecaDoCenario peca = ana.pecaObrigatoriaDoInventario();
+    Lugar lugar = lugarPadraoPara(peca);
     ana.colocar(peca, lugar, "Ana");
 
-    assertThat(bruno.pecaNoTerraco(peca, "Ana", lugar)).isVisible();
+    assertThat(bruno.pecaNaCena(peca, "Ana", lugar)).isVisible();
     ana.page().reload();
     assertThat(ana.parceiro("Bruno")).isVisible();
-    assertThat(ana.pecaNoTerraco(peca, "Ana", lugar)).isVisible();
+    assertThat(ana.pecaNaCena(peca, "Ana", lugar)).isVisible();
     assertThat(ana.page()).hasURL(raiz() + "encontro");
     transporteDaAna.semTransporteLegado();
     transporteDoBruno.semTransporteLegado();

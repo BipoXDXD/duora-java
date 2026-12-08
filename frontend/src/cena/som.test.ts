@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cenarioDaPraia } from "../teste/cenarioDaPraia";
 import { cenarioDoTerraco } from "../teste/cenarioDoTerraco";
 import { arquivosDoSom, criarSom } from "./som";
 
 describe("arquivosDoSom", () => {
-  it("volumes e URLs vêm do cenário", () => {
+  it("volumes e URLs vêm do cenário (terraco e praia)", () => {
     expect(arquivosDoSom(cenarioDoTerraco())).toEqual({
       ambiente: { url: "/assets/cenarios/terraco/audio/ambiente.mp3", volume: 0.35 },
+      evento: { url: "/assets/cenarios/terraco/audio/meteoro.mp3", volume: 0.5 },
       meteoro: { url: "/assets/cenarios/terraco/audio/meteoro.mp3", volume: 0.5 },
       revelacao: { url: "/assets/cenarios/terraco/audio/revelacao.mp3", volume: 0.6 },
+    });
+    expect(arquivosDoSom(cenarioDaPraia())).toEqual({
+      ambiente: { url: "/assets/cenarios/praia/audio/ambiente.mp3", volume: 0.35 },
+      evento: { url: "/assets/cenarios/praia/audio/onda.mp3", volume: 0.5 },
+      meteoro: { url: "/assets/cenarios/praia/audio/onda.mp3", volume: 0.5 },
+      revelacao: { url: "/assets/cenarios/praia/audio/revelacao.mp3", volume: 0.6 },
     });
   });
 });
@@ -228,5 +236,19 @@ describe("criarSom: notas e desbloqueio", () => {
     expect(ContextoFalso.ultimo?.suspends).toBe(0);
     segunda?.();
     expect(ContextoFalso.ultimo?.suspends).toBe(1);
+  });
+
+  it("evento() toca onda.mp3 na praia e definirCenario atualiza arquivos de áudio", async () => {
+    fetchFalso.mockImplementation(() => Promise.resolve(new Response(new ArrayBuffer(8))));
+    const som = criarSom(cenarioDoTerraco());
+    som.definirCenario?.(cenarioDaPraia());
+    som.definir(true);
+
+    await vi.waitFor(() => {
+      expect(fetchFalso).toHaveBeenCalledWith("/assets/cenarios/praia/audio/onda.mp3");
+      expect(ContextoFalso.ultimo?.starts).toBe(1);
+    });
+    som.evento();
+    expect(ContextoFalso.ultimo?.starts).toBe(2);
   });
 });

@@ -20,9 +20,14 @@ final class ReferenciasVisuais {
   private ReferenciasVisuais() {}
 
   static List<Path> listar(Path pasta, Path manifesto) throws IOException {
+    return listar(pasta, manifesto, 22);
+  }
+
+  static List<Path> listar(Path pasta, Path manifesto, int quantidadeEsperada) throws IOException {
     List<String> linhas = Files.readAllLines(manifesto);
-    if (linhas.size() != 22) {
-      throw new IOException("manifesto deve conter os 22 casos históricos: " + manifesto);
+    if (linhas.size() != quantidadeEsperada) {
+      throw new IOException(
+          "manifesto deve conter os " + quantidadeEsperada + " casos esperados: " + manifesto);
     }
     Set<String> nomes = new HashSet<>();
     List<Path> referencias = new ArrayList<>();

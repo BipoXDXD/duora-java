@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import cenarioPraiaJson from "../../../src/main/resources/static/assets/cenarios/praia/cenario.json?raw";
+import cenaPraiaJson from "../../../src/main/resources/static/assets/cenarios/praia/cena/cena3d.json?raw";
+import { lerCenario } from "../cenario/ler";
 import { cenarioDoTerraco } from "../teste/cenarioDoTerraco";
 import {
   mensagemDeErro,
@@ -13,6 +16,7 @@ import {
 import type { Visao, VisaoPeca } from "./visao";
 
 const CENARIO = cenarioDoTerraco();
+const PRAIA = lerCenario(JSON.parse(cenarioPraiaJson) as unknown, JSON.parse(cenaPraiaJson) as unknown, "praia");
 
 function visao(mudancas: Partial<Visao> = {}): Visao {
   return {
@@ -235,5 +239,28 @@ describe("textoConexaoDoParceiro", () => {
 
   it("sem mudança devolve null", () => {
     expect(textoConexaoDoParceiro(conectado(true), conectado(true))).toBeNull();
+  });
+});
+
+describe("mensagens especificas da praia", () => {
+  it("usa na praia, da praia e tochas quando recebe cenario praia", () => {
+    expect(textoMotivoConfirmacao(visao({ confirmacao: { podeConfirmar: false, faltam: 1 } }), PRAIA)).toBe(
+      "Falta 1 peça na praia.",
+    );
+    expect(textoMotivoConfirmacao(visao({ confirmacao: { podeConfirmar: false, faltam: 4 } }), PRAIA)).toBe(
+      "Faltam 4 peças na praia.",
+    );
+    expect(mensagemDeErro(erro("ABERTURA_EM_ANDAMENTO"), visao(), PRAIA)).toBe("Espere as tochas acenderem.");
+    expect(mensagemDeErro(erro("PECA_ALHEIA"), visao(), PRAIA)).toBe(
+      "Essa peça é de Bruno. Toque nela na praia para sugerir que mova.",
+    );
+    expect(mensagemDeErro(erro("FASE_INVALIDA"), visao(), PRAIA)).toBe(
+      "Essa ação não vale nesta etapa. A praia foi atualizada.",
+    );
+    expect(mensagemDeErro(erro("INCOMPLETA"), visao(), PRAIA)).toBe("Ainda faltam peças na praia para confirmar.");
+
+    const antes = visao({ pecas: [{ peca: "tocha", assento: "B", lugar: "R2" }] });
+    const depois = visao({ pecas: [{ peca: "tocha", assento: "B", lugar: null }] });
+    expect(textoPecasDoParceiro(PRAIA, antes, depois)).toBe("Bruno tirou a tocha de bambu da praia.");
   });
 });

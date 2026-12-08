@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 class EncontroPrivadoIT extends ContaE2eBase {
 
-  private static final String TERRACO = "Terraço das Estrelas Cadentes";
+  private static final String TERRACO = "O Terraço Estrelado";
 
   @Autowired private ContasDeTeste contas;
   @Autowired private PerfisDeTeste perfis;

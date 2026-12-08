@@ -57,6 +57,24 @@ class SorteioDeCenarioTest {
   }
 
   @Test
+  void terracoEPraiaSorteaveisPreferemPraiaQuandoUmSoJogouTerraco() {
+    String sorteado =
+        SorteioDeCenario.sortear(
+            Set.of("terraco"), Set.of(), List.of("terraco", "praia"), aleatorio);
+
+    assertThat(sorteado).isEqualTo("praia");
+  }
+
+  @Test
+  void terracoEPraiaSorteaveisPreferemTerracoQuandoAmbosJogaramPraia() {
+    String sorteado =
+        SorteioDeCenario.sortear(
+            Set.of("praia"), Set.of("praia"), List.of("terraco", "praia"), aleatorio);
+
+    assertThat(sorteado).isEqualTo("terraco");
+  }
+
+  @Test
   void listaVaziaFalha() {
     List<String> nenhum = List.of();
     Set<String> vazio = Set.of();

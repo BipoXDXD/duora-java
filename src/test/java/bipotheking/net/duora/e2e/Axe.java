@@ -20,7 +20,7 @@ final class Axe {
 
   private static final List<String> TAGS =
       List.of("wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa");
-  private static final List<String> DECORATIVOS = List.of(".ceu", "#meteoros", ".cidade");
+  private static final List<String> DECORATIVOS = List.of(".ceu", ".canvas-3d", ".poster-fallback");
 
   private Axe() {}
 

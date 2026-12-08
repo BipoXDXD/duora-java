@@ -9,7 +9,13 @@ import type { CenarioFront } from "../cenario/tipos";
 import { resumirConvite } from "../convite";
 import { ehToque as ehToqueDoDispositivo } from "../dispositivo";
 import { situacaoDoAjuste, textoDoPedido } from "../dominio/ajuste";
-import { type ErroComCodigo, mensagemDeErro, textoEncerrado, textoRecusaDoSinal } from "../dominio/mensagens";
+import {
+  aoLocalTexto,
+  type ErroComCodigo,
+  mensagemDeErro,
+  textoEncerrado,
+  textoRecusaDoSinal,
+} from "../dominio/mensagens";
 import { sinalDaMontagem, type Visao } from "../dominio/visao";
 import type { Aviso } from "./aviso";
 import { type Agendar, agendarComSetTimeout, DURACAO_DESTAQUE_MS, pecasQueMudaram } from "./destaques";
@@ -90,6 +96,8 @@ export interface Sessao {
   encerrar: () => Promise<void>;
   cancelarSelecao: () => void;
   alternarSom: () => void;
+  /** Atualiza o CenarioFront ativo quando a visão traz um cenário diferente do inicial. */
+  definirCenario?: (novo: CenarioFront) => void;
   /** O foco pedido desde a última leitura (o último vence), ou null; ler limpa o pedido. */
   consumirFoco: () => PedidoDeFoco | null;
 }
@@ -198,6 +206,26 @@ function exigirVisao(resposta: Resposta): Visao {
   return resposta.visao;
 }
 
+const ORDEM_FASE: Record<Visao["fase"], number> = {
+  AGUARDANDO_PAR: 0,
+  MONTANDO: 1,
+  REVELADO: 2,
+};
+
+/**
+ * Diz se `candidata` representa um estado anterior a `atual` dentro do mesmo encontro
+ * (respostas HTTP ou eventos SSE fora de ordem).
+ */
+function ehVisaoSuperada(candidata: Visao, atual: Visao, acao?: Acao): boolean {
+  if (candidata.versao !== atual.versao) {
+    return candidata.versao < atual.versao;
+  }
+  if (ORDEM_FASE[candidata.fase] !== ORDEM_FASE[atual.fase]) {
+    return ORDEM_FASE[candidata.fase] < ORDEM_FASE[atual.fase];
+  }
+  return acao === "pronto" && candidata.fase === "REVELADO" && candidata.ajuste === null && atual.ajuste !== null;
+}
+
 export function criarSessao({
   api,
   acesso = "legado",
@@ -208,6 +236,7 @@ export function criarSessao({
   agendar = agendarComSetTimeout,
   ehToque = ehToqueDoDispositivo,
 }: OpcoesDaSessao): Sessao {
+  let cenarioAtual = cenario;
   const estado = {
     // O convite em espera: o da carga ou um aberto depois; com sala, ele pede a troca.
     convite,
@@ -253,8 +282,13 @@ export function criarSessao({
   };
 
   let semConexao = false;
+  let eventosRecebidos = 0;
   const polling = criarPolling(api, {
     aoReceber: (visao) => {
+      eventosRecebidos += 1;
+      if (estado.visao !== null && ehVisaoSuperada(visao, estado.visao)) {
+        return;
+      }
       // Com o próprio ajuste em voo, a mudança que o polling traz antes da resposta é desta pessoa:
       // o texto da ação a anuncia, e não "Bruno aceitou" ou "Bruno cancelou o pedido".
       aplicarVisao(visao, estado.enviando === "ajustar" || estado.enviando === "recusar-ajuste");
@@ -303,7 +337,7 @@ export function criarSessao({
       selecionada,
       sugerindo,
       destaques,
-      instrucao: instrucao(cenario, visao, {
+      instrucao: instrucao(cenarioAtual, visao, {
         selecionada,
         enviando,
         sugerindo,
@@ -325,7 +359,9 @@ export function criarSessao({
       confirmandoSaida: estado.confirmandoSaida,
       somLigado: estado.somLigado,
       momento: noite ? "noite" : "crepusculo",
-      ladoTelescopio: noite ? (estado.visao?.resultado?.["ladoTelescopio"] ?? null) : null,
+      ladoTelescopio: noite
+        ? (estado.visao?.resultado?.["ladoTelescopio"] ?? estado.visao?.resultado?.["ladoCadeira"] ?? null)
+        : null,
     };
   }
 
@@ -439,8 +475,9 @@ export function criarSessao({
     if (visao === null) {
       return "";
     }
-    const volta = visao.parceiro ? `De volta ao terraço com ${visao.parceiro.nome}.` : "De volta ao terraço.";
-    const mudou = antes ? novidade(cenario, antes, visao, false) : null;
+    const destino = aoLocalTexto(cenarioAtual);
+    const volta = visao.parceiro ? `De volta ${destino} com ${visao.parceiro.nome}.` : `De volta ${destino}.`;
+    const mudou = antes ? novidade(cenarioAtual, antes, visao, false) : null;
     return mudou ? `${volta} ${mudou}` : volta;
   }
 
@@ -540,7 +577,7 @@ export function criarSessao({
     }
     // Na troca, a sala atual está fora da tela: as novidades dela não disputam o aviso da entrada.
     if (anterior && !emTroca()) {
-      const texto = novidade(cenario, anterior, visao, propria);
+      const texto = novidade(cenarioAtual, anterior, visao, propria);
       if (texto) {
         aviso.avisar(texto);
       } else if (sinalDaMontagem(visao) === null && avisoCita(avisoDoSinal(anterior))) {
@@ -563,8 +600,8 @@ export function criarSessao({
       return null;
     }
     return sinal.deAssento === visao.voce.assento
-      ? textoSinalEnviado(cenario, visao, sinal.peca, sinal.lugar)
-      : textoSinalRecebido(cenario, visao, sinal);
+      ? textoSinalEnviado(cenarioAtual, visao, sinal.peca, sinal.lugar)
+      : textoSinalRecebido(cenarioAtual, visao, sinal);
   }
 
   /** O convite da carga que a aba não conhece: decide quando o resumo chega, se nada mudou. */
@@ -639,7 +676,7 @@ export function criarSessao({
       (nova) => {
         estado.sugerindo = null;
         pedirFoco({ alvo: "peca-na-cena", peca });
-        return textoSinalEnviado(cenario, nova, peca, lugar);
+        return textoSinalEnviado(cenarioAtual, nova, peca, lugar);
       },
       peca,
     );
@@ -670,7 +707,7 @@ export function criarSessao({
       () => {
         estado.selecionada = null;
         pedirFoco({ alvo: "item", peca });
-        return lugar ? null : `${cenario.peca(peca).nome} voltou para as suas peças.`;
+        return lugar ? null : `${cenarioAtual.peca(peca).nome} voltou para as suas peças.`;
       },
       peca,
     );
@@ -692,6 +729,7 @@ export function criarSessao({
       return;
     }
     const minhaEpoca = epoca;
+    const recebidosAntes = eventosRecebidos;
     estado.enviando = acao;
     aviso.avisar("");
     publicar();
@@ -705,8 +743,14 @@ export function criarSessao({
         aoReceberSemVisao();
         return;
       }
-      polling.aceitar(resposta.etag);
       const nova = exigirVisao(resposta);
+      const atual = estado.visao;
+      if (eventosRecebidos > recebidosAntes && atual !== null && ehVisaoSuperada(nova, atual, acao)) {
+        estado.enviando = null;
+        publicar();
+        return;
+      }
+      polling.aceitar(resposta.etag);
       const mensagem = aoAceitar(nova);
       estado.enviando = null;
       aplicarVisao(nova, true);
@@ -759,8 +803,14 @@ export function criarSessao({
     aviso.avisar(recusa.texto(erro, estado.visao ?? visaoAntes), "erro");
   }
 
-  const RECUSA_DO_SINAL: ReacaoARecusa = { focar: focarAposRecusaDoSinal, texto: textoRecusaDoSinal };
-  const RECUSA_DA_PECA: ReacaoARecusa = { focar: focarAposRecusa, texto: mensagemDeErro };
+  const RECUSA_DO_SINAL: ReacaoARecusa = {
+    focar: focarAposRecusaDoSinal,
+    texto: (erro, v) => textoRecusaDoSinal(erro, v, cenarioAtual),
+  };
+  const RECUSA_DA_PECA: ReacaoARecusa = {
+    focar: focarAposRecusa,
+    texto: (erro, v) => mensagemDeErro(erro, v, cenarioAtual),
+  };
 
   /** Com destinos de sobra, a sugestão continua e o foco vai ao primeiro; senão, volta à peça. */
   function focarAposRecusaDoSinal(visao: Visao, peca: string): void {
@@ -800,7 +850,9 @@ export function criarSessao({
       const visao = exigirVisao(resposta);
       comecarSessao(visao, resposta.etag);
       if (conviteEmMaos) {
-        aviso.avisar(`Você entrou no terraço de ${visao.parceiro?.nome ?? "seu par"}.`);
+        aviso.avisar(
+          `Você entrou no ${cenarioAtual.id === "praia" ? "encontro na praia" : "terraço"} de ${visao.parceiro?.nome ?? "seu par"}.`,
+        );
       }
     } catch (erro) {
       estado.enviando = null;
@@ -894,7 +946,7 @@ export function criarSessao({
         estado.enviando = null;
         publicar();
         polling.iniciar();
-        aviso.avisar(mensagemDeErro(comoErroComCodigo(erro), estado.visao), "erro");
+        aviso.avisar(mensagemDeErro(comoErroComCodigo(erro), estado.visao, cenarioAtual), "erro");
         return;
       }
     }
@@ -1130,6 +1182,13 @@ export function criarSessao({
     },
     alternarSom() {
       estado.somLigado = !estado.somLigado;
+      publicar();
+    },
+    definirCenario(novo) {
+      if (novo.id === cenarioAtual.id) {
+        return;
+      }
+      cenarioAtual = novo;
       publicar();
     },
     consumirFoco() {
