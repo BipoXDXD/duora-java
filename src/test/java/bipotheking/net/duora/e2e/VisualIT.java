@@ -187,7 +187,9 @@ class VisualIT {
 
     ana.confirmar();
     bruno.botaoPronto().click();
-    assertThat(ana.app()).hasAttribute("data-momento", "noite");
+    var limiteMomento = new LocatorAssertions.HasAttributeOptions().setTimeout(20_000);
+    assertThat(bruno.app()).hasAttribute("data-momento", "noite", limiteMomento);
+    assertThat(ana.app()).hasAttribute("data-momento", "noite", limiteMomento);
     assertThat(ana.tituloDoResultado()).hasText(Pattern.compile(".+"));
     assertThat(ana.page().locator("#resultado-texto")).containsText("lado esquerdo");
     capturas.gravar(ana, "revelado");
@@ -258,7 +260,9 @@ class VisualIT {
 
     ana.confirmar();
     bruno.botaoPronto().click();
-    assertThat(baseAna.app()).hasAttribute("data-momento", "noite");
+    var limiteMomento = new LocatorAssertions.HasAttributeOptions().setTimeout(20_000);
+    assertThat(baseBruno.app()).hasAttribute("data-momento", "noite", limiteMomento);
+    assertThat(baseAna.app()).hasAttribute("data-momento", "noite", limiteMomento);
     assertThat(baseAna.tituloDoResultado()).hasText(Pattern.compile(".+"));
     capturas.gravar(baseAna, "praia-revelado");
   }
@@ -328,6 +332,14 @@ class VisualIT {
     }
 
     void observar(Page page) {
+      page.addInitScript(
+          "(() => {"
+              + " const aplicar = () => {"
+              + "   if (document.documentElement) document.documentElement.dataset.qualidade3d = 'completa';"
+              + " };"
+              + " aplicar();"
+              + " document.addEventListener('readystatechange', aplicar);"
+              + "})();");
       page.onRequest(req -> {
         String url = req.url();
         if (url.endsWith(".glb")

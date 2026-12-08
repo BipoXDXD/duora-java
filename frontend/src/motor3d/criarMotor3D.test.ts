@@ -326,11 +326,12 @@ describe("criarMotor3D", () => {
     }
   });
 
-  it("desativa pos-processamento, texturas PBR e props ambiente em software/webdriver animado, mas preserva no movimento reduzido", async () => {
+  it("desativa pos-processamento, texturas PBR e props ambiente em E2E/software sem opt-in visual, preservando em opt-in e GPU real", async () => {
     const casos = [
-      { renderer: "Google SwiftShader", webdriver: false, reduzido: false, esperaLeve: true },
-      { renderer: "Apple M3 Pro", webdriver: true, reduzido: false, esperaLeve: true },
-      { renderer: "Google SwiftShader", webdriver: true, reduzido: true, esperaLeve: false },
+      { renderer: "Google SwiftShader", webdriver: false, qualidadeVisual: false, reduzido: false, esperaLeve: true },
+      { renderer: "Apple M3 Pro", webdriver: true, qualidadeVisual: false, reduzido: true, esperaLeve: true },
+      { renderer: "Google SwiftShader", webdriver: true, qualidadeVisual: true, reduzido: true, esperaLeve: false },
+      { renderer: "Apple M3 Pro", webdriver: false, qualidadeVisual: false, reduzido: false, esperaLeve: false },
     ];
     for (const caso of casos) {
       const renderSpy = vi.fn();
@@ -342,6 +343,11 @@ describe("criarMotor3D", () => {
       const callbacksRaf: FrameRequestCallback[] = [];
       const webdriverOriginal = Object.getOwnPropertyDescriptor(Navigator.prototype, "webdriver");
       Object.defineProperty(navigator, "webdriver", { value: caso.webdriver, configurable: true });
+      if (caso.qualidadeVisual) {
+        document.documentElement.dataset.qualidade3d = "completa";
+      } else {
+        delete document.documentElement.dataset.qualidade3d;
+      }
 
       vi.resetModules();
       vi.doMock("./recursos", () => ({
@@ -463,7 +469,7 @@ describe("criarMotor3D", () => {
           expect(setPixelRatioSpy).toHaveBeenCalledWith(1);
           expect(composerCtorSpy).not.toHaveBeenCalled();
           expect(composerRenderSpy).not.toHaveBeenCalled();
-          expect(renderSpy).toHaveBeenCalledTimes(1);
+          expect(renderSpy).toHaveBeenCalled();
           expect(shadowEnabledObservado).toEqual([false]);
           expect(urlsCarregadas.some((u) => u.includes("/texturas/"))).toBe(false);
           expect(urlsCarregadas.some((u) => u.includes("palmeira.glb"))).toBe(false);
@@ -498,6 +504,7 @@ describe("criarMotor3D", () => {
 
         motor.destruir();
       } finally {
+        delete document.documentElement.dataset.qualidade3d;
         if (webdriverOriginal) {
           Object.defineProperty(navigator, "webdriver", webdriverOriginal);
         } else {

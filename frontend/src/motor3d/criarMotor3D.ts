@@ -78,7 +78,9 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
 
   const renderizadorSoftware = detectarRenderizadorSoftware(contexto);
   const navegadorAutomatizado = typeof navigator !== "undefined" && navigator.webdriver;
-  const modoLeveSoftware = (renderizadorSoftware || navegadorAutomatizado) && !movimentoReduzido();
+  const qualidadeCompleta =
+    typeof document !== "undefined" && document.documentElement.dataset.qualidade3d === "completa";
+  const modoLeveSoftware = (renderizadorSoftware || navegadorAutomatizado) && !qualidadeCompleta;
   const renderer = new THREE.WebGLRenderer({
     canvas,
     context: contexto,
@@ -320,7 +322,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
       renderizarFrame();
       const fimRender = performance.now();
       const duracaoRenderMs = fimRender - agoraPerf;
-      const intervaloMs = renderizadorSoftware
+      const intervaloMs = modoLeveSoftware
         ? Math.max(500, duracaoRenderMs * 2)
         : duracaoRenderMs > 25
           ? Math.min(2_000, Math.max(120, duracaoRenderMs * 4))
