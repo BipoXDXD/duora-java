@@ -3,7 +3,7 @@
   "tema": "terraco",
   "camera": {
     "desktop": { "pos": [0, 3.6, 8.6], "alvo": [0, 1.35, -1.2], "fov": 40 },
-    "mobile": { "pos": [0, 4.3, 10.6], "alvo": [0, 1.25, -1.0], "fov": 44 },
+    "mobile": { "pos": [0, 3.8, 7.6], "alvo": [0, 1.25, -1.2], "fov": 44 },
     "parallaxMax": [0.18, 0.08]
   },
   "lugares": {
