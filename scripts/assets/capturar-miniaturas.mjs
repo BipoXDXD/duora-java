@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Captura reprodutível de miniaturas 128×128 WebP transparentes e posters 1280×720 WebP
+// Captura reprodutível de miniaturas 256×256 WebP transparentes e posters 1920×1080 WebP
 // via Playwright headless + Chromium SwiftShader + Three.js (ZERO Blender).
 //
 // Uso:
@@ -75,7 +75,7 @@ function htmlMiniatura() {
   <meta charset="utf-8" />
   <style>
     html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
-    canvas { display: block; width: 256px; height: 256px; background: transparent; }
+    canvas { display: block; width: 512px; height: 512px; background: transparent; }
   </style>
   <script type="importmap">
     {
@@ -87,9 +87,10 @@ function htmlMiniatura() {
   </script>
 </head>
 <body>
-  <canvas id="palco" width="256" height="256"></canvas>
+  <canvas id="palco" width="512" height="512"></canvas>
   <script type="module">
     import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     const params = new URLSearchParams(location.search);
@@ -103,14 +104,21 @@ function htmlMiniatura() {
       preserveDrawingBuffer: true,
     });
     renderer.setPixelRatio(1);
-    renderer.setSize(256, 256, false);
+    renderer.setSize(512, 512, false);
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
 
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xfff1dd, 0x263248, 1.35));
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const env = new RoomEnvironment();
+    const envRT = pmrem.fromScene(env, 0.04);
+    env.dispose();
+    pmrem.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.72;
+    scene.add(new THREE.HemisphereLight(0xfff1dd, 0x263248, 1.15));
 
     const chave = new THREE.DirectionalLight(0xffe7c2, 2.2);
     chave.position.set(3.2, 4.4, 3.8);
@@ -133,7 +141,7 @@ function htmlMiniatura() {
 
       const maxDim = Math.max(size.x, size.y, size.z, 0.2);
       const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 100);
-      const dist = (maxDim * 0.62) / Math.tan(THREE.MathUtils.degToRad(34 / 2));
+      const dist = (maxDim * 0.74) / Math.tan(THREE.MathUtils.degToRad(34 / 2));
       camera.position.set(dist * 0.72, dist * 0.44, dist * 0.88);
       camera.lookAt(0, 0, 0);
 
@@ -154,12 +162,12 @@ function htmlPoster() {
   <meta charset="utf-8" />
   <style>
     html, body { margin: 0; padding: 0; overflow: hidden; background: #0e1422; }
-    #palco { position: relative; width: 1280px; height: 720px; }
-    #canvas { display: block; width: 1280px; height: 720px; }
+    #palco { position: relative; width: 1920px; height: 1080px; }
+    #canvas { display: block; width: 1920px; height: 1080px; }
   </style>
 </head>
 <body>
-  <div id="palco"><canvas id="canvas" width="1280" height="720"></canvas></div>
+  <div id="palco"><canvas id="canvas" width="1920" height="1080"></canvas></div>
   <script type="module">
     import { lerCenario } from '/src/cenario/ler.ts';
     import { criarMotor3D } from '/src/motor3d/criarMotor3D.ts';
@@ -326,13 +334,13 @@ export async function capturarCenario({
   let fallbackProjetado = null;
   try {
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 720 },
+      viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 1,
     });
     const page = await context.newPage();
 
     if (!apenasPosters) {
-      await page.setViewportSize({ width: 256, height: 256 });
+      await page.setViewportSize({ width: 512, height: 512 });
       const dirMiniaturas = join(dirCenario, 'miniaturas');
       mkdirSync(dirMiniaturas, { recursive: true });
 
@@ -345,26 +353,33 @@ export async function capturarCenario({
 
         const png = await page.locator('#palco').screenshot({ omitBackground: true });
         const destino = join(dirMiniaturas, `${nomePeca}.webp`);
-        const webp = await sharp(png).resize(128, 128).webp({ quality: 88, alphaQuality: 95 }).toBuffer();
+        const webp = await sharp(png).resize(256, 256).webp({ quality: 92, alphaQuality: 96 }).toBuffer();
         writeFileSync(destino, webp);
         gerados.push(destino);
       }
     }
 
     if (!apenasMiniaturas) {
-      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.setViewportSize({ width: 1920, height: 1080 });
       const dirPosters = join(dirCenario, 'posters');
       mkdirSync(dirPosters, { recursive: true });
 
       for (const estado of ['crepusculo', 'noite']) {
         await page.goto(`${urlBase}/__captura/poster.html?cenario=${cenario}&estado=${estado}`);
         await esperarCapturaPronta(page, `poster ${cenario}/${estado}`);
+        await page.waitForLoadState('networkidle');
+        await page.evaluate(
+          () =>
+            new Promise((r) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))),
+            ),
+        );
         if (!fallbackProjetado) {
           fallbackProjetado = await page.evaluate(() => window.__PROJECAO_FALLBACK ?? null);
         }
         const png = await page.locator('#palco').screenshot();
         const destino = join(dirPosters, `poster-${estado}.webp`);
-        const webp = await sharp(png).webp({ quality: 88 }).toBuffer();
+        const webp = await sharp(png).webp({ quality: 90 }).toBuffer();
         writeFileSync(destino, webp);
         gerados.push(destino);
       }

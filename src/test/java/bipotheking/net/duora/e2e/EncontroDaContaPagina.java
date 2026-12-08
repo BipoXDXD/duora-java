@@ -41,7 +41,7 @@ final class EncontroDaContaPagina {
 
   /** Cria pela UI autenticada, no cenário dos testes; nenhuma resposta positiva é simulada. */
   String criarConvite(String raiz) {
-    return EncontrarPagina.de(cenario).abrir(raiz).criarConvite("Terraço das Estrelas Cadentes");
+    return EncontrarPagina.de(cenario).abrir(raiz).criarConvite("O Terraço Estrelado");
   }
 
   String linkDoConvite() {

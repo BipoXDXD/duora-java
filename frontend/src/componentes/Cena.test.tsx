@@ -350,4 +350,44 @@ describe("Cena", () => {
       });
     }).not.toThrow();
   });
+
+  it("adia o boot do motor 3D quando aguardarMotor esta ativo e inicia ao liberar", async () => {
+    const { container, rerender } = render(
+      <Cena
+        visao={visaoDeAna([])}
+        marcas={{ selecionada: null, sugerindo: null, destaques: SEM_DESTAQUES }}
+        enviando={false}
+        momento="crepusculo"
+        ladoMeteoros={null}
+        cenario={CENARIO}
+        aguardarMotor={true}
+        aoEscolherPeca={() => {}}
+        aoEscolherLugar={() => {}}
+        aoTocarAbertura={() => {}}
+        aoMeteoro={() => {}}
+      />,
+    );
+
+    expect(container.querySelector("#palco")).toHaveAttribute("data-cena-pronta", "false");
+
+    rerender(
+      <Cena
+        visao={visaoDeAna([])}
+        marcas={{ selecionada: null, sugerindo: null, destaques: SEM_DESTAQUES }}
+        enviando={false}
+        momento="crepusculo"
+        ladoMeteoros={null}
+        cenario={CENARIO}
+        aguardarMotor={false}
+        aoEscolherPeca={() => {}}
+        aoEscolherLugar={() => {}}
+        aoTocarAbertura={() => {}}
+        aoMeteoro={() => {}}
+      />,
+    );
+
+    await vi.waitFor(() => {
+      expect(container.querySelector("#palco")).toHaveAttribute("data-cena-pronta", "true");
+    });
+  });
 });

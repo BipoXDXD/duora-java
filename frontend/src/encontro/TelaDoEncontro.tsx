@@ -120,80 +120,35 @@ export function TelaDoEncontro({
   const contextoVoz = useMemo(() => ({ tipo: "ENCONTRO" as const, id: encontroId ?? "" }), [encontroId]);
   const voz = useChamadaDeVoz(contextoVoz, { canalEventos });
 
-  if (visao === null) {
-    return (
-      <ProvedorDeCenario value={cenarioAtual}>
-        <Moldura
-          momento={estadoPainel.momento}
-          confirmandoSaida={estadoPainel.confirmandoSaida}
-          ceuPintado={motorPronto}
-          telaCheia={telaCheia.telaCheia}
-        >
-          <Topo
-            mostrarSair={false}
-            mostrarLinkDaConta={estadoPainel.tela !== "carregando"}
-            nomeParceiro={null}
-            confirmando={false}
-            enviandoSaida={estadoPainel.enviando === "sair"}
-            aoAlternarSaida={sessao.abrirSaida}
-            aoContinuar={sessao.fecharSaida}
-            aoEncerrar={() => void sessao.encerrar()}
-          />
-          <Cena
-            ref={refCena}
-            visao={visaoDaCenaAtual}
-            marcas={marcasDaCena(estadoPainel)}
-            enviando={estadoPainel.enviando !== null}
-            momento={estadoPainel.momento}
-            ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estadoPainel.ladoTelescopio)}
-            cenario={cenarioAtual}
-            aoEscolherPeca={(peca, minha) => void sessao.escolherPeca(peca, minha)}
-            aoEscolherLugar={(lugar, bloqueio) => void sessao.escolherLugar(lugar, bloqueio)}
-            aoTocarAbertura={() => void sessao.tocarAbertura()}
-            aoMeteoro={() => {
-              som.evento();
-            }}
-            aoFicarPronta={() => {
-              definirCenarioMotorPronto(cenarioAtual.id);
-            }}
-          />
-          <Painel
-            acesso="conta"
-            estado={estadoPainel}
-            refAviso={refAviso}
-            acoes={sessao}
-            aoAvisar={avisar}
-            aoCopiarConvite={avisar}
-            aoAlternarSom={() => {
-              sessao.alternarSom();
-              som.definir(sessao.obter().somLigado);
-            }}
-            telaCheia={telaCheia}
-          />
-        </Moldura>
-      </ProvedorDeCenario>
-    );
-  }
+  const classeRaiz = visao !== null ? "min-h-dvh flex flex-col bg-noite-950 text-marfim" : "contents";
+  const classeGrade =
+    visao !== null ? "flex-1 grid grid-cols-[minmax(0,1fr)_24rem] max-[640px]:grid-cols-1" : "contents";
+  const classePainelCenario =
+    visao !== null
+      ? `min-w-0 [&>.app]:h-full [&>.app]:min-h-[500px] ${abaCelular === "cenario" ? "" : "max-[640px]:hidden"}`
+      : "contents";
 
   return (
     <ProvedorDeCenario value={cenarioAtual}>
-      <div className="min-h-dvh flex flex-col bg-noite-950 text-marfim">
-        <CabecalhoDoEncontro
-          visao={visao}
-          enviandoSaida={estado.enviando === "sair"}
-          clipe={voz.clipe ?? undefined}
-          aoRegistrarDenuncia={voz.cortarLocalmente}
-          aoSair={() => void sessao.encerrar()}
-          aoDenunciar={() => {
-            navegar("/encontrar?aviso=denuncia");
-          }}
-          aoBloquear={() => {
-            navegar("/encontrar?aviso=bloqueio");
-          }}
-          aoAvisar={avisar}
-        />
+      <div className={classeRaiz}>
+        {visao !== null && (
+          <CabecalhoDoEncontro
+            visao={visao}
+            enviandoSaida={estadoPainel.enviando === "sair"}
+            clipe={voz.clipe ?? undefined}
+            aoRegistrarDenuncia={voz.cortarLocalmente}
+            aoSair={() => void sessao.encerrar()}
+            aoDenunciar={() => {
+              navegar("/encontrar?aviso=denuncia");
+            }}
+            aoBloquear={() => {
+              navegar("/encontrar?aviso=bloqueio");
+            }}
+            aoAvisar={avisar}
+          />
+        )}
 
-        {encontroId !== null && encontroId !== "" && (
+        {visao !== null && encontroId !== null && encontroId !== "" && (
           <div className="border-b border-ceu-600/40 bg-noite-900 px-(--e-5) py-(--e-2) celular:px-(--e-4)">
             <PainelDeVoz
               contexto={contextoVoz}
@@ -204,57 +159,54 @@ export function TelaDoEncontro({
           </div>
         )}
 
-        <div
-          className="hidden max-[640px]:flex items-center gap-(--e-3) border-b border-ceu-600/40 bg-noite-900 px-(--e-4) py-(--e-2)"
-          role="tablist"
-          aria-label="Seções do encontro"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={abaCelular === "cenario"}
-            aria-controls={painelCenarioId}
-            className={`${BOTAO_TEXTO} ${abaCelular === "cenario" ? "text-ambar font-semibold" : "text-texto-2"}`}
-            onClick={() => {
-              definirAbaCelular("cenario");
-            }}
-          >
-            Cenário
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={abaCelular === "conversa"}
-            aria-controls={painelConversaId}
-            className={`${BOTAO_TEXTO} ${abaCelular === "conversa" ? "text-ambar font-semibold" : "text-texto-2"}`}
-            onClick={() => {
-              definirAbaCelular("conversa");
-              definirNaoLidas(0);
-            }}
-          >
-            {naoLidas > 0 ? `Conversa (${String(naoLidas)})` : "Conversa"}
-          </button>
-        </div>
-
-        <div className="flex-1 grid grid-cols-[minmax(0,1fr)_24rem] max-[640px]:grid-cols-1">
+        {visao !== null && (
           <div
-            id={painelCenarioId}
-            className={`min-w-0 [&>.app]:h-full [&>.app]:min-h-[500px] ${
-              abaCelular === "cenario" ? "" : "max-[640px]:hidden"
-            }`}
+            className="hidden max-[640px]:flex items-center gap-(--e-3) border-b border-ceu-600/40 bg-noite-900 px-(--e-4) py-(--e-2)"
+            role="tablist"
+            aria-label="Seções do encontro"
           >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abaCelular === "cenario"}
+              aria-controls={painelCenarioId}
+              className={`${BOTAO_TEXTO} ${abaCelular === "cenario" ? "text-ambar font-semibold" : "text-texto-2"}`}
+              onClick={() => {
+                definirAbaCelular("cenario");
+              }}
+            >
+              Cenário
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abaCelular === "conversa"}
+              aria-controls={painelConversaId}
+              className={`${BOTAO_TEXTO} ${abaCelular === "conversa" ? "text-ambar font-semibold" : "text-texto-2"}`}
+              onClick={() => {
+                definirAbaCelular("conversa");
+                definirNaoLidas(0);
+              }}
+            >
+              {naoLidas > 0 ? `Conversa (${String(naoLidas)})` : "Conversa"}
+            </button>
+          </div>
+        )}
+
+        <div className={classeGrade}>
+          <div id={visao !== null ? painelCenarioId : undefined} className={classePainelCenario}>
             <Moldura
-              momento={estado.momento}
-              confirmandoSaida={estado.confirmandoSaida}
+              momento={estadoPainel.momento}
+              confirmandoSaida={estadoPainel.confirmandoSaida}
               ceuPintado={motorPronto}
               telaCheia={telaCheia.telaCheia}
             >
               <Topo
                 mostrarSair={false}
-                mostrarLinkDaConta={false}
-                nomeParceiro={visao.parceiro?.nome ?? null}
+                mostrarLinkDaConta={visao === null && estadoPainel.tela !== "carregando"}
+                nomeParceiro={visao?.parceiro?.nome ?? null}
                 confirmando={false}
-                enviandoSaida={estado.enviando === "sair"}
+                enviandoSaida={estadoPainel.enviando === "sair"}
                 aoAlternarSaida={sessao.abrirSaida}
                 aoContinuar={sessao.fecharSaida}
                 aoEncerrar={() => void sessao.encerrar()}
@@ -262,11 +214,12 @@ export function TelaDoEncontro({
               <Cena
                 ref={refCena}
                 visao={visaoDaCenaAtual}
-                marcas={marcasDaCena(estado)}
-                enviando={estado.enviando !== null}
-                momento={estado.momento}
-                ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estado.ladoTelescopio)}
+                marcas={marcasDaCena(estadoPainel)}
+                enviando={estadoPainel.enviando !== null}
+                momento={estadoPainel.momento}
+                ladoMeteoros={ladoDoEvento(cenarioAtual, visaoDaCenaAtual?.pecas ?? [], estadoPainel.ladoTelescopio)}
                 cenario={cenarioAtual}
+                aguardarMotor={visao === null}
                 aoEscolherPeca={(peca, minha) => void sessao.escolherPeca(peca, minha)}
                 aoEscolherLugar={(lugar, bloqueio) => void sessao.escolherLugar(lugar, bloqueio)}
                 aoTocarAbertura={() => void sessao.tocarAbertura()}
@@ -278,9 +231,10 @@ export function TelaDoEncontro({
                 }}
               />
               <Painel
+                key={visao !== null ? "ativo" : "carregando"}
                 acesso="conta"
-                mostrarCabecalho={false}
-                estado={estado}
+                mostrarCabecalho={visao === null}
+                estado={estadoPainel}
                 refAviso={refAviso}
                 acoes={sessao}
                 aoAvisar={avisar}
@@ -294,49 +248,53 @@ export function TelaDoEncontro({
             </Moldura>
           </div>
 
-          <aside
-            id={painelConversaId}
-            aria-label="Conversa do encontro"
-            className={`border-l border-ceu-600/40 bg-noite-900 p-(--e-4) min-w-0 max-[640px]:border-l-0 ${
-              abaCelular === "conversa" ? "" : "max-[640px]:hidden"
-            }`}
-          >
-            <ChatDoEncontro
-              canalEventos={canalEventos}
-              imagens={visao.imagens ?? null}
-              aoAtualizarConsentimento={() => {
-                recarregar();
-              }}
-              aoDenunciarImagem={(imagemId) => {
-                definirDenunciaChat({ contexto: { tipo: "IMAGEM_ENCONTRO", id: imagemId } });
-              }}
-              aoDenunciarMensagem={(mensagemId) => {
-                definirDenunciaChat({
-                  contexto: { tipo: "MENSAGEM_ENCONTRO", id: mensagemId },
-                  motivoInicial: "SPAM_OU_GOLPE",
-                });
-              }}
-              aoReceberMensagem={(mensagem) => {
-                if (!mensagem.minha && abaAtualRef.current !== "conversa") {
-                  definirNaoLidas((atual) => atual + 1);
-                }
-              }}
-            />
-          </aside>
+          {visao !== null && (
+            <aside
+              id={painelConversaId}
+              aria-label="Conversa do encontro"
+              className={`border-l border-ceu-600/40 bg-noite-900 p-(--e-4) min-w-0 max-[640px]:border-l-0 ${
+                abaCelular === "conversa" ? "" : "max-[640px]:hidden"
+              }`}
+            >
+              <ChatDoEncontro
+                canalEventos={canalEventos}
+                imagens={visao.imagens ?? null}
+                aoAtualizarConsentimento={() => {
+                  recarregar();
+                }}
+                aoDenunciarImagem={(imagemId) => {
+                  definirDenunciaChat({ contexto: { tipo: "IMAGEM_ENCONTRO", id: imagemId } });
+                }}
+                aoDenunciarMensagem={(mensagemId) => {
+                  definirDenunciaChat({
+                    contexto: { tipo: "MENSAGEM_ENCONTRO", id: mensagemId },
+                    motivoInicial: "SPAM_OU_GOLPE",
+                  });
+                }}
+                aoReceberMensagem={(mensagem) => {
+                  if (!mensagem.minha && abaAtualRef.current !== "conversa") {
+                    definirNaoLidas((atual) => atual + 1);
+                  }
+                }}
+              />
+            </aside>
+          )}
         </div>
       </div>
 
-      <DenunciarDialogo
-        aberto={denunciaChat !== null}
-        contexto={denunciaChat?.contexto ?? { tipo: "IMAGEM_ENCONTRO", id: "imagem" }}
-        motivoInicial={denunciaChat?.motivoInicial}
-        aoConcluir={() => {
-          navegar("/encontrar?aviso=denuncia");
-        }}
-        aoFechar={() => {
-          definirDenunciaChat(null);
-        }}
-      />
+      {visao !== null && (
+        <DenunciarDialogo
+          aberto={denunciaChat !== null}
+          contexto={denunciaChat?.contexto ?? { tipo: "IMAGEM_ENCONTRO", id: "imagem" }}
+          motivoInicial={denunciaChat?.motivoInicial}
+          aoConcluir={() => {
+            navegar("/encontrar?aviso=denuncia");
+          }}
+          aoFechar={() => {
+            definirDenunciaChat(null);
+          }}
+        />
+      )}
     </ProvedorDeCenario>
   );
 }

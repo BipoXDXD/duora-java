@@ -36,7 +36,7 @@ describe("lerCenario: validação", () => {
     const c = cenarioDoTerraco();
 
     expect(c.id).toBe("terraco");
-    expect(c.nome).toBe("Terraço das Estrelas Cadentes");
+    expect(c.nome).toBe("O Terraço Estrelado");
   });
 
   it("bate com as peças e os lugares do terraço", () => {

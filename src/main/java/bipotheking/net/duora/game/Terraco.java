@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** O terraço das estrelas cadentes, o primeiro cenário. */
+/** O Terraço Estrelado, o primeiro cenário. */
 public final class Terraco {
 
   public static final String ID = "terraco";
@@ -31,7 +31,7 @@ public final class Terraco {
   public static final Cenario CENARIO =
       new Cenario(
           ID,
-          "Terraço das Estrelas Cadentes",
+          "O Terraço Estrelado",
           List.of(C1, C2, L1, L2, R1, R2),
           List.of(TELESCOPIO, MANTA, RADIO, BANCO, LANTERNA, GARRAFA),
           1,

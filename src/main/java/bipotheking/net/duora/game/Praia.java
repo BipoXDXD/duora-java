@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** O pôr do sol na praia, o segundo cenário. */
+/** O Pôr do Sol Vermelho, o segundo cenário. */
 public final class Praia {
 
   public static final String ID = "praia";
@@ -31,7 +31,7 @@ public final class Praia {
   public static final Cenario CENARIO =
       new Cenario(
           ID,
-          "Pôr do Sol na Praia",
+          "O Pôr do Sol Vermelho",
           List.of(C1, C2, L1, L2, R1, R2),
           List.of(CADEIRA, GUARDA_SOL, VIOLAO, FOGUEIRA, CESTA, TOCHA),
           1,

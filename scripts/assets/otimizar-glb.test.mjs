@@ -8,6 +8,10 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
 import {
+  MAX_BYTES_PADRAO,
+  MAX_TEX_PADRAO,
+  MAX_TRIS_PADRAO,
+  QUALIDADE_WEBP_PADRAO,
   calcularBoundingBox,
   contarTriangulos,
   otimizarArquivoGlb,
@@ -209,6 +213,10 @@ test('otimizarArquivoGlbGravaSaidaERetornaRelatorioJson', async () => {
     assert.equal(relatorio.arquivo, saida);
     assert.ok(relatorio.drawCalls >= 1);
     assert.ok(relatorio.extensoes.includes('KHR_mesh_quantization'));
+    assert.equal(MAX_TRIS_PADRAO, 28000);
+    assert.equal(MAX_BYTES_PADRAO, 2400 * 1024);
+    assert.equal(MAX_TEX_PADRAO, 2048);
+    assert.equal(QUALIDADE_WEBP_PADRAO, 92);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

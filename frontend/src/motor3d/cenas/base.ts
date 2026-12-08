@@ -73,6 +73,8 @@ export interface PaletaLuzes {
   intensidadeSolCrepusculo: number;
   intensidadeSolNoite: number;
   posicaoSol: Posicao3D;
+  envIntensidadeCrepusculo?: number;
+  envIntensidadeNoite?: number;
 }
 
 export interface LuzesBase {
@@ -81,7 +83,7 @@ export interface LuzesBase {
   aplicarMistura(t: number): void;
 }
 
-/** Cria o par padrão de HemisphereLight + DirectionalLight única com sombras. */
+/** Cria o par padrão de HemisphereLight + DirectionalLight única com sombras 2K. */
 export function criarLuzesBase(scene: THREE.Scene, paleta: PaletaLuzes): LuzesBase {
   const hemisferio = new THREE.HemisphereLight(
     paleta.luzCeuCrepusculo.clone(),
@@ -93,15 +95,15 @@ export function criarLuzesBase(scene: THREE.Scene, paleta: PaletaLuzes): LuzesBa
   const direcional = new THREE.DirectionalLight(paleta.solCrepusculo.clone(), paleta.intensidadeSolCrepusculo);
   direcional.position.set(paleta.posicaoSol[0], paleta.posicaoSol[1], paleta.posicaoSol[2]);
   direcional.castShadow = true;
-  direcional.shadow.mapSize.set(1024, 1024);
+  direcional.shadow.mapSize.set(2048, 2048);
   direcional.shadow.camera.near = 0.5;
-  direcional.shadow.camera.far = 28;
-  direcional.shadow.camera.left = -5.5;
-  direcional.shadow.camera.right = 5.5;
-  direcional.shadow.camera.top = 5.5;
-  direcional.shadow.camera.bottom = -5.5;
-  direcional.shadow.normalBias = 0.02;
-  direcional.shadow.bias = -0.0002;
+  direcional.shadow.camera.far = 32;
+  direcional.shadow.camera.left = -6.5;
+  direcional.shadow.camera.right = 6.5;
+  direcional.shadow.camera.top = 6.5;
+  direcional.shadow.camera.bottom = -6.5;
+  direcional.shadow.normalBias = 0.025;
+  direcional.shadow.bias = -0.0003;
   scene.add(direcional);
 
   return {
@@ -114,6 +116,258 @@ export function criarLuzesBase(scene: THREE.Scene, paleta: PaletaLuzes): LuzesBa
       direcional.color.copy(paleta.solCrepusculo).lerp(paleta.solNoite, t);
       direcional.intensity =
         paleta.intensidadeSolCrepusculo + (paleta.intensidadeSolNoite - paleta.intensidadeSolCrepusculo) * t;
+      if (paleta.envIntensidadeCrepusculo !== undefined && paleta.envIntensidadeNoite !== undefined) {
+        scene.environmentIntensity =
+          paleta.envIntensidadeCrepusculo + (paleta.envIntensidadeNoite - paleta.envIntensidadeCrepusculo) * t;
+      }
+    },
+  };
+}
+
+/** Cria material radial suave para sombras de contato sob props apoiados no chão. */
+export function criarMaterialSombraContato(opacidade = 0.36): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uOpacidade: { value: opacidade },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uOpacidade;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float d2 = dot(p, p);
+        if (d2 > 1.0) discard;
+        float alfa = exp(-d2 * 3.4) * (1.0 - smoothstep(0.55, 1.0, d2)) * uOpacidade;
+        gl_FragColor = vec4(0.015, 0.018, 0.025, alfa);
+      }
+    `,
+  });
+}
+
+/** Cria uma sombra de contato radial suave sob props apoiados no chão (zero aparência flutuante). */
+export function criarSombraContato(nome: string, raioX: number, raioZ: number, opacidade = 0.36): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(raioX * 2, raioZ * 2);
+  geo.rotateX(-Math.PI / 2);
+  const malha = new THREE.Mesh(geo, criarMaterialSombraContato(opacidade));
+  malha.name = nome;
+  malha.position.y = 0.008;
+  return malha;
+}
+
+export interface OpcoesSkydomeTexturizado {
+  nome: string;
+  urlCrepusculo: string;
+  urlNoite: string;
+  crepTopo: number;
+  crepHorizonte: number;
+  noiteTopo: number;
+  noiteHorizonte: number;
+  elevacaoMin?: number;
+  elevacaoAmplitude?: number;
+  azimuteAmplitude?: number;
+  brilhoCrepusculo?: number;
+  brilhoNoite?: number;
+  carregador: CarregadorModelos;
+  solicitarRender: () => void;
+}
+
+/** Cria skydome panorâmico com blend crepúsculo↔noite sobre texturas 4K→2.5K e fallback em gradiente linear HDR. */
+export function criarSkydomeTexturizado({
+  nome,
+  urlCrepusculo,
+  urlNoite,
+  crepTopo,
+  crepHorizonte,
+  noiteTopo,
+  noiteHorizonte,
+  elevacaoMin = -0.06,
+  elevacaoAmplitude = 0.88,
+  azimuteAmplitude = 1.95,
+  brilhoCrepusculo = 1.0,
+  brilhoNoite = 1.0,
+  carregador,
+  solicitarRender,
+}: OpcoesSkydomeTexturizado): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
+  const texVazia = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+  texVazia.needsUpdate = true;
+
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uMistura: { value: 0 },
+      uTempo: { value: 0 },
+      uTexCrep: { value: texVazia },
+      uTexNoite: { value: texVazia },
+      uTemCrep: { value: 0 },
+      uTemNoite: { value: 0 },
+      uCrepTopo: { value: new THREE.Color(crepTopo) },
+      uCrepHorizonte: { value: new THREE.Color(crepHorizonte) },
+      uNoiteTopo: { value: new THREE.Color(noiteTopo) },
+      uNoiteHorizonte: { value: new THREE.Color(noiteHorizonte) },
+      uElevMin: { value: elevacaoMin },
+      uElevAmp: { value: elevacaoAmplitude },
+      uAzAmp: { value: azimuteAmplitude },
+      uBrilhoCrep: { value: brilhoCrepusculo },
+      uBrilhoNoite: { value: brilhoNoite },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position + vec3(1e-5, 0.0, 0.0));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uMistura;
+      uniform float uTempo;
+      uniform sampler2D uTexCrep;
+      uniform sampler2D uTexNoite;
+      uniform float uTemCrep;
+      uniform float uTemNoite;
+      uniform vec3 uCrepTopo;
+      uniform vec3 uCrepHorizonte;
+      uniform vec3 uNoiteTopo;
+      uniform vec3 uNoiteHorizonte;
+      uniform float uElevMin;
+      uniform float uElevAmp;
+      uniform float uAzAmp;
+      uniform float uBrilhoCrep;
+      uniform float uBrilhoNoite;
+      varying vec3 vDir;
+
+      void main() {
+        vec3 d = normalize(vDir + vec3(1e-5, 0.0, 0.0));
+        float h = clamp(d.y, 0.0, 1.0);
+        float az = atan(d.x, max(-d.z, 0.001));
+        float el = asin(clamp(d.y, -0.35, 1.0));
+        float uvX = clamp(az / uAzAmp + 0.5, 0.002, 0.998);
+        float uvY = clamp((el - uElevMin) / max(0.05, uElevAmp), 0.002, 0.998);
+        vec2 uvCeu = vec2(uvX, uvY);
+
+        // Peso de janela panorâmica frontal (z < 0) para transição sem costura fora do cone
+        float pesoFrente = smoothstep(0.18, -0.25, d.z) * smoothstep(-0.22, 0.02, d.y);
+
+        vec3 gradCrep = mix(uCrepHorizonte, uCrepTopo, smoothstep(0.0, 0.78, h));
+        vec3 gradNoite = mix(uNoiteHorizonte, uNoiteTopo, smoothstep(0.0, 0.78, h));
+
+        vec3 texCrep = texture2D(uTexCrep, uvCeu).rgb * uBrilhoCrep;
+        vec3 texNoite = texture2D(uTexNoite, uvCeu).rgb * uBrilhoNoite;
+
+        vec3 corCrep = mix(gradCrep, texCrep, uTemCrep * pesoFrente);
+        vec3 corNoite = mix(gradNoite, texNoite, uTemNoite * pesoFrente);
+
+        float cintilarSuave = 1.0 + 0.015 * sin(uTempo * 0.45 + d.x * 2.5);
+        vec3 cor = mix(corCrep, corNoite, uMistura) * cintilarSuave;
+
+        // Abaixo do horizonte suaviza para a cor base profunda
+        float abaixo = smoothstep(0.0, -0.22, d.y);
+        cor = mix(cor, mix(uCrepHorizonte * 0.45, uNoiteTopo * 0.65, uMistura), abaixo);
+
+        gl_FragColor = vec4(cor, 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(64, 48, 24), material);
+  mesh.name = nome;
+
+  if (urlCrepusculo === urlNoite) {
+    void carregador.carregarTextura?.(urlNoite, { srgb: true, wrap: false, anisotropia: 4 }).then((tex) => {
+      if (!tex) return;
+      if (material.uniforms.uTexCrep) material.uniforms.uTexCrep.value = tex;
+      if (material.uniforms.uTemCrep) material.uniforms.uTemCrep.value = 1;
+      if (material.uniforms.uTexNoite) material.uniforms.uTexNoite.value = tex;
+      if (material.uniforms.uTemNoite) material.uniforms.uTemNoite.value = 1;
+      solicitarRender();
+    });
+  } else {
+    void carregador.carregarTextura?.(urlCrepusculo, { srgb: true, wrap: false, anisotropia: 4 }).then((tex) => {
+      if (!tex) return;
+      if (material.uniforms.uTexCrep) material.uniforms.uTexCrep.value = tex;
+      if (material.uniforms.uTemCrep) material.uniforms.uTemCrep.value = 1;
+      solicitarRender();
+    });
+    void carregador.carregarTextura?.(urlNoite, { srgb: true, wrap: false, anisotropia: 4 }).then((tex) => {
+      if (!tex) return;
+      if (material.uniforms.uTexNoite) material.uniforms.uTexNoite.value = tex;
+      if (material.uniforms.uTemNoite) material.uniforms.uTemNoite.value = 1;
+      solicitarRender();
+    });
+  }
+
+  return { mesh, material };
+}
+
+export interface ItemPropAmbiente {
+  readonly id: string;
+  readonly url: string;
+  readonly pos: Posicao3D;
+  readonly escala: number;
+  readonly rotacaoY: number;
+  readonly raioSombra?: number;
+}
+
+/** Carrega props decorativos `.glb` fora dos 6 lugares de gameplay com proteção de unmount e sombra de contato. */
+export function carregarPropsAmbiente(
+  scene: THREE.Scene,
+  carregador: CarregadorModelos,
+  itens: readonly ItemPropAmbiente[],
+  solicitarRender: () => void,
+  aoCarregarItem?: (id: string, objeto: THREE.Object3D) => void,
+): { grupo: THREE.Group; destruir: () => void } {
+  const grupo = new THREE.Group();
+  grupo.name = "grupo-ambiente";
+  scene.add(grupo);
+  let destruido = false;
+
+  for (const item of itens) {
+    void carregador.carregar(item.url).then((carregado) => {
+      if (destruido || !carregado) {
+        return;
+      }
+      carregado.name = `env-${item.id}`;
+      carregado.traverse((filho) => {
+        if (filho instanceof THREE.Mesh) {
+          filho.castShadow = true;
+          filho.receiveShadow = true;
+        }
+      });
+      carregado.position.set(item.pos[0], item.pos[1], item.pos[2]);
+      carregado.scale.setScalar(item.escala);
+      carregado.rotation.y = item.rotacaoY;
+      grupo.add(carregado);
+
+      if (item.raioSombra && item.raioSombra > 0) {
+        const sombra = criarSombraContato(`env-sombra-${item.id}`, item.raioSombra, item.raioSombra * 0.82, 0.36);
+        sombra.position.set(item.pos[0], item.pos[1] + 0.008, item.pos[2]);
+        grupo.add(sombra);
+      }
+
+      aoCarregarItem?.(item.id, carregado);
+      solicitarRender();
+    });
+  }
+
+  return {
+    grupo,
+    destruir() {
+      destruido = true;
+      for (const filho of [...grupo.children]) {
+        grupo.remove(filho);
+        if (filho.name.startsWith("env-sombra-")) {
+          disposeObjeto3D(filho);
+        }
+      }
     },
   };
 }
@@ -145,9 +399,20 @@ export function criarGerenciadorProps(
   grupoProps.name = "grupo-props";
   scene.add(grupoProps);
 
+  const geoSombraUnica = new THREE.PlaneGeometry(1, 1);
+  geoSombraUnica.rotateX(-Math.PI / 2);
+  const sombrasInstanced = new THREE.InstancedMesh(geoSombraUnica, criarMaterialSombraContato(0.36), 10);
+  sombrasInstanced.name = "props-sombras-contato";
+  sombrasInstanced.visible = false;
+  sombrasInstanced.frustumCulled = false;
+  grupoProps.add(sombrasInstanced);
+
   let destruido = false;
   let geracaoVisao = 0;
-  const instancias = new Map<string, { assinatura: string; objeto: THREE.Object3D }>();
+  const instancias = new Map<
+    string,
+    { assinatura: string; objeto: THREE.Object3D; pos: Posicao3D; raioSombra: number }
+  >();
   const pecasColocadas = new Map<string, Posicao3D>();
   let aberturaAtiva = false;
   let aberturaAcesa = false;
@@ -157,24 +422,44 @@ export function criarGerenciadorProps(
   const aberturaCfg = cenario.abertura();
   const posAberturaA = aberturaCfg ? (cenario.geometria.lugares[aberturaCfg.lugares.A]?.pos ?? null) : null;
   const posAberturaB = aberturaCfg ? (cenario.geometria.lugares[aberturaCfg.lugares.B]?.pos ?? null) : null;
+  const matrizSombra = new THREE.Matrix4();
+  const posSombra = new THREE.Vector3();
+  const quatSombra = new THREE.Quaternion();
+  const escSombra = new THREE.Vector3();
+
+  function atualizarSombrasContato(): void {
+    let idx = 0;
+    for (const entry of instancias.values()) {
+      if (idx >= 10) break;
+      posSombra.set(entry.pos[0], entry.pos[1] + 0.006, entry.pos[2]);
+      escSombra.set(entry.raioSombra * 2, 1, entry.raioSombra * 1.7);
+      matrizSombra.compose(posSombra, quatSombra, escSombra);
+      sombrasInstanced.setMatrixAt(idx, matrizSombra);
+      idx += 1;
+    }
+    sombrasInstanced.count = idx;
+    sombrasInstanced.visible = idx > 0;
+    sombrasInstanced.instanceMatrix.needsUpdate = true;
+  }
 
   /**
    * Clones vindos de `carregador` compartilham geometry/material/texture com o cache e são
    * liberados uma única vez em `carregador.destruir()`. Só boxes de fallback locais pertencem
    * a este gerenciador e podem ser descartados aqui.
    */
-  function removerInstancia(chave: string, obj: THREE.Object3D): void {
-    grupoProps.remove(obj);
-    if (obj.userData.fallbackLocal === true) {
-      disposeObjeto3D(obj);
+  function removerInstancia(chave: string, entry: { objeto: THREE.Object3D }): void {
+    grupoProps.remove(entry.objeto);
+    if (entry.objeto.userData.fallbackLocal === true) {
+      disposeObjeto3D(entry.objeto);
     }
     instancias.delete(chave);
   }
 
   function limparProps(): void {
-    for (const [chave, { objeto }] of [...instancias.entries()]) {
-      removerInstancia(chave, objeto);
+    for (const [chave, entry] of [...instancias.entries()]) {
+      removerInstancia(chave, entry);
     }
+    atualizarSombrasContato();
   }
 
   async function montarProp(
@@ -199,7 +484,7 @@ export function criarGerenciadorProps(
       if (existente.assinatura === assinatura) {
         return;
       }
-      removerInstancia(chave, existente.objeto);
+      removerInstancia(chave, existente);
     }
     let objeto: THREE.Object3D;
     if (carregado) {
@@ -221,8 +506,11 @@ export function criarGerenciadorProps(
     objeto.position.set(lugar.pos[0], lugar.pos[1], lugar.pos[2]);
     objeto.scale.setScalar(escala);
     objeto.rotation.y = rotacaoY;
-    instancias.set(chave, { assinatura, objeto });
+
+    const raioSombra = Math.max(0.35, Math.min(0.95, escala * 0.42));
+    instancias.set(chave, { assinatura, objeto, pos: lugar.pos, raioSombra });
     grupoProps.add(objeto);
+    atualizarSombrasContato();
     solicitarRender();
   }
 
@@ -296,9 +584,10 @@ export function criarGerenciadorProps(
       for (const [chave, atual] of [...instancias.entries()]) {
         const alvo = desejadas.get(chave);
         if (!alvo || alvo.assinatura !== atual.assinatura) {
-          removerInstancia(chave, atual.objeto);
+          removerInstancia(chave, atual);
         }
       }
+      atualizarSombrasContato();
 
       for (const alvo of desejadas.values()) {
         const atual = instancias.get(alvo.chave);
@@ -330,6 +619,8 @@ export function criarGerenciadorProps(
     destruir() {
       destruido = true;
       limparProps();
+      disposeObjeto3D(sombrasInstanced);
+      grupoProps.remove(sombrasInstanced);
     },
   };
 }
@@ -415,9 +706,7 @@ export function criarCampoEstrelas({
         if (d > 0.5) discard;
         float borda = smoothstep(0.5, 0.08, d);
         float opacidade = mix(uOpacidadeMin, uOpacidadeMax, uMistura) * vCintilar * borda;
-        gl_FragColor = vec4(uCor, opacidade);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(uCor * 1.45, opacidade);
       }
     `,
   });
@@ -485,6 +774,7 @@ export function criarParticulasSubindo({
       uAlturaMax: { value: alturaMax },
       uVelocidade: { value: velocidade },
       uTamanho: { value: tamanho },
+      uAditivo: { value: aditivo ? 1 : 0 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aSemente;
@@ -510,6 +800,7 @@ export function criarParticulasSubindo({
       uniform float uIntensidade;
       uniform vec3 uCorBase;
       uniform vec3 uCorTopo;
+      uniform float uAditivo;
       varying float vProgresso;
 
       void main() {
@@ -518,10 +809,8 @@ export function criarParticulasSubindo({
         if (d > 0.5) discard;
         float suave = smoothstep(0.5, 0.05, d);
         float curvaAlfa = sin(vProgresso * 3.14159265);
-        vec3 cor = mix(uCorBase, uCorTopo, vProgresso);
+        vec3 cor = mix(uCorBase, uCorTopo, vProgresso) * (uAditivo > 0.5 ? 2.2 : 1.05);
         gl_FragColor = vec4(cor, suave * curvaAlfa * uIntensidade);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
       }
     `,
   });

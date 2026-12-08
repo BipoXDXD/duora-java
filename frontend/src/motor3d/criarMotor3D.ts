@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { CenarioFront } from "../cenario/tipos";
 import type { Momento, Ponto } from "../dominio/dados";
 import type { Visao } from "../dominio/visao";
@@ -10,6 +15,21 @@ import { registrarMetricaCena } from "./metricasCena";
 import { coordenadasFallback, projetarPonto3D } from "./projecao";
 import { type CarregadorModelos, criarCarregadorModelos } from "./recursos";
 import type { MotorCena3D, OpcoesMotor3D } from "./tipos";
+
+const RENDERIZADOR_SOFTWARE = /swiftshader|llvmpipe|software|mesa offscreen/i;
+
+/** Detecta rasterização em software (ex.: SwiftShader em CI headless) para aliviar `tick()` contínuo. */
+export function detectarRenderizadorSoftware(gl: WebGL2RenderingContext): boolean {
+  try {
+    const info = gl.getExtension("WEBGL_debug_renderer_info") as { UNMASKED_RENDERER_WEBGL?: number } | null;
+    const unmasked: unknown =
+      info?.UNMASKED_RENDERER_WEBGL !== undefined ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+    const basico: unknown = gl.getParameter(gl.RENDERER);
+    return [unmasked, basico].some((valor) => typeof valor === "string" && RENDERIZADOR_SOFTWARE.test(valor));
+  } catch {
+    return false;
+  }
+}
 
 /** Seleciona a fábrica de cena 3D por id do cenário com fallback seguro em greybox. */
 export function criarCenaDoCenario(
@@ -55,6 +75,7 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     return semWebGL(opcoes);
   }
 
+  const renderizadorSoftware = detectarRenderizadorSoftware(contexto);
   const renderer = new THREE.WebGLRenderer({
     canvas,
     context: contexto,
@@ -63,40 +84,134 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 140);
+
+  let envRT: THREE.WebGLRenderTarget | null = null;
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const ambiente = new RoomEnvironment();
+    envRT = pmrem.fromScene(ambiente, 0.04);
+    ambiente.dispose();
+    pmrem.dispose();
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.55;
+  } catch {
+    envRT = null;
+  }
+
+  let composer: EffectComposer | null = null;
+  let composerRT: THREE.WebGLRenderTarget | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  let outputPass: OutputPass | null = null;
+  try {
+    const larguraInicial = conteiner.clientWidth || 1280;
+    const alturaInicial = conteiner.clientHeight || 720;
+    try {
+      composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
+        type: THREE.HalfFloatType,
+        samples: 4,
+      });
+    } catch {
+      composerRT = new THREE.WebGLRenderTarget(larguraInicial, alturaInicial, {
+        type: THREE.HalfFloatType,
+      });
+    }
+    composer = new EffectComposer(renderer, composerRT);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(larguraInicial, alturaInicial), 0.28, 0.35, 1.08);
+    composer.addPass(bloomPass);
+    outputPass = new OutputPass();
+    composer.addPass(outputPass);
+  } catch {
+    composer?.dispose();
+    composerRT?.dispose();
+    bloomPass?.dispose();
+    outputPass?.dispose();
+    composer = null;
+    composerRT = null;
+    bloomPass = null;
+    outputPass = null;
+  }
+
   const basePos = new THREE.Vector3();
   const alvoPos = new THREE.Vector3();
   let parallaxX = 0;
   let parallaxY = 0;
+  let larguraAtual = 0;
+  let alturaAtual = 0;
+  let dprAtual = 0;
+  let cameraSuja = true;
   let destruido = false;
   let contextoPerdido = false;
   let prontoEmitido = false;
   let rafId = 0;
   let ultimoMs = 0;
   let tempoAcumulado = 0;
+  let proximoRenderPermitidoMs = 0;
 
-  const carregador = criarCarregadorModelos();
+  function invalidarSombras(): void {
+    renderer.shadowMap.needsUpdate = true;
+  }
 
-  function atualizarCamera(): void {
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  canvas.dataset.assetsPendentes = "0";
+  const carregador = criarCarregadorModelos(maxAniso, (pendentes) => {
+    if (destruido) {
+      return;
+    }
+    if (pendentes === 0) {
+      invalidarSombras();
+      solicitarRender(true);
+    }
+    canvas.dataset.assetsPendentes = String(pendentes);
+  });
+
+  function redimensionarSeNecessario(): boolean {
     const largura = conteiner.clientWidth || 1280;
     const altura = conteiner.clientHeight || 720;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (largura === larguraAtual && altura === alturaAtual && dpr === dprAtual) {
+      return false;
+    }
+    larguraAtual = largura;
+    alturaAtual = altura;
+    dprAtual = dpr;
     const cfg = largura < 640 ? cenario.geometria.camera.mobile : cenario.geometria.camera.desktop;
     camera.fov = cfg.fov;
     camera.aspect = Math.max(0.2, largura / Math.max(1, altura));
     camera.updateProjectionMatrix();
     basePos.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
     alvoPos.set(cfg.alvo[0], cfg.alvo[1], cfg.alvo[2]);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(largura, altura, false);
+    if (composer) {
+      composer.setPixelRatio(dpr);
+      composer.setSize(largura, altura);
+      bloomPass?.resolution.set(largura, altura);
+    }
+    cameraSuja = true;
+    return true;
+  }
+
+  function atualizarCamera(): boolean {
+    if (!cameraSuja) {
+      return false;
+    }
     const [maxX, maxY] = cenario.geometria.camera.parallaxMax;
     const fator = movimentoReduzido() ? 0 : 1;
     camera.position.set(basePos.x + parallaxX * maxX * fator, basePos.y + parallaxY * maxY * fator, basePos.z);
     camera.lookAt(alvoPos);
     camera.updateMatrixWorld();
-    renderer.setSize(largura, altura, false);
+    cameraSuja = false;
+    return true;
   }
 
   /**
@@ -115,7 +230,11 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     if (destruido || contextoPerdido) {
       return;
     }
-    renderer.render(scene, camera);
+    if (composer) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
     if (!prontoEmitido) {
       prontoEmitido = true;
       const inicio = opcoes.inicioCargaMs;
@@ -133,13 +252,18 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     rafId = requestAnimationFrame(tick);
   }
 
-  function solicitarRender(): void {
+  function solicitarRender(forcarImediato = false): void {
     if (destruido || contextoPerdido) {
       return;
     }
+    if (forcarImediato) {
+      proximoRenderPermitidoMs = 0;
+    }
     if (movimentoReduzido()) {
-      atualizarCamera();
-      emitirProjecao();
+      redimensionarSeNecessario();
+      if (atualizarCamera()) {
+        emitirProjecao();
+      }
       cena.atualizar(0, 0, true);
       renderizarFrame();
       return;
@@ -147,7 +271,15 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     agendarTick();
   }
 
-  const cena = criarCenaDoCenario(scene, cenario, carregador, solicitarRender, opcoes.aoEventoPeriodico);
+  const cena = criarCenaDoCenario(
+    scene,
+    cenario,
+    carregador,
+    () => {
+      solicitarRender(false);
+    },
+    opcoes.aoEventoPeriodico,
+  );
   cena.definirMomento(opcoes.momentoInicial, true);
   cena.atualizarLadoEvento(opcoes.ladoEventoInicial);
 
@@ -159,10 +291,23 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     const delta = ultimoMs === 0 ? 0 : Math.min(0.1, (agoraMs - ultimoMs) / 1000);
     ultimoMs = agoraMs;
     tempoAcumulado += delta;
-    atualizarCamera();
-    emitirProjecao();
+    if (atualizarCamera()) {
+      emitirProjecao();
+    }
     const animando = cena.atualizar(tempoAcumulado, delta, false);
-    renderizarFrame();
+    const agoraPerf = performance.now();
+    const precisaRenderizar = !prontoEmitido || agoraPerf >= proximoRenderPermitidoMs;
+    if (precisaRenderizar) {
+      renderizarFrame();
+      const fimRender = performance.now();
+      const duracaoRenderMs = fimRender - agoraPerf;
+      const intervaloMs = renderizadorSoftware
+        ? Math.max(500, duracaoRenderMs * 2)
+        : duracaoRenderMs > 25
+          ? Math.min(2_000, Math.max(120, duracaoRenderMs * 4))
+          : 0;
+      proximoRenderPermitidoMs = fimRender + intervaloMs;
+    }
     if (!movimentoReduzido() && animando) {
       agendarTick();
     } else {
@@ -174,9 +319,11 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     if (destruido || contextoPerdido) {
       return;
     }
-    atualizarCamera();
-    emitirProjecao();
-    renderizarFrame();
+    if (redimensionarSeNecessario()) {
+      atualizarCamera();
+      emitirProjecao();
+      renderizarFrame();
+    }
   });
   observador.observe(conteiner);
 
@@ -190,7 +337,8 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
     }
     parallaxX = ((evento.clientX - ret.left) / ret.width - 0.5) * 2;
     parallaxY = -(((evento.clientY - ret.top) / ret.height - 0.5) * 2);
-    solicitarRender();
+    cameraSuja = true;
+    solicitarRender(true);
   };
 
   const aoPerderContexto = (evento: Event) => {
@@ -207,14 +355,15 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
 
   const aoRestaurarContexto = () => {
     contextoPerdido = false;
+    invalidarSombras();
     aoMudarEstadoWebGL?.("pronto");
-    solicitarRender();
+    solicitarRender(true);
   };
 
   const aoMudarVisibilidade = () => {
     if (document.visibilityState === "visible") {
       ultimoMs = 0;
-      solicitarRender();
+      solicitarRender(true);
     }
   };
 
@@ -223,26 +372,30 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
   canvas.addEventListener("webglcontextrestored", aoRestaurarContexto);
   document.addEventListener("visibilitychange", aoMudarVisibilidade);
 
+  redimensionarSeNecessario();
   atualizarCamera();
   emitirProjecao();
   cena.atualizar(0, 0, movimentoReduzido());
-  renderizarFrame();
-  if (!movimentoReduzido()) {
+  if (movimentoReduzido()) {
+    renderizarFrame();
+  } else {
     agendarTick();
   }
 
   return {
     atualizarVisao(visao: Visao | null, _marcas) {
       cena.atualizarVisao(visao);
-      solicitarRender();
+      invalidarSombras();
+      solicitarRender(true);
     },
     atualizarMomento(momento: Momento) {
       cena.definirMomento(momento, movimentoReduzido());
-      solicitarRender();
+      invalidarSombras();
+      solicitarRender(true);
     },
     atualizarLadoEvento(lado: string | null) {
       cena.atualizarLadoEvento(lado);
-      solicitarRender();
+      solicitarRender(true);
     },
     atualizarMovimentoReduzido() {
       if (movimentoReduzido()) {
@@ -250,7 +403,8 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
         parallaxY = 0;
         cena.atualizar(0, 0, true);
       }
-      solicitarRender();
+      cameraSuja = true;
+      solicitarRender(true);
     },
     destruir() {
       destruido = true;
@@ -263,8 +417,14 @@ export function criarMotor3D(opcoes: OpcoesMotor3D): MotorCena3D {
       canvas.removeEventListener("webglcontextlost", aoPerderContexto);
       canvas.removeEventListener("webglcontextrestored", aoRestaurarContexto);
       document.removeEventListener("visibilitychange", aoMudarVisibilidade);
+      delete canvas.dataset.assetsPendentes;
       carregador.destruir();
       cena.destruir();
+      composer?.dispose();
+      composerRT?.dispose();
+      bloomPass?.dispose();
+      outputPass?.dispose();
+      envRT?.dispose();
       renderer.dispose();
     },
   };

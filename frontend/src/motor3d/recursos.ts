@@ -33,45 +33,124 @@ export function disposeObjeto3D(raiz: THREE.Object3D): void {
   });
 }
 
+export interface OpcoesTextura {
+  srgb?: boolean;
+  repeat?: readonly [number, number];
+  wrap?: boolean;
+  anisotropia?: number;
+}
+
 export interface CarregadorModelos {
   carregar(url: string): Promise<THREE.Group | null>;
+  carregarTextura?(url: string, opcoes?: OpcoesTextura): Promise<THREE.Texture | null>;
   destruir(): void;
 }
 
-/** Carrega `.glb` com cache por URL e descarte automático caso destruído durante o download. */
-export function criarCarregadorModelos(): CarregadorModelos {
+/** Carrega `.glb` e texturas com cache por URL e descarte automático caso destruído durante o download. */
+export function criarCarregadorModelos(
+  maxAnisotropia = 4,
+  aoMudarPendentes?: (pendentes: number) => void,
+): CarregadorModelos {
   const loader = new GLTFLoader();
+  const textureLoader = new THREE.TextureLoader();
   const cache = new Map<string, Promise<THREE.Group | null>>();
+  const cacheTexturas = new Map<string, Promise<THREE.Texture | null>>();
   let destruido = false;
+  let pendentes = 0;
   const estaDestruido = () => destruido;
+
+  const iniciarPendencia = (): boolean => {
+    if (estaDestruido()) {
+      return false;
+    }
+    pendentes += 1;
+    aoMudarPendentes?.(pendentes);
+    return true;
+  };
+
+  const concluirPendencia = (): void => {
+    void Promise.resolve()
+      .then(() => Promise.resolve())
+      .then(() => {
+        if (estaDestruido()) {
+          return;
+        }
+        pendentes = Math.max(0, pendentes - 1);
+        aoMudarPendentes?.(pendentes);
+      });
+  };
 
   return {
     async carregar(url) {
-      if (estaDestruido()) {
+      if (!iniciarPendencia()) {
         return null;
       }
-      let promessa = cache.get(url);
-      if (!promessa) {
-        promessa = loader
-          .loadAsync(url)
-          .then((gltf) => {
-            if (estaDestruido()) {
-              disposeObjeto3D(gltf.scene);
-              return null;
-            }
-            return gltf.scene;
-          })
-          .catch(() => null);
-        cache.set(url, promessa);
+      try {
+        let promessa = cache.get(url);
+        if (!promessa) {
+          promessa = loader
+            .loadAsync(url)
+            .then((gltf) => {
+              if (estaDestruido()) {
+                disposeObjeto3D(gltf.scene);
+                return null;
+              }
+              return gltf.scene;
+            })
+            .catch(() => null);
+          cache.set(url, promessa);
+        }
+        const modelo = await promessa;
+        if (estaDestruido() || modelo === null) {
+          return null;
+        }
+        return modelo.clone(true);
+      } finally {
+        concluirPendencia();
       }
-      const modelo = await promessa;
-      if (estaDestruido() || modelo === null) {
+    },
+    async carregarTextura(url, opcoes) {
+      if (!iniciarPendencia()) {
         return null;
       }
-      return modelo.clone(true);
+      try {
+        const chave = `${url}|${opcoes?.srgb === false ? "linear" : "srgb"}|${opcoes?.wrap ? "wrap" : "clamp"}|${opcoes?.repeat ? opcoes.repeat.join(",") : "1,1"}`;
+        let promessa = cacheTexturas.get(chave);
+        if (!promessa) {
+          promessa = textureLoader
+            .loadAsync(url)
+            .then((tex) => {
+              if (estaDestruido()) {
+                tex.dispose();
+                return null;
+              }
+              tex.colorSpace = opcoes?.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+              const modoWrap = opcoes?.wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+              tex.wrapS = modoWrap;
+              tex.wrapT = modoWrap;
+              if (opcoes?.repeat) {
+                tex.repeat.set(opcoes.repeat[0], opcoes.repeat[1]);
+              }
+              tex.anisotropy = Math.min(maxAnisotropia, opcoes?.anisotropia ?? maxAnisotropia);
+              tex.needsUpdate = true;
+              return tex;
+            })
+            .catch(() => null);
+          cacheTexturas.set(chave, promessa);
+        }
+        const textura = await promessa;
+        if (estaDestruido() || textura === null) {
+          return null;
+        }
+        return textura;
+      } finally {
+        concluirPendencia();
+      }
     },
     destruir() {
       destruido = true;
+      pendentes = 0;
+      aoMudarPendentes?.(0);
       for (const promessa of cache.values()) {
         void promessa.then((modelo) => {
           if (modelo) {
@@ -80,6 +159,12 @@ export function criarCarregadorModelos(): CarregadorModelos {
         });
       }
       cache.clear();
+      for (const promessa of cacheTexturas.values()) {
+        void promessa.then((tex) => {
+          tex?.dispose();
+        });
+      }
+      cacheTexturas.clear();
     },
   };
 }

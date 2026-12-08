@@ -88,6 +88,8 @@ class VisualIT {
       () => Array.from(document.images).every((img) => img.complete)
         && document.querySelector(".app.ceu-pintado") !== null
         && document.querySelector("[data-cena-pronta='true']") !== null
+        && Array.from(document.querySelectorAll("canvas[data-assets-pendentes]"))
+          .every((canvas) => canvas.dataset.assetsPendentes === "0")
       """;
 
   @Value("${local.server.port}")
@@ -327,7 +329,9 @@ class VisualIT {
     void observar(Page page) {
       page.onRequest(req -> {
         String url = req.url();
-        if (url.endsWith(".glb") || url.startsWith("blob:")) {
+        if (url.endsWith(".glb")
+            || url.startsWith("blob:")
+            || (url.contains("/texturas/") && url.endsWith(".webp"))) {
           modelosEmVoo.add(req);
         }
       });

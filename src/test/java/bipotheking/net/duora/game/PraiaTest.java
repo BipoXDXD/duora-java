@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** O pôr do sol na praia: peças, zonas, abertura, desfecho e recusas de domínio. */
+/** O Pôr do Sol Vermelho: peças, zonas, abertura, desfecho e recusas de domínio. */
 class PraiaTest {
 
   private static final Instant AGORA = Instant.parse("2026-12-07T18:00:00Z");
@@ -70,7 +70,7 @@ class PraiaTest {
   @Test
   void parametrosDoCenario() {
     assertThat(CENARIO.id()).isEqualTo("praia");
-    assertThat(CENARIO.nome()).isEqualTo("Pôr do Sol na Praia");
+    assertThat(CENARIO.nome()).isEqualTo("O Pôr do Sol Vermelho");
     assertThat(CENARIO.limiteAntesDoParceiro()).isEqualTo(1);
     assertThat(CENARIO.duracaoSinal()).isEqualTo(Duration.ofSeconds(20));
     assertThat(CENARIO.pecasPorPessoaCompleta()).isEqualTo(2);

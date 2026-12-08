@@ -3,7 +3,7 @@
 //
 // Uso:
 //   frontend/node/node scripts/assets/otimizar-glb.mjs \
-//     --entrada <dir-ou-glb> --saida <dir> [--max-tris 12000] [--max-kb 600] [--max-tex 1024]
+//     --entrada <dir-ou-glb> --saida <dir> [--max-tris 28000] [--max-kb 2400] [--max-tex 2048]
 
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -80,10 +80,16 @@ export function calcularBoundingBox(doc) {
   return { min, max };
 }
 
+export const MAX_TRIS_PADRAO = 28000;
+export const MAX_BYTES_PADRAO = 2400 * 1024;
+export const MAX_TEX_PADRAO = 2048;
+export const QUALIDADE_WEBP_PADRAO = 92;
+
 export async function otimizarDocumentoGlb(doc, opcoes = {}) {
-  const maxTris = opcoes.maxTris ?? 12000;
-  const maxBytes = opcoes.maxBytes ?? 600 * 1024;
-  const maxTex = opcoes.maxTex ?? 1024;
+  const maxTris = opcoes.maxTris ?? MAX_TRIS_PADRAO;
+  const maxBytes = opcoes.maxBytes ?? MAX_BYTES_PADRAO;
+  const maxTex = opcoes.maxTex ?? MAX_TEX_PADRAO;
+  const qualidade = opcoes.qualidade ?? QUALIDADE_WEBP_PADRAO;
 
   await MeshoptSimplifier.ready;
 
@@ -123,7 +129,7 @@ export async function otimizarDocumentoGlb(doc, opcoes = {}) {
         encoder: sharp,
         targetFormat: 'webp',
         resize: [maxTex, maxTex],
-        quality: 82,
+        quality: qualidade,
       }),
     );
   }
@@ -191,15 +197,16 @@ async function executarCli() {
     options: {
       entrada: { type: 'string' },
       saida: { type: 'string' },
-      'max-tris': { type: 'string', default: '12000' },
-      'max-kb': { type: 'string', default: '600' },
-      'max-tex': { type: 'string', default: '1024' },
+      'max-tris': { type: 'string', default: String(MAX_TRIS_PADRAO) },
+      'max-kb': { type: 'string', default: String(MAX_BYTES_PADRAO / 1024) },
+      'max-tex': { type: 'string', default: String(MAX_TEX_PADRAO) },
+      qualidade: { type: 'string', default: String(QUALIDADE_WEBP_PADRAO) },
     },
   });
 
   if (!values.entrada || !values.saida) {
     console.error(
-      'Uso: node scripts/assets/otimizar-glb.mjs --entrada <dir-ou-glb> --saida <dir> [--max-tris 12000] [--max-kb 600] [--max-tex 1024]',
+      'Uso: node scripts/assets/otimizar-glb.mjs --entrada <dir-ou-glb> --saida <dir> [--max-tris 28000] [--max-kb 2400] [--max-tex 2048] [--qualidade 92]',
     );
     process.exit(2);
   }
@@ -208,6 +215,7 @@ async function executarCli() {
     maxTris: Number(values['max-tris']),
     maxBytes: Number(values['max-kb']) * 1024,
     maxTex: Number(values['max-tex']),
+    qualidade: Number(values.qualidade),
   };
 
   const arquivos = listarGlbs(resolve(values.entrada));

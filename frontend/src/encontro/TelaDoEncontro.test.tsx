@@ -286,4 +286,31 @@ describe("TelaDoEncontro", () => {
     expect(carregar).toHaveBeenCalledWith("praia");
     expect(screen.getByRole("button", { name: "Pronto para ver o pôr do sol" })).toBeVisible();
   });
+
+  it("preserva o mesmo no canvas da Cena ao sair de carregando para montando", async () => {
+    const { canal } = canalFalso();
+    let resolver!: (valor: { naoMudou: false; visao: Visao; etag: string }) => void;
+    const promessa = new Promise<{ naoMudou: false; visao: Visao; etag: string }>((resolve) => {
+      resolver = resolve;
+    });
+    const api: ApiDoCenario = {
+      obterSala: vi.fn().mockReturnValue(promessa),
+      moverPeca: vi.fn(),
+      sinalizar: vi.fn(),
+      marcarPronto: vi.fn(),
+      pedirAjuste: vi.fn(),
+      recusarAjuste: vi.fn(),
+      tocarAbertura: vi.fn(),
+      sair: vi.fn(),
+    };
+
+    const { container } = render(<TelaDoEncontro cenario={cenarioDoTerraco()} api={api} canalEventos={canal} />);
+    const canvasAntes = container.querySelector("canvas.canvas-3d");
+    expect(canvasAntes).not.toBeNull();
+
+    resolver({ naoMudou: false, visao: VISAO, etag: '"e1"' });
+    expect(await screen.findByRole("button", { name: "Pronto para olhar o céu" })).toBeVisible();
+    const canvasDepois = container.querySelector("canvas.canvas-3d");
+    expect(canvasDepois).toBe(canvasAntes);
+  });
 });

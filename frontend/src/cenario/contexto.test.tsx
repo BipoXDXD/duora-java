@@ -11,7 +11,7 @@ describe("useCenario", () => {
   it("devolve o cenário do provedor", () => {
     renderComCenario(<NomeDoCenario />);
 
-    expect(screen.getByText("Terraço das Estrelas Cadentes")).toBeInTheDocument();
+    expect(screen.getByText("O Terraço Estrelado")).toBeInTheDocument();
   });
 
   it("fora do provedor lança erro", () => {

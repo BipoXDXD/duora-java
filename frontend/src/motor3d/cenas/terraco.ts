@@ -6,12 +6,14 @@ import type { Visao } from "../../dominio/visao";
 import { disposeObjeto3D, type CarregadorModelos } from "../recursos";
 import {
   type Cena3DInterna,
+  carregarPropsAmbiente,
   criarCampoEstrelas,
   criarGerenciadorProps,
   criarLuzesBase,
   criarParticulasSubindo,
   criarPontoDeChama,
   criarSemeador,
+  criarSkydomeTexturizado,
   criarTexturaHalo,
   criarTransicaoMomento,
   definirUniform,
@@ -32,40 +34,6 @@ const PRIMEIRO_METEORO_S = 3.0;
 const INTERVALO_METEORO_S = 5.4;
 const DURACAO_METEORO_S = 1.2;
 const MAX_METEOROS_SEQUENCIA = 8;
-
-function criarTexturaPedra(tamanho = 128): THREE.DataTexture {
-  const dados = new Uint8Array(tamanho * tamanho * 4);
-  const rand = criarSemeador(1337);
-  const blocos = 4;
-  const passo = tamanho / blocos;
-
-  for (let y = 0; y < tamanho; y++) {
-    const linha = Math.floor(y / passo);
-    const desloc = (linha % 2) * (passo * 0.5);
-    for (let x = 0; x < tamanho; x++) {
-      const lx = (x + desloc) % passo;
-      const ly = y % passo;
-      const junta = lx < 2 || ly < 2;
-      const blocoId = linha * blocos + Math.floor(((x + desloc) % tamanho) / passo);
-      const variacao = ((blocoId * 37) % 19) - 9;
-      const grao = Math.round((rand() - 0.5) * 10);
-      const base = junta ? 38 : 64 + variacao + grao;
-      const idx = (y * tamanho + x) * 4;
-      dados[idx] = Math.max(20, Math.min(140, base - 4));
-      dados[idx + 1] = Math.max(24, Math.min(155, base + 4));
-      dados[idx + 2] = Math.max(30, Math.min(175, base + 14));
-      dados[idx + 3] = 255;
-    }
-  }
-
-  const tex = new THREE.DataTexture(dados, tamanho, tamanho, THREE.RGBAFormat);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 4);
-  tex.needsUpdate = true;
-  return tex;
-}
 
 function criarTexturaRastro(largura = 64, altura = 16): THREE.DataTexture {
   const dados = new Uint8Array(largura * altura * 4);
@@ -92,63 +60,6 @@ function criarTexturaRastro(largura = 64, altura = 16): THREE.DataTexture {
   return tex;
 }
 
-function criarSkydomeTerraco(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      uMistura: { value: 0 },
-      uTempo: { value: 0 },
-    },
-    vertexShader: /* glsl */ `
-      varying vec3 vDir;
-      void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uMistura;
-      uniform float uTempo;
-      varying vec3 vDir;
-
-      void main() {
-        float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
-        float horizonte = clamp(vDir.y, 0.0, 1.0);
-
-        vec3 crepTopo = vec3(0.031, 0.082, 0.149);
-        vec3 crepMeio = vec3(0.118, 0.251, 0.376);
-        vec3 crepHorizonte = vec3(0.357, 0.486, 0.580);
-        vec3 crepBrilho = vec3(0.949, 0.741, 0.439);
-
-        vec3 noiTopo = vec3(0.012, 0.031, 0.055);
-        vec3 noiMeio = vec3(0.027, 0.075, 0.129);
-        vec3 noiHorizonte = vec3(0.063, 0.165, 0.251);
-
-        vec3 corCrep = mix(crepHorizonte, crepMeio, smoothstep(0.0, 0.32, horizonte));
-        corCrep = mix(corCrep, crepTopo, smoothstep(0.28, 0.85, horizonte));
-        float faixaAmbar = exp(-abs(horizonte - 0.04) * 14.0) * (0.28 + 0.04 * sin(uTempo * 0.4));
-        corCrep = mix(corCrep, crepBrilho, faixaAmbar);
-
-        vec3 corNoite = mix(noiHorizonte, noiMeio, smoothstep(0.0, 0.35, horizonte));
-        corNoite = mix(corNoite, noiTopo, smoothstep(0.30, 0.85, horizonte));
-
-        vec3 cor = mix(corCrep, corNoite, uMistura);
-        float abaixo = smoothstep(0.5, 0.42, h);
-        cor = mix(cor, noiTopo, abaixo * 0.85);
-
-        gl_FragColor = vec4(cor, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  });
-
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(62, 32, 16), material);
-  mesh.name = "terraco-ceu";
-  return { mesh, material };
-}
-
 function criarLuaCrescente(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } {
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -169,94 +80,253 @@ function criarLuaCrescente(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial
 
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
-        float disco = smoothstep(0.42, 0.38, length(p));
-        float sombra = smoothstep(0.38, 0.34, length(p - vec2(0.18, 0.12)));
+        float r = length(p);
+        float disco = smoothstep(0.40, 0.36, r);
+        float sombra = smoothstep(0.37, 0.33, length(p - vec2(0.18, 0.12)));
         float crescente = clamp(disco - sombra, 0.0, 1.0);
-        float halo = exp(-length(p) * 3.4) * 0.28;
-        float visibilidade = mix(0.45, 0.95, uMistura);
-        vec3 cor = mix(vec3(0.95, 0.86, 0.68), vec3(0.97, 0.94, 0.86), uMistura);
-        gl_FragColor = vec4(cor, (crescente + halo) * visibilidade);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        float halo = exp(-r * 3.6) * 0.24;
+        float visibilidade = mix(0.62, 0.82, uMistura);
+        vec3 cor = mix(vec3(1.02, 0.96, 0.82), vec3(1.12, 1.06, 0.92), uMistura);
+        gl_FragColor = vec4(cor * (crescente * 1.18 + halo), (crescente + halo) * visibilidade);
       }
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8), material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.4), material);
   mesh.name = "terraco-lua";
-  mesh.position.set(11.5, 7.6, -38);
+  mesh.position.set(11.8, 7.8, -38);
   mesh.lookAt(0, 2, 4);
   return { mesh, material };
 }
 
-function criarArquiteturaTerraco(scene: THREE.Scene): void {
-  // Piso de pedra procedural com junta sutil
-  const texPedra = criarTexturaPedra();
-  const piso = new THREE.Mesh(
-    new THREE.BoxGeometry(10.2, 0.24, 6.4),
-    new THREE.MeshStandardMaterial({
-      map: texPedra,
-      roughness: 0.86,
-      metalness: 0.06,
-    }),
-  );
+function anexarCaixa(
+  lista: THREE.BufferGeometry[],
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+): void {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.translate(x, y, z);
+  lista.push(g);
+}
+
+function criarArquiteturaTerraco(
+  scene: THREE.Scene,
+  carregador: CarregadorModelos,
+  solicitarRender: () => void,
+): { matLampadas: THREE.MeshStandardMaterial } {
+  const baseTexturas = "/assets/cenarios/terraco/texturas";
+
+  // 1. Piso de ardósia mediterrânea 2K PBR
+  const matPiso = new THREE.MeshStandardMaterial({
+    color: 0xd8d1c7,
+    roughness: 0.88,
+    metalness: 0.06,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+  });
+  const piso = new THREE.Mesh(new THREE.BoxGeometry(10.4, 0.26, 6.6), matPiso);
   piso.name = "terraco-piso";
-  piso.position.set(0, -0.12, -0.2);
+  piso.position.set(0, -0.13, -0.2);
   piso.receiveShadow = true;
   scene.add(piso);
 
-  // Mureta perimetral e corpo do edifício abaixo da laje (mesclados em 1 draw call)
+  const carregarPiso = (sufixo: string, srgb: boolean) =>
+    carregador.carregarTextura?.(`${baseTexturas}/${sufixo}`, { srgb, wrap: true, repeat: [4.6, 3.0] }) ??
+    Promise.resolve(null);
+  void Promise.all([
+    carregarPiso("piso.webp", true),
+    carregarPiso("piso-normal.webp", false),
+    carregarPiso("piso-roughness.webp", false),
+  ]).then(([albedo, normal, roughness]) => {
+    if (!albedo && !normal && !roughness) return;
+    if (albedo) {
+      matPiso.map = albedo;
+      matPiso.color.setHex(0xffffff);
+    }
+    if (normal) matPiso.normalMap = normal;
+    if (roughness) matPiso.roughnessMap = roughness;
+    matPiso.needsUpdate = true;
+    solicitarRender();
+  });
+
+  // 2. Mureta em alvenaria rebocada 2K PBR + soleira de pedra + 4 pilastras + corpo do edifício (1 draw call)
   const partesMureta: THREE.BufferGeometry[] = [];
-  const specsMureta: Array<[number, number, number, number, number, number]> = [
-    [10.2, 0.62, 0.32, 0, 0.31, -3.24],
-    [0.32, 0.62, 6.4, -4.94, 0.31, -0.2],
-    [0.32, 0.62, 6.4, 4.94, 0.31, -0.2],
-    [10.16, 8.0, 6.36, 0, -4.24, -0.2],
-  ];
-  for (const [w, h, d, x, y, z] of specsMureta) {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    partesMureta.push(g);
+  // Paredes baixas + rodapé/plinto junto ao piso
+  anexarCaixa(partesMureta, 10.4, 0.56, 0.34, 0, 0.28, -3.26);
+  anexarCaixa(partesMureta, 0.34, 0.56, 6.6, -5.03, 0.28, -0.2);
+  anexarCaixa(partesMureta, 0.34, 0.56, 6.6, 5.03, 0.28, -0.2);
+  anexarCaixa(partesMureta, 10.12, 0.09, 0.42, 0, 0.045, -3.22);
+  anexarCaixa(partesMureta, 0.42, 0.09, 6.3, -4.99, 0.045, -0.2);
+  anexarCaixa(partesMureta, 0.42, 0.09, 6.3, 4.99, 0.045, -0.2);
+  // Soleira / pingadeira chanfrada no topo da mureta
+  anexarCaixa(partesMureta, 10.52, 0.08, 0.44, 0, 0.58, -3.26);
+  anexarCaixa(partesMureta, 0.44, 0.08, 6.72, -5.03, 0.58, -0.2);
+  anexarCaixa(partesMureta, 0.44, 0.08, 6.72, 5.03, 0.58, -0.2);
+  // 4 pilastras estruturais no parapeito traseiro + 2 pilastras avançadas nas laterais
+  for (const px of [-4.98, -1.72, 1.72, 4.98]) {
+    anexarCaixa(partesMureta, 0.48, 0.88, 0.48, px, 0.44, -3.26);
+    anexarCaixa(partesMureta, 0.56, 0.07, 0.56, px, 0.9, -3.26);
+    anexarCaixa(partesMureta, 0.52, 0.05, 0.52, px, 0.95, -3.26);
   }
+  for (const px of [-5.03, 5.03]) {
+    anexarCaixa(partesMureta, 0.46, 0.88, 0.46, px, 0.44, 1.85);
+    anexarCaixa(partesMureta, 0.54, 0.07, 0.54, px, 0.9, 1.85);
+    anexarCaixa(partesMureta, 0.5, 0.05, 0.5, px, 0.95, 1.85);
+  }
+  // Base arquitetônica do prédio abaixo do terraço
+  anexarCaixa(partesMureta, 10.36, 8.2, 6.56, 0, -4.36, -0.2);
+
   const geoMureta = mergeGeometries(partesMureta, false);
   for (const g of partesMureta) g.dispose();
-  const mureta = new THREE.Mesh(
-    geoMureta,
-    new THREE.MeshStandardMaterial({ color: 0x3b4d5e, roughness: 0.88, metalness: 0.08 }),
-  );
+  const matMureta = new THREE.MeshStandardMaterial({
+    color: 0xa89f92,
+    roughness: 0.92,
+    metalness: 0.04,
+    normalScale: new THREE.Vector2(1.05, 1.05),
+  });
+  const mureta = new THREE.Mesh(geoMureta, matMureta);
   mureta.name = "terraco-mureta";
   mureta.castShadow = true;
   mureta.receiveShadow = true;
   scene.add(mureta);
 
-  // Guarda-corpo metálico sutil sobre a mureta (1 draw call)
+  const carregarMureta = (sufixo: string, srgb: boolean) =>
+    carregador.carregarTextura?.(`${baseTexturas}/${sufixo}`, { srgb, wrap: true, repeat: [3.2, 1.0] }) ??
+    Promise.resolve(null);
+  void Promise.all([
+    carregarMureta("mureta.webp", true),
+    carregarMureta("mureta-normal.webp", false),
+    carregarMureta("mureta-roughness.webp", false),
+  ]).then(([albedo, normal, roughness]) => {
+    if (!albedo && !normal && !roughness) return;
+    if (albedo) {
+      matMureta.map = albedo;
+      matMureta.color.setHex(0xbcb2a4);
+    }
+    if (normal) matMureta.normalMap = normal;
+    if (roughness) matMureta.roughnessMap = roughness;
+    matMureta.needsUpdate = true;
+    solicitarRender();
+  });
+
+  // 3. Guarda-corpo de ferro forjado com balaústres densos e postes altos de varal (1 draw call)
   const partesGrade: THREE.BufferGeometry[] = [];
-  const adicionarCaixa = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    partesGrade.push(g);
-  };
-  // Corrimão superior e travessa intermediária do fundo e laterais
-  adicionarCaixa(10.0, 0.045, 0.045, 0, 1.04, -3.24);
-  adicionarCaixa(10.0, 0.03, 0.03, 0, 0.83, -3.24);
-  adicionarCaixa(0.045, 0.045, 6.2, -4.94, 1.04, -0.2);
-  adicionarCaixa(0.045, 0.045, 6.2, 4.94, 1.04, -0.2);
-  for (let x = -4.8; x <= 4.85; x += 1.6) {
-    adicionarCaixa(0.04, 0.44, 0.04, x, 0.84, -3.24);
+  // Corrimão superior e barra inferior no fundo
+  anexarCaixa(partesGrade, 10.0, 0.05, 0.05, 0, 1.06, -3.26);
+  anexarCaixa(partesGrade, 10.0, 0.03, 0.03, 0, 0.68, -3.26);
+  // Corrimãos laterais
+  anexarCaixa(partesGrade, 0.05, 0.05, 6.2, -5.03, 1.06, -0.2);
+  anexarCaixa(partesGrade, 0.03, 0.03, 6.2, -5.03, 0.68, -0.2);
+  anexarCaixa(partesGrade, 0.05, 0.05, 6.2, 5.03, 1.06, -0.2);
+  anexarCaixa(partesGrade, 0.03, 0.03, 6.2, 5.03, 0.68, -0.2);
+  // Balaústres verticais no fundo (a cada 0.42m, pulando pilastras)
+  for (let x = -4.62; x <= 4.63; x += 0.42) {
+    if (Math.abs(Math.abs(x) - 1.72) < 0.24) continue;
+    anexarCaixa(partesGrade, 0.026, 0.42, 0.026, x, 0.85, -3.26);
   }
-  for (let z = -2.2; z <= 2.7; z += 1.6) {
-    adicionarCaixa(0.04, 0.44, 0.04, -4.94, 0.84, z);
-    adicionarCaixa(0.04, 0.44, 0.04, 4.94, 0.84, z);
+  // Balaústres laterais
+  for (let z = -2.85; z <= 2.65; z += 0.46) {
+    if (Math.abs(z - 1.85) < 0.24) continue;
+    anexarCaixa(partesGrade, 0.026, 0.42, 0.026, -5.03, 0.85, z);
+    anexarCaixa(partesGrade, 0.026, 0.42, 0.026, 5.03, 0.85, z);
   }
+  // Postes altos delgados de ferro sustentando o varal de luzes
+  const ancorasPostes: Array<[number, number]> = [
+    [-4.98, -3.26],
+    [0.0, -3.26],
+    [4.98, -3.26],
+    [-5.03, 1.85],
+    [5.03, 1.85],
+  ];
+  for (const [px, pz] of ancorasPostes) {
+    anexarCaixa(partesGrade, 0.048, 1.65, 0.048, px, 1.72, pz);
+  }
+
   const geoGrade = mergeGeometries(partesGrade, false);
   for (const g of partesGrade) g.dispose();
   const guardaCorpo = new THREE.Mesh(
     geoGrade,
-    new THREE.MeshStandardMaterial({ color: 0x202d3a, roughness: 0.38, metalness: 0.78 }),
+    new THREE.MeshStandardMaterial({ color: 0x1b222c, roughness: 0.36, metalness: 0.84 }),
   );
   guardaCorpo.name = "terraco-guarda-corpo";
   guardaCorpo.castShadow = true;
   scene.add(guardaCorpo);
+
+  // 4. Varal de luzinhas Edison quentes (catenárias no fundo e laterais)
+  const curvas: THREE.CatmullRomCurve3[] = [
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.98, 2.52, -3.26),
+      new THREE.Vector3(-2.49, 2.22, -3.26),
+      new THREE.Vector3(0.0, 2.52, -3.26),
+    ]),
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.0, 2.52, -3.26),
+      new THREE.Vector3(2.49, 2.22, -3.26),
+      new THREE.Vector3(4.98, 2.52, -3.26),
+    ]),
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.98, 2.52, -3.26),
+      new THREE.Vector3(-5.01, 2.18, -0.7),
+      new THREE.Vector3(-5.03, 2.52, 1.85),
+    ]),
+    new THREE.CatmullRomCurve3([
+      new THREE.Vector3(4.98, 2.52, -3.26),
+      new THREE.Vector3(5.01, 2.18, -0.7),
+      new THREE.Vector3(5.03, 2.52, 1.85),
+    ]),
+  ];
+
+  const tubos = curvas.map((c) => new THREE.TubeGeometry(c, 18, 0.011, 5, false));
+  const geoFios = mergeGeometries(tubos, false);
+  for (const t of tubos) t.dispose();
+  const varalFios = new THREE.Mesh(
+    geoFios,
+    new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.65, metalness: 0.25 }),
+  );
+  varalFios.name = "terraco-varal-fios";
+  scene.add(varalFios);
+
+  const posicoesLampadas: THREE.Vector3[] = [];
+  for (let c = 0; c < curvas.length; c++) {
+    const curva = curvas[c];
+    if (!curva) continue;
+    const qtd = c < 2 ? 6 : 5;
+    for (let i = 1; i <= qtd; i++) {
+      const t = i / (qtd + 1);
+      const p = curva.getPoint(t);
+      p.y -= 0.045;
+      posicoesLampadas.push(p);
+    }
+  }
+  const matLampadas = new THREE.MeshStandardMaterial({
+    color: 0xffd599,
+    emissive: 0xffa84c,
+    emissiveIntensity: 2.0,
+    roughness: 0.2,
+    metalness: 0.0,
+  });
+  const lampadas = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.042, 10, 8),
+    matLampadas,
+    posicoesLampadas.length,
+  );
+  lampadas.name = "terraco-varal-lampadas";
+  const dummyLampada = new THREE.Object3D();
+  for (let i = 0; i < posicoesLampadas.length; i++) {
+    const p = posicoesLampadas[i];
+    if (!p) continue;
+    dummyLampada.position.copy(p);
+    dummyLampada.scale.set(1, 1.28, 1);
+    dummyLampada.updateMatrix();
+    lampadas.setMatrixAt(i, dummyLampada.matrix);
+  }
+  lampadas.instanceMatrix.needsUpdate = true;
+  scene.add(lampadas);
+
+  return { matLampadas };
 }
 
 function criarHorizonteUrbano(scene: THREE.Scene): {
@@ -269,23 +339,55 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
   const janelasFase: number[] = [];
 
   const baseY = -16.0;
-  const predioCount = 26;
-  for (let i = 0; i < predioCount; i++) {
-    const t = i / (predioCount - 1);
-    const x = -22 + t * 44 + (rand() - 0.5) * 0.9;
-    const z = -20 - rand() * 8;
-    const largura = 1.1 + rand() * 1.6;
-    const profundidade = 1.2 + rand() * 1.6;
-    const topoY = -0.2 + rand() * 2.4;
-    const altura = topoY - baseY;
-    const g = new THREE.BoxGeometry(largura, altura, profundidade);
-    g.translate(x, (topoY + baseY) / 2, z);
-    blocos.push(g);
+  // 3 planos de profundidade arquitetônica (frente, médio e fundo) mesclados em 1 draw call
+  const camadas = [
+    { quantidade: 14, zBase: -17.5, zSpan: 4.5, larguraMin: 1.3, larguraMax: 2.2, topoMin: -0.9, topoMax: 1.1 },
+    { quantidade: 18, zBase: -23.0, zSpan: 5.0, larguraMin: 1.2, larguraMax: 2.4, topoMin: -0.2, topoMax: 2.5 },
+    { quantidade: 16, zBase: -29.5, zSpan: 6.5, larguraMin: 1.6, larguraMax: 3.1, topoMin: 0.4, topoMax: 3.4 },
+  ] as const;
 
-    const numJanelas = 2 + Math.floor(rand() * 5);
-    for (let j = 0; j < numJanelas; j++) {
-      janelasPos.push(x + (rand() - 0.5) * largura * 0.65, -2.5 + rand() * (topoY + 2.2), z + profundidade / 2 + 0.05);
-      janelasFase.push(rand() * Math.PI * 2);
+  for (const camada of camadas) {
+    for (let i = 0; i < camada.quantidade; i++) {
+      const t = i / (camada.quantidade - 1);
+      const x = -25 + t * 50 + (rand() - 0.5) * 1.1;
+      const z = camada.zBase - rand() * camada.zSpan;
+      const largura = camada.larguraMin + rand() * (camada.larguraMax - camada.larguraMin);
+      const profundidade = 1.4 + rand() * 1.8;
+      const topoY = camada.topoMin + rand() * (camada.topoMax - camada.topoMin);
+      const altura = topoY - baseY;
+
+      const corpo = new THREE.BoxGeometry(largura, altura, profundidade);
+      corpo.translate(x, (topoY + baseY) / 2, z);
+      blocos.push(corpo);
+
+      // Coroamento / cobertura escalonada ou antena sutil para silhueta realista
+      if (rand() > 0.38) {
+        const coroaW = largura * (0.52 + rand() * 0.25);
+        const coroaH = 0.22 + rand() * 0.45;
+        const coroaD = profundidade * 0.65;
+        const coroa = new THREE.BoxGeometry(coroaW, coroaH, coroaD);
+        coroa.translate(x + (rand() - 0.5) * 0.15, topoY + coroaH / 2, z);
+        blocos.push(coroa);
+        if (rand() > 0.55) {
+          const haste = new THREE.BoxGeometry(0.05, 0.55 + rand() * 0.65, 0.05);
+          haste.translate(x, topoY + coroaH + 0.3, z);
+          blocos.push(haste);
+        }
+      }
+
+      // Grade organizada de janelas iluminadas por andar
+      const colunas = Math.max(2, Math.floor(largura / 0.45));
+      const andares = 2 + Math.floor(rand() * 4);
+      for (let a = 0; a < andares; a++) {
+        const jy = topoY - 0.42 - a * 0.58;
+        if (jy < -3.2) continue;
+        for (let c = 0; c < colunas; c++) {
+          if (rand() > 0.56) continue;
+          const jx = x - largura * 0.34 + (colunas > 1 ? (c / (colunas - 1)) * largura * 0.68 : 0);
+          janelasPos.push(jx, jy, z + profundidade / 2 + 0.06);
+          janelasFase.push(rand() * Math.PI * 2);
+        }
+      }
     }
   }
 
@@ -293,8 +395,8 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
   for (const g of blocos) g.dispose();
   const matPredios = new THREE.MeshStandardMaterial({
     color: 0x16293b,
-    roughness: 0.95,
-    metalness: 0.05,
+    roughness: 0.94,
+    metalness: 0.06,
   });
   const horizonte = new THREE.Mesh(geoHorizonte, matPredios);
   horizonte.name = "terraco-horizonte";
@@ -309,7 +411,7 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
     uniforms: {
       uMistura: { value: 0 },
       uTempo: { value: 0 },
-      uCor: { value: new THREE.Color(0xf2bd70) },
+      uCor: { value: new THREE.Color(0xf6be6c) },
     },
     vertexShader: /* glsl */ `
       attribute float aFase;
@@ -317,7 +419,7 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
       void main() {
         vFase = aFase;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = 3.2 * (22.0 / max(1.0, -mv.z));
+        gl_PointSize = 3.8 * (22.0 / max(1.0, -mv.z));
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -327,11 +429,12 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
       uniform vec3 uCor;
       varying float vFase;
       void main() {
-        float pulsar = 0.78 + 0.22 * sin(uTempo * 0.9 + vFase);
-        float alfa = mix(0.18, 0.72, uMistura) * pulsar;
-        gl_FragColor = vec4(uCor, alfa);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        vec2 p = gl_PointCoord - vec2(0.5);
+        if (abs(p.x) > 0.34 || abs(p.y) > 0.44) discard;
+        float pulsar = 0.80 + 0.20 * sin(uTempo * 0.85 + vFase);
+        float alfa = mix(0.68, 0.90, uMistura) * pulsar;
+        vec3 tom = mix(uCor, vec3(0.95, 0.88, 0.72), fract(vFase * 3.7) * 0.35);
+        gl_FragColor = vec4(tom * mix(1.55, 1.90, uMistura), alfa);
       }
     `,
   });
@@ -343,7 +446,7 @@ function criarHorizonteUrbano(scene: THREE.Scene): {
   return { matPredios, matJanelas };
 }
 
-/** Cena 3D completa do Terraço das Estrelas Cadentes (arquitetura, skydome, lanterna, vapor e meteoros). */
+/** Cena 3D completa d'O Terraço Estrelado (IBL, texturas 4K/2K PBR, varal de luzes, lanterna e meteoros). */
 export function criarCenaTerraco(
   scene: THREE.Scene,
   cenario: CenarioFront,
@@ -351,23 +454,42 @@ export function criarCenaTerraco(
   solicitarRender: () => void,
   aoEventoPeriodico: () => void,
 ): Cena3DInterna {
-  const corFundoCrep = new THREE.Color(0x0d1f30);
-  const corFundoNoite = new THREE.Color(0x050c14);
+  const corFundoCrep = new THREE.Color(0x07101c);
+  const corFundoNoite = new THREE.Color(0x050c15);
   const fundoAtual = corFundoCrep.clone();
   scene.background = fundoAtual;
 
-  const { mesh: ceuMesh, material: matCeu } = criarSkydomeTerraco();
+  const neblina = new THREE.FogExp2(0x0b1726, 0.013);
+  scene.fog = neblina;
+
+  const baseTexturas = "/assets/cenarios/terraco/texturas";
+  const { mesh: ceuMesh, material: matCeu } = criarSkydomeTexturizado({
+    nome: "terraco-ceu",
+    urlCrepusculo: `${baseTexturas}/ceu-noite.webp`,
+    urlNoite: `${baseTexturas}/ceu-noite.webp`,
+    crepTopo: 0x060f1d,
+    crepHorizonte: 0x162f4a,
+    noiteTopo: 0x040b14,
+    noiteHorizonte: 0x102940,
+    elevacaoMin: -0.05,
+    elevacaoAmplitude: 0.86,
+    azimuteAmplitude: 1.95,
+    brilhoCrepusculo: 1.02,
+    brilhoNoite: 1.06,
+    carregador,
+    solicitarRender,
+  });
   scene.add(ceuMesh);
 
   const { pontos: estrelas, material: matEstrelas } = criarCampoEstrelas({
     nome: "terraco-estrelas",
     semente: 20261207,
-    quantidade: 240,
+    quantidade: 260,
     raio: 52,
-    yMin: 2.0,
+    yMin: 2.2,
     yMax: 42,
-    opacidadeCrepusculo: 0.24,
-    opacidadeNoite: 0.95,
+    opacidadeCrepusculo: 0.72,
+    opacidadeNoite: 0.92,
   });
   scene.add(estrelas);
 
@@ -375,22 +497,55 @@ export function criarCenaTerraco(
   scene.add(lua);
 
   const luzes = criarLuzesBase(scene, {
-    luzCeuCrepusculo: new THREE.Color(0x7aa0c4),
-    luzCeuNoite: new THREE.Color(0x213b5c),
-    chaoLuz: 0x161d26,
-    solCrepusculo: new THREE.Color(0xf2bd70),
-    solNoite: new THREE.Color(0x88b2e6),
-    intensidadeCeuCrepusculo: 0.95,
-    intensidadeCeuNoite: 0.78,
-    intensidadeSolCrepusculo: 1.75,
-    intensidadeSolNoite: 1.05,
-    posicaoSol: [4.2, 7.2, 4.8],
+    luzCeuCrepusculo: new THREE.Color(0x3b5f8c),
+    luzCeuNoite: new THREE.Color(0x28476e),
+    chaoLuz: 0x1b2029,
+    solCrepusculo: new THREE.Color(0xa6c8ee),
+    solNoite: new THREE.Color(0x94beee),
+    intensidadeCeuCrepusculo: 0.78,
+    intensidadeCeuNoite: 0.65,
+    intensidadeSolCrepusculo: 1.35,
+    intensidadeSolNoite: 1.15,
+    posicaoSol: [4.6, 7.6, 4.8],
+    envIntensidadeCrepusculo: 0.36,
+    envIntensidadeNoite: 0.28,
   });
 
-  criarArquiteturaTerraco(scene);
+  const { matLampadas } = criarArquiteturaTerraco(scene, carregador, solicitarRender);
   const { matPredios, matJanelas } = criarHorizonteUrbano(scene);
 
-  // Luzes de abertura e lanterna pré-alocadas (zero recompilação de shader em runtime)
+  // Luz ambiente aconchegante das luzinhas Edison do varal (sem sombra extra)
+  const luzVaral = new THREE.PointLight(0xffb96b, 1.35, 11.5, 1.6);
+  luzVaral.name = "terraco-luz-varal";
+  luzVaral.position.set(0, 2.35, -2.55);
+  scene.add(luzVaral);
+
+  // Props decorativos ambientais (vaso de oliveira + vaso de lavanda nos cantos traseiros)
+  const ambiente = carregarPropsAmbiente(
+    scene,
+    carregador,
+    [
+      {
+        id: "vaso-oliveira",
+        url: "/assets/cenarios/terraco/modelos/vaso-oliveira.glb",
+        pos: [-4.15, 0, -2.42],
+        escala: 1.75,
+        rotacaoY: 0.45,
+        raioSombra: 0.68,
+      },
+      {
+        id: "vaso-lavanda",
+        url: "/assets/cenarios/terraco/modelos/vaso-lavanda.glb",
+        pos: [4.12, 0, -2.42],
+        escala: 1.18,
+        rotacaoY: -0.55,
+        raioSombra: 0.52,
+      },
+    ],
+    solicitarRender,
+  );
+
+  // Luzes de abertura e lanterna pré-alocadas
   const texHaloQuente = criarTexturaHalo(0xffc97a);
   const chamaAberturaA = criarPontoDeChama(
     scene,
@@ -416,8 +571,8 @@ export function criarCenaTerraco(
     "terraco-chama-lanterna",
     texHaloQuente,
     0xffb55e,
-    6.0,
-    0.65,
+    6.4,
+    0.48,
   );
 
   const { pontos: vapor, material: matVapor } = criarParticulasSubindo({
@@ -433,15 +588,17 @@ export function criarCenaTerraco(
   });
   scene.add(vapor);
 
-  // 4 meteoros determinísticos em 1 InstancedMesh (1 draw call)
+  // 4 meteoros determinísticos HDR em 1 InstancedMesh (1 draw call)
   const texRastro = criarTexturaRastro();
   const matMeteoros = new THREE.MeshBasicMaterial({
     map: texRastro,
+    color: new THREE.Color(1.9, 1.78, 1.5),
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    toneMapped: false,
   });
   const meteoros = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.11), matMeteoros, 4);
   meteoros.name = "terraco-meteoros";
@@ -451,16 +608,22 @@ export function criarCenaTerraco(
 
   const gerenciadorProps = criarGerenciadorProps(scene, cenario, carregador, solicitarRender);
 
-  const corPredioCrep = new THREE.Color(0x1b344d);
-  const corPredioNoite = new THREE.Color(0x091522);
+  const corPredioCrep = new THREE.Color(0x0f1d2e);
+  const corPredioNoite = new THREE.Color(0x0b1623);
+  const corFogCrep = new THREE.Color(0x0b1726);
+  const corFogNoite = new THREE.Color(0x060e19);
 
   const transicao = criarTransicaoMomento((t) => {
     fundoAtual.copy(corFundoCrep).lerp(corFundoNoite, t);
+    neblina.color.copy(corFogCrep).lerp(corFogNoite, t);
+    neblina.density = 0.013 + 0.004 * t;
     definirUniform(matCeu, "uMistura", t);
     definirUniform(matEstrelas, "uMistura", t);
     definirUniform(matLua, "uMistura", t);
     definirUniform(matJanelas, "uMistura", t);
     matPredios.color.copy(corPredioCrep).lerp(corPredioNoite, t);
+    matLampadas.emissiveIntensity = 2.25 + 0.95 * t;
+    luzVaral.intensity = 1.95 + 1.0 * t;
     luzes.aplicarMistura(t);
   });
 
@@ -521,8 +684,8 @@ export function criarCenaTerraco(
     // Revelação: chama da lanterna e vapor da garrafa
     const posLanterna = props.pecasColocadas.get("lanterna");
     const lanternaAcesa = emNoite && posLanterna !== undefined;
-    const tremor = movimentoReduzido ? 0 : Math.sin(tEfetivo * 7.4) * 2.2 + Math.cos(tEfetivo * 11.1) * 1.1;
-    chamaLanterna.atualizar(posLanterna, lanternaAcesa, 16 + tremor, 0.85 + tremor * 0.03, 0.42);
+    const tremor = movimentoReduzido ? 0 : Math.sin(tEfetivo * 7.4) * 1.8 + Math.cos(tEfetivo * 11.1) * 0.9;
+    chamaLanterna.atualizar(posLanterna, lanternaAcesa, 10 + tremor, 0.52 + tremor * 0.02, 0.36);
 
     const posGarrafa = props.pecasColocadas.get("garrafa");
     const vaporAtivo = emNoite && posGarrafa !== undefined;
@@ -608,6 +771,7 @@ export function criarCenaTerraco(
       return movendoMomento || animandoEfeitos;
     },
     destruir() {
+      ambiente.destruir();
       gerenciadorProps.destruir();
       disposeObjeto3D(scene);
     },

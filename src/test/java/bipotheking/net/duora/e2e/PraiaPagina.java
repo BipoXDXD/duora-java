@@ -10,7 +10,7 @@ import com.microsoft.playwright.Page;
 /** Page Object da praia: reutiliza {@link TerracoPagina} com as peças e textos de {@code praia}. */
 final class PraiaPagina {
 
-  static final String NOME_CENARIO = "Pôr do Sol na Praia";
+  static final String NOME_CENARIO = "O Pôr do Sol Vermelho";
 
   enum Peca implements PecaDoCenario {
     CADEIRA("Cadeira de praia", "a cadeira de praia"),
