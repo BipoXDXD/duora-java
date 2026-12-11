@@ -39,7 +39,7 @@ Implementado em `ChamadasController` e `CredenciaisController`.
 
 | Método e rota | Corpo / Query | Resposta | Observações |
 | --- | --- | --- | --- |
-| `POST /api/voz/chamadas` | `{ "contexto": { "tipo", "id" }, "clienteId": "<UUID>" }` | `201 Created` (nova) ou `200 OK` (viva existente) -> `VisaoDaChamada` | Segundo pedido em `ENCONTRO` sem toque reivindica sem novo ID; em `CONEXAO` cria aviso `CHAMADA`. |
+| `POST /api/voz/chamadas` | `{ "contexto": { "tipo", "id" }, "clienteId": "<UUID>" }` | `201 Created` (nova) ou `200 OK` (viva existente) -> `VisaoDaChamada` | Segundo pedido em `ENCONTRO` sem toque reivindica sem novo ID; em `CONEXAO` cria aviso `CHAMADA`. Com relay exigido e sem provedor, `503 VOZ_FORA_DO_AR` sem avisar a outra pessoa. |
 | `GET /api/voz/chamadas/atual` | `?clienteId=<UUID>` | `200 OK` (`VisaoDaChamada`) ou `404 CHAMADA_INEXISTENTE` | Usa `Sessoes.vigente` sem lock nem renovação. |
 | `GET /api/voz/chamadas/{id}` | `?clienteId=<UUID>` | `200 OK` (`VisaoDaChamada`) ou `404 CHAMADA_INEXISTENTE` | Filtra participante, expiração e autorização atual do contexto. |
 | `POST /api/voz/chamadas/{id}/aceitar` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Destinatário aceita `TOCANDO` -> `ATIVA`, fixa posse (lease 30 s) e descarta avisos. |
@@ -78,6 +78,14 @@ Aceita somente as chaves `clienteId`, `negociacao` e **exatamente uma** entre `d
   ```
   `candidato` pode ser `null` (fim da coleta ICE). Quando objeto, exige `candidate` (até `1.024` bytes UTF-8); `sdpMid` e `usernameFragment` opcionais (até `256` bytes cada); `sdpMLineIndex` opcional (`>= 0`).
 
+- **Sinal sem IP:** com `duora.turn.somente-relay=true`, o servidor limpa o sinal antes de publicar (`SinalSemEndereco`), porque uma aba antiga ou um cliente alterado ainda pode mandar o endereço de quem fala:
+  - candidato que não é `relay`, solto ou dentro do SDP, é descartado; a resposta continua `204` e a cota é consumida;
+  - candidato `relay` sai com `raddr 0.0.0.0 rport 0` e só com as extensões conhecidas (`generation`, `ufrag`, `network-id`, `network-cost`, `tcptype`);
+  - as linhas `c=` e `a=rtcp:` do SDP saem com `IN IP4 0.0.0.0`; as demais não mudam;
+  - o fim dos candidatos (`null` ou `candidate` vazio) passa.
+
+  Com `false`, o sinal segue como veio.
+
 ### Credenciais TURN (`POST /api/voz/chamadas/{id}/credenciais`)
 
 - **Payload:** `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }`
@@ -91,10 +99,20 @@ Aceita somente as chaves `clienteId`, `negociacao` e **exatamente uma** entre `d
         "credential": "<HMAC-SHA1 Base64>"
       }
     ],
-    "ttlSegundos": 600
+    "ttlSegundos": 600,
+    "somenteRelay": false
   }
   ```
-  Quando `duora.turn.habilitado=false`, `iceServers` vem vazio (`[]`) e `ttlSegundos` segue `600`.
+- **`somenteRelay`** repete `duora.turn.somente-relay`. Quando `true` (produção), o navegador só pode ligar com `iceTransportPolicy: "relay"`.
+- **Provedor** (`duora.turn.provedor`):
+
+  | Valor | `iceServers` | `ttlSegundos` |
+  | --- | --- | --- |
+  | `nenhum` (padrão) | `[]` | `600` |
+  | `coturn` (desenvolvimento e testes) | um item, HMAC local | `600` |
+  | `cloudflare` (produção) | um item, só URLs `turn:`/`turns:` | `14400` |
+
+- **Voz fora do ar (`503 VOZ_FORA_DO_AR`):** quando o relay é exigido e não há provedor, ou quando o Cloudflare não responde em 3 s (conexão) / 5 s (leitura), responde com erro ou não devolve servidor TURN com credencial. A chamada continua aberta e dá para pedir de novo; nunca há volta para a ligação direta. A emissão acontece depois do commit que autoriza e consome a cota, então uma falha também conta nas 20 por hora.
 
 ---
 
@@ -176,3 +194,4 @@ Implementado em `ClipeDeDenunciaController`, `ExigeAdmin`, `Administradores` e `
 | `422` | `SINAL_INVALIDO` / `SDP_INVALIDO` / `CANDIDATO_INVALIDO` | Envelope de sinalização, SDP ou candidato ICE inválidos |
 | `422` | `CONSENTIMENTO_NECESSARIO` / `PRAZO_DO_CLIPE_EXPIRADO` / `CLIPE_INVALIDO` / `DENUNCIA_INVALIDA` | Regras de consentimento, janela de 600 s, WAV PCM 16kHz ou contexto de clipe |
 | `429` | `LIMITE_DE_TAXA` | Excesso de `VOZ_SINAL` (60/10s) ou `VOZ_CREDENCIAIS` (20/1h) |
+| `503` | `VOZ_FORA_DO_AR` | Relay exigido sem provedor de TURN, ou provedor sem responder, ao abrir a chamada ou pedir credenciais |

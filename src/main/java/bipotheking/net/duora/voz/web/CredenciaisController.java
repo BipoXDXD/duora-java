@@ -4,6 +4,7 @@ import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.voz.Chamadas;
+import bipotheking.net.duora.voz.ConfiguracaoTurn;
 import bipotheking.net.duora.voz.IceServers;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.util.List;
@@ -24,16 +25,25 @@ import org.springframework.web.bind.annotation.RestController;
 class CredenciaisController {
 
   private final Chamadas chamadas;
+  private final boolean somenteRelay;
 
-  CredenciaisController(Chamadas chamadas) {
+  CredenciaisController(Chamadas chamadas, ConfiguracaoTurn configuracao) {
     this.chamadas = Objects.requireNonNull(chamadas);
+    this.somenteRelay = configuracao.somenteRelay();
   }
 
   record PedidoCredenciaisJson(@Nullable UUID clienteId, @Nullable Long negociacao) {}
 
-  record ServidorIceJson(List<String> urls, String username, String credential) {}
+  /** O Spring escreve o {@code toString} do corpo no log em DEBUG. */
+  record ServidorIceJson(List<String> urls, String username, String credential) {
+    @Override
+    public String toString() {
+      return "ServidorIceJson[urls=" + urls.size() + ", username=***, credential=***]";
+    }
+  }
 
-  record RespostaCredenciaisJson(List<ServidorIceJson> iceServers, long ttlSegundos) {}
+  record RespostaCredenciaisJson(
+      List<ServidorIceJson> iceServers, long ttlSegundos, boolean somenteRelay) {}
 
   @PostMapping("/{id}/credenciais")
   ResponseEntity<RespostaCredenciaisJson> emitir(
@@ -52,6 +62,6 @@ class CredenciaisController {
             : List.of(new ServidorIceJson(ice.urls(), ice.username(), ice.credential()));
     return ResponseEntity.ok()
         .header(HttpHeaders.CACHE_CONTROL, "no-store")
-        .body(new RespostaCredenciaisJson(servidores, ice.ttlSegundos()));
+        .body(new RespostaCredenciaisJson(servidores, ice.ttlSegundos(), somenteRelay));
   }
 }

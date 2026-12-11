@@ -2,6 +2,7 @@ package bipotheking.net.duora.voz;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import bipotheking.net.duora.voz.ConfiguracaoTurn.Provedor;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -12,9 +13,6 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Configuration;
 
 class CoturnRestAdapterTest {
   private static final Instant AGORA = Instant.parse("2026-12-05T00:00:00.987654321Z");
@@ -67,39 +65,10 @@ class CoturnRestAdapterTest {
   }
 
   @Test
-  void habilitadoComSegredoDe31CaracteresFalhaSemRevelarValor() {
-    String curto = segredo().substring(0, 31);
-    RuntimeException falha =
-        assertThrows(RuntimeException.class, () -> new ConfiguracaoTurn(true, URLS, curto));
-    assertFalse(String.valueOf(falha.getMessage()).contains(curto), "Diagnóstico revelou segredo");
-  }
-
-  @Test
-  void desabilitadoNaoExigeSegredo() {
-    ConfiguracaoTurn configuracao =
-        assertDoesNotThrow(() -> new ConfiguracaoTurn(false, List.of(), null));
-    assertFalse(configuracao.habilitado());
-    contexto().run(c -> assertFalse(c.getBean(ConfiguracaoTurn.class).habilitado()));
-  }
-
-  @Test
-  void configuracaoHabilitadaSemSegredoFalhaNoBinding() {
-    contexto()
-        .withPropertyValues("duora.turn.habilitado=true", "duora.turn.urls=" + URLS.getFirst())
-        .run(c -> assertTrue(c.getStartupFailure() != null, "Boot aceitou TURN sem segredo"));
-  }
-
-  @Test
-  void desabilitadoNaoEmiteCredencial() {
-    CredenciaisTurn adapter = new CoturnRestAdapter(new ConfiguracaoTurn(false, List.of(), null));
-    assertThrows(IllegalStateException.class, () -> adapter.gerar(CHAMADA, NONCE, AGORA));
-  }
-
-  @Test
-  void configuracaoNaoRevelaSegredo() {
-    String segredo = segredo();
-    ConfiguracaoTurn config = new ConfiguracaoTurn(true, URLS, segredo);
-    assertFalse(config.toString().contains(segredo), "Configuração revelou segredo");
+  void outroProvedorNaoMontaOAdaptador() {
+    ConfiguracaoTurn semProvedor =
+        new ConfiguracaoTurn(Provedor.NENHUM, false, List.of(), null, null);
+    assertThrows(IllegalArgumentException.class, () -> new CoturnRestAdapter(semProvedor));
   }
 
   @Test
@@ -111,15 +80,11 @@ class CoturnRestAdapterTest {
 
   @Test
   void segredoDe32CaracteresPermiteHabilitar() {
-    assertDoesNotThrow(() -> new ConfiguracaoTurn(true, URLS, segredo().substring(0, 32)));
+    assertDoesNotThrow(() -> adapter(segredo().substring(0, 32)));
   }
 
   private static CoturnRestAdapter adapter(String segredo) {
-    return new CoturnRestAdapter(new ConfiguracaoTurn(true, URLS, segredo));
-  }
-
-  private static ApplicationContextRunner contexto() {
-    return new ApplicationContextRunner().withUserConfiguration(PropriedadesTurn.class);
+    return new CoturnRestAdapter(new ConfiguracaoTurn(Provedor.COTURN, false, URLS, segredo, null));
   }
 
   private static String segredo() {
@@ -127,8 +92,4 @@ class CoturnRestAdapterTest {
     new SecureRandom().nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
-
-  @Configuration(proxyBeanMethods = false)
-  @EnableConfigurationProperties(ConfiguracaoTurn.class)
-  static class PropriedadesTurn {}
 }

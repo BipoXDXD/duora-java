@@ -18,6 +18,7 @@ import bipotheking.net.duora.voz.dominio.Chamada;
 import bipotheking.net.duora.voz.dominio.RegrasDeChamada;
 import bipotheking.net.duora.voz.dominio.RegrasDeChamada.Recusa;
 import bipotheking.net.duora.voz.dominio.RepositorioDeChamadas;
+import bipotheking.net.duora.voz.dominio.SinalSemEndereco;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Instant;
 import java.util.EnumMap;
@@ -97,6 +98,7 @@ public class Chamadas {
     Objects.requireNonNull(contexto, "contexto");
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
+    exigirVozDisponivel();
 
     AutorizacaoDeVoz autorizador = autorizadorPara(contexto.tipo());
     ParticipantesDaVoz preliminar =
@@ -269,6 +271,8 @@ public class Chamadas {
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
     Objects.requireNonNull(sinal, "sinal");
+    Optional<SinalDeVoz> publicavel =
+        configuracaoTurn.somenteRelay() ? SinalSemEndereco.limpar(sinal) : Optional.of(sinal);
 
     Chamada preliminar = exigirChamadaPreliminar(chamadaId, sessao.conta());
     AutorizacaoDeVoz autorizador = autorizadorPara(preliminar.contexto().tipo());
@@ -290,6 +294,9 @@ public class Chamadas {
       Chamada chamada =
           repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
       cotas.exigir(sessao.conta(), CotasDeVoz.SINAL);
+      if (publicavel.isEmpty()) {
+        return;
+      }
       ContaId destino = chamada.participantes().outro(sessao.conta());
       chamada
           .ocupacaoDe(destino)
@@ -299,15 +306,21 @@ public class Chamadas {
                   destino,
                   donoDestino.sessaoId(),
                   donoDestino.clienteId(),
-                  new Evento("voz.sinal", payloadSinal(chamada.id(), negociacao, sinal))));
+                  new Evento(
+                      "voz.sinal", payloadSinal(chamada.id(), negociacao, publicavel.get()))));
     });
   }
 
+  /**
+   * A transação autoriza e consome a cota; o emissor só é chamado depois do commit, porque pode ser
+   * um serviço externo e a transação segura as travas das duas contas.
+   */
   public IceServers credenciais(
       UUID chamadaId, SessaoAtiva sessao, UUID clienteId, long negociacao) {
     Objects.requireNonNull(chamadaId, "chamadaId");
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
+    exigirVozDisponivel();
 
     Chamada preliminar = exigirChamadaPreliminar(chamadaId, sessao.conta());
     AutorizacaoDeVoz autorizador = autorizadorPara(preliminar.contexto().tipo());
@@ -318,22 +331,21 @@ public class Chamadas {
             .orElseThrow(Recusa.CHAMADA_INEXISTENTE::erro);
     ClienteDeVoz cliente = new ClienteDeVoz(sessao.id(), clienteId);
 
-    return Objects.requireNonNull(
-        transacao.execute(_ -> {
-          guardas.travar(List.of(parPreliminar.par().menor(), parPreliminar.par().maior()));
-          ParticipantesDaVoz confirmado =
-              exigirContextoAtivo(autorizador, preliminar.contexto(), sessao.conta());
-          if (!confirmado.equals(parPreliminar)) {
-            throw Recusa.CHAMADA_INEXISTENTE.erro();
-          }
-          sessoes.conferir(sessao);
-          repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
-          cotas.exigir(sessao.conta(), CotasDeVoz.CREDENCIAIS);
-          if (!configuracaoTurn.habilitado()) {
-            return new IceServers(List.of(), "", "", 600);
-          }
-          return credenciaisTurn.gerar(chamadaId, ids.novo(), repositorio.agora());
-        }));
+    Instant autorizadaEm =
+        Objects.requireNonNull(
+            transacao.execute(_ -> {
+              guardas.travar(List.of(parPreliminar.par().menor(), parPreliminar.par().maior()));
+              ParticipantesDaVoz confirmado =
+                  exigirContextoAtivo(autorizador, preliminar.contexto(), sessao.conta());
+              if (!confirmado.equals(parPreliminar)) {
+                throw Recusa.CHAMADA_INEXISTENTE.erro();
+              }
+              sessoes.conferir(sessao);
+              repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
+              cotas.exigir(sessao.conta(), CotasDeVoz.CREDENCIAIS);
+              return repositorio.agora();
+            }));
+    return credenciaisTurn.gerar(chamadaId, ids.novo(), autorizadaEm);
   }
 
   public Optional<Evento> referenciaAtual(ContaId conta) {
@@ -361,6 +373,12 @@ public class Chamadas {
 
   private record SinalCandidatoJson(
       UUID chamadaId, long negociacao, @Nullable CandidatoIce candidato) {}
+
+  private void exigirVozDisponivel() {
+    if (!configuracaoTurn.vozDisponivel()) {
+      throw CodigoVoz.VOZ_FORA_DO_AR.erro();
+    }
+  }
 
   private Chamada exigirChamadaPreliminar(UUID chamadaId, ContaId conta) {
     Chamada chamada = repositorio.porId(chamadaId).orElseThrow(Recusa.CHAMADA_INEXISTENTE::erro);

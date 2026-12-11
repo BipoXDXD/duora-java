@@ -56,7 +56,7 @@ class VozAndroidIT extends ContaE2eBase {
   @DynamicPropertySource
   static void registrarTurn(DynamicPropertyRegistry registry) throws Exception {
     CoturnRelayLocal ativo = garantirCoturn();
-    registry.add("duora.turn.habilitado", () -> true);
+    registry.add("duora.turn.provedor", () -> "coturn");
     registry.add("duora.turn.urls", () -> "turn:127.0.0.1:" + PORTA_TURN + "?transport=tcp");
     registry.add("duora.turn.segredo", ativo::segredo);
   }

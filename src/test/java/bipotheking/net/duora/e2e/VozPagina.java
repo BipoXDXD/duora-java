@@ -4,6 +4,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -45,6 +46,7 @@ final class VozPagina {
             autoplayBloqueado: false,
             micNegadoUmaVez: false,
             ultimoErroGum: null,
+            sinais: [],
           };
           window.__duoraVozSonda = estado;
 
@@ -57,6 +59,16 @@ final class VozPagina {
                   : config;
                 super(efetiva, ...resto);
                 estado.pcs.push(this);
+              }
+            };
+          }
+
+          const FonteOriginal = window.EventSource;
+          if (typeof FonteOriginal === "function") {
+            window.EventSource = class extends FonteOriginal {
+              constructor(...args) {
+                super(...args);
+                this.addEventListener("voz.sinal", (evento) => estado.sinais.push(evento.data));
               }
             };
           }
@@ -208,6 +220,13 @@ final class VozPagina {
         (Map<String, Object>)
             Objects.requireNonNull(page.evaluate("() => window.__duoraVozAmostra()"));
     return (String) mapa.get("relayProtocol");
+  }
+
+  /** O JSON de cada {@code voz.sinal} que chegou a esta página, na ordem. */
+  @SuppressWarnings("unchecked")
+  List<String> sinaisRecebidos() {
+    return (List<String>)
+        Objects.requireNonNull(page.evaluate("() => window.__duoraVozSonda.sinais"));
   }
 
   boolean audioLocalSilenciado() {
