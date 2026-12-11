@@ -65,6 +65,12 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
    */
   public static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(self)";
 
+  /**
+   * Um ano, só para o host que respondeu. Sem {@code includeSubDomains}, porque os subdomínios têm
+   * operação própria, e sem {@code preload}, que é difícil de desfazer.
+   */
+  private static final String HSTS = "max-age=31536000";
+
   /** Só documentos exatos de encontro/conversa recebem microfone, com câmera ainda fechada. */
   private static final String PERMISSIONS_POLICY_VOZ =
       "camera=(), microphone=(self), geolocation=(self)";
@@ -118,6 +124,9 @@ public final class CabecalhosDeSeguranca extends OncePerRequestFilter {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    if (request.isSecure()) {
+      response.setHeader("Strict-Transport-Security", HSTS);
+    }
     if (MesmaOrigem.ehApi(request)) {
       response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
     } else if (sempreRevalidado(request.getRequestURI())) {
