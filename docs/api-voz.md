@@ -44,7 +44,7 @@ Implementado em `ChamadasController` e `CredenciaisController`.
 | `GET /api/voz/chamadas/{id}` | `?clienteId=<UUID>` | `200 OK` (`VisaoDaChamada`) ou `404 CHAMADA_INEXISTENTE` | Filtra participante, expiração e autorização atual do contexto. |
 | `POST /api/voz/chamadas/{id}/aceitar` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Destinatário aceita `TOCANDO` -> `ATIVA`, fixa posse (lease 30 s) e descarta avisos. |
 | `POST /api/voz/chamadas/{id}/recusar` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Transiciona para `RECUSADA` e descarta avisos. |
-| `POST /api/voz/chamadas/{id}/encerrar` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Transiciona para `ENCERRADA` e descarta avisos. |
+| `POST /api/voz/chamadas/{id}/encerrar` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Transiciona para `ENCERRADA` e descarta avisos. Só o dono da posse encerra, e uma `negociacao` antiga também vale: quem desliga durante uma retomada ainda não viu a nova. |
 | `POST /api/voz/chamadas/{id}/batimento` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }` | `200 OK` (`VisaoDaChamada`) | Renova lease de 30 s do dono; não publica `voz.chamada`. |
 | `POST /api/voz/chamadas/{id}/retomar` | `{ "clienteId": "<UUID>", "substituir": <boolean> }` | `200 OK` (`VisaoDaChamada`) | Transfere a posse para `(sessaoId, clienteId)` quando `substituir=true`, incrementando `negociacao`. |
 | `PUT /api/voz/chamadas/{id}/microfone` | `{ "clienteId": "<UUID>", "negociacao": <long >= 0>, "ligado": <boolean> }` | `204 No Content` | Atualiza estado declarado `meuMicrofone` e publica `voz.chamada`. |

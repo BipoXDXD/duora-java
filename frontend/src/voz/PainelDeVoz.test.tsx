@@ -461,6 +461,13 @@ describe("estados da chamada no painel", () => {
     expect(screen.getByRole("button", { name: "Encerrar" })).toBeVisible();
   });
 
+  it("vozEmOutroAparelhoSoOfereceRetomar", () => {
+    const voz = estadoDaVoz({ situacao: null });
+    renderizarCom({ ...voz, visao: voz.visao && { ...voz.visao, participacao: "OUTRO_APARELHO" } });
+    expect(screen.getByRole("button", { name: "Retomar aqui" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Encerrar" })).not.toBeInTheDocument();
+  });
+
   it.each(["encerrada", "nao-atendida"] as const)("fimOfereceLigarDeNovo: %s", async (fim) => {
     const usuario = userEvent.setup();
     const voz = estadoDaVoz({ visao: null, situacao: null, fim });

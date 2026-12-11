@@ -1535,6 +1535,37 @@ describe("fim da chamada", () => {
     expect(result.current.fim).toBe("encerrada");
   });
 
+  it("eventoAtrasadoNaoReabreAChamadaQueAPessoaEncerrou", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    const conexoes = pcsCriadas.length;
+    await act(async () => {
+      await result.current.encerrar();
+    });
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    expect(result.current.visao).toBeNull();
+    expect(result.current.fim).toBe("encerrada");
+    expect(pcsCriadas).toHaveLength(conexoes);
+  });
+
+  it("ligarDeNovoVoltaAChamadaQueOServidorAindaTem", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.semRede = (caminho) => caminho.endsWith("/encerrar");
+    await act(async () => {
+      await result.current.encerrar();
+    });
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    await avancar(0);
+    expect(result.current.visao?.chamadaId).toBe(CHAMADA_ID);
+    expect(result.current.situacao).toBe("conectando");
+  });
+
   it.each(["RECUSADA", "EXPIRADA"] as const)("recusadaEExpiradaSaoNaoAtendida: %s", async (estado) => {
     const servidor = criarServidorFalso();
     servidor.estado = "TOCANDO";

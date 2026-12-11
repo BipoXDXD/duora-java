@@ -175,6 +175,8 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const tentativaRef = useRef<Tentativa | null>(null);
   /** A última negociação iniciada: continua aqui depois de falhar, para a mesma visão não a reabrir. */
   const negociacaoIniciadaRef = useRef<Tentativa | null>(null);
+  /** A chamada que a pessoa desligou aqui: uma resposta atrasada não a traz de volta. */
+  const chamadaDesligadaRef = useRef<string | null>(null);
   const retomadaPendenteRef = useRef<object | null>(null);
   const retomadasIniciadasRef = useRef(0);
   const jaConectouRef = useRef(false);
@@ -408,6 +410,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       if (novaVisao.contexto.tipo !== contexto.tipo || novaVisao.contexto.id !== contexto.id) {
         return;
       }
+      if (novaVisao.chamadaId === chamadaDesligadaRef.current) return;
       const anterior = visaoRef.current;
       const daMesmaChamada = anterior?.chamadaId === novaVisao.chamadaId;
       if (estadoTerminal(novaVisao.estado)) {
@@ -755,6 +758,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     }
     const controlador = controladorRef.current;
     if (controlador === null) return;
+    chamadaDesligadaRef.current = null;
     definirFim(null);
     if (tentativaRef.current === null) definirSituacao(null);
     await executarMutacao(() => abrirChamada(contexto, controlador.signal));
@@ -782,6 +786,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     const atual = visaoRef.current;
     encerrarLocalmente("encerrada");
     if (atual !== null) {
+      chamadaDesligadaRef.current = atual.chamadaId;
       await executarAcaoDaChamada(atual.chamadaId, "encerrar", atual.negociacao).catch(() => undefined);
     }
   }, [encerrarLocalmente]);

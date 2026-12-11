@@ -133,15 +133,6 @@ function PainelDeVozComEstado({
           >
             Retomar aqui
           </button>
-          <button
-            type="button"
-            className={BOTAO_PERIGO}
-            onClick={() => {
-              void voz.encerrar();
-            }}
-          >
-            Encerrar
-          </button>
         </div>
       )}
 
