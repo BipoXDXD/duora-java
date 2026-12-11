@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -100,6 +101,75 @@ class VozSomenteRelayApiTest extends VozApiBase {
     assertThat(saida.getAll())
         .contains("RespostaCredenciaisJson")
         .doesNotContain("usuario-CANARY", "credencial-CANARY");
+  }
+
+  @Test
+  void candidatoHostTemOMesmoSucessoENaoEPublicado() throws Exception {
+    Ligacao ligacao = chamadaAtiva();
+    espia.esquecer();
+    long cotaAntes = sinaisNaCota();
+
+    sinalizar(
+            ligacao,
+            Map.of(
+                "candidato", Map.of("candidate", "candidate:1 1 udp 1 203.0.113.7 50000 typ host")))
+        .andExpect(status().isNoContent());
+
+    assertThat(espia.efemeros()).isEmpty();
+    assertThat(sinaisNaCota()).isEqualTo(cotaAntes + 1);
+  }
+
+  @Test
+  void candidatoRelayChegaSemAOrigem() throws Exception {
+    Ligacao ligacao = chamadaAtiva();
+    espia.esquecer();
+
+    sinalizar(
+            ligacao,
+            Map.of(
+                "candidato",
+                Map.of(
+                    "candidate",
+                    "candidate:3 1 udp 1 198.51.100.9 41000 typ relay raddr 203.0.113.7 rport 50000")))
+        .andExpect(status().isNoContent());
+
+    assertThat(publicado())
+        .contains("198.51.100.9 41000 typ relay raddr 0.0.0.0 rport 0")
+        .doesNotContain("203.0.113.7", "50000");
+  }
+
+  @Test
+  void descricaoChegaSemOEnderecoDeQuemFala() throws Exception {
+    Ligacao ligacao = chamadaAtiva();
+    espia.esquecer();
+    String sdp =
+        SDP_AUDIO
+            + "c=IN IP4 203.0.113.7\r\n"
+            + "a=candidate:1 1 udp 1 203.0.113.7 50000 typ host\r\n"
+            + "a=sendrecv\r\n";
+
+    sinalizar(ligacao, Map.of("descricao", Map.of("type", "offer", "sdp", sdp)))
+        .andExpect(status().isNoContent());
+
+    assertThat(publicado()).contains("a=sendrecv").doesNotContain("203.0.113.7");
+  }
+
+  private ResultActions sinalizar(Ligacao ligacao, Map<String, Object> sinal) throws Exception {
+    Map<String, Object> corpo = new HashMap<>(sinal);
+    corpo.put("clienteId", ligacao.clienteAna());
+    corpo.put("negociacao", ligacao.negociacao());
+    return postar(ligacao.ana(), "/api/voz/chamadas/" + ligacao.chamada() + "/sinal", corpo);
+  }
+
+  private String publicado() {
+    assertThat(espia.efemeros()).hasSize(1);
+    return json.writeValueAsString(espia.efemeros().getFirst().evento().dados());
+  }
+
+  private long sinaisNaCota() {
+    return jdbc.sql("select count(*) from voz_consumo_taxa where regra = 'VOZ_SINAL'")
+        .query(Long.class)
+        .single();
   }
 
   private ResultActions pedirCredenciais(Ligacao ligacao) throws Exception {

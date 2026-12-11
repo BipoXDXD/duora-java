@@ -78,6 +78,14 @@ Aceita somente as chaves `clienteId`, `negociacao` e **exatamente uma** entre `d
   ```
   `candidato` pode ser `null` (fim da coleta ICE). Quando objeto, exige `candidate` (até `1.024` bytes UTF-8); `sdpMid` e `usernameFragment` opcionais (até `256` bytes cada); `sdpMLineIndex` opcional (`>= 0`).
 
+- **Sinal sem IP:** com `duora.turn.somente-relay=true`, o servidor limpa o sinal antes de publicar (`SinalSemEndereco`), porque uma aba antiga ou um cliente alterado ainda pode mandar o endereço de quem fala:
+  - candidato que não é `relay`, solto ou dentro do SDP, é descartado; a resposta continua `204` e a cota é consumida;
+  - candidato `relay` sai com `raddr 0.0.0.0 rport 0` e só com as extensões conhecidas (`generation`, `ufrag`, `network-id`, `network-cost`, `tcptype`);
+  - as linhas `c=` e `a=rtcp:` do SDP saem com `IN IP4 0.0.0.0`; as demais não mudam;
+  - o fim dos candidatos (`null` ou `candidate` vazio) passa.
+
+  Com `false`, o sinal segue como veio.
+
 ### Credenciais TURN (`POST /api/voz/chamadas/{id}/credenciais`)
 
 - **Payload:** `{ "clienteId": "<UUID>", "negociacao": <long >= 0> }`

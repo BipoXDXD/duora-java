@@ -18,6 +18,7 @@ import bipotheking.net.duora.voz.dominio.Chamada;
 import bipotheking.net.duora.voz.dominio.RegrasDeChamada;
 import bipotheking.net.duora.voz.dominio.RegrasDeChamada.Recusa;
 import bipotheking.net.duora.voz.dominio.RepositorioDeChamadas;
+import bipotheking.net.duora.voz.dominio.SinalSemEndereco;
 import bipotheking.net.duora.web.CodigoWeb;
 import java.time.Instant;
 import java.util.EnumMap;
@@ -270,6 +271,8 @@ public class Chamadas {
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
     Objects.requireNonNull(sinal, "sinal");
+    Optional<SinalDeVoz> publicavel =
+        configuracaoTurn.somenteRelay() ? SinalSemEndereco.limpar(sinal) : Optional.of(sinal);
 
     Chamada preliminar = exigirChamadaPreliminar(chamadaId, sessao.conta());
     AutorizacaoDeVoz autorizador = autorizadorPara(preliminar.contexto().tipo());
@@ -291,6 +294,9 @@ public class Chamadas {
       Chamada chamada =
           repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
       cotas.exigir(sessao.conta(), CotasDeVoz.SINAL);
+      if (publicavel.isEmpty()) {
+        return;
+      }
       ContaId destino = chamada.participantes().outro(sessao.conta());
       chamada
           .ocupacaoDe(destino)
@@ -300,7 +306,8 @@ public class Chamadas {
                   destino,
                   donoDestino.sessaoId(),
                   donoDestino.clienteId(),
-                  new Evento("voz.sinal", payloadSinal(chamada.id(), negociacao, sinal))));
+                  new Evento(
+                      "voz.sinal", payloadSinal(chamada.id(), negociacao, publicavel.get()))));
     });
   }
 

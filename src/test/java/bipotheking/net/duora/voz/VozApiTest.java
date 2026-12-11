@@ -511,6 +511,11 @@ class VozApiTest extends VozApiBase {
                         .formatted(clienteAna, neg)))
         .andExpect(status().isNoContent());
 
+    // Sem exigir relay, o sinal segue como veio.
+    assertThat(espia.efemeros()).hasSize(2);
+    assertThat(json.writeValueAsString(espia.efemeros().getFirst().evento().dados()))
+        .contains(candidate1024);
+
     espia.esquecer();
     String candidate1025 = candidate1024 + "y";
     assertThat(candidate1025.getBytes(StandardCharsets.UTF_8).length).isEqualTo(1_025);
