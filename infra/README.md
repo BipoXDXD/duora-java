@@ -69,7 +69,7 @@ find "$d" -name duora.dump -exec cat {} + | docker exec -i "$DUORA_PG_CONTAINER"
 
 As imagens ficam em `$d$DUORA_IMAGENS_DIR`. Apague `$d` no fim: ele contém dados pessoais.
 
-**Se aparecer `repository is already locked`** e nenhum backup estiver rodando, uma execução foi interrompida: `restic unlock` remove só as travas velhas.
+Uma execução interrompida deixa uma trava no repositório. `executar.sh` solta as velhas sozinho; se `repository is already locked` aparecer ao rodar o restic à mão, use `restic unlock`.
 
 **Voltar atrás**: `systemctl disable --now duora-backup.timer duora-teste-restauracao.timer`. As cópias e a senha ficam.
 

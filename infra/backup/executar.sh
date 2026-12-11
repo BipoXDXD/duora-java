@@ -22,4 +22,7 @@ if ! flock -w 1800 9; then
   duora_log "ERRO" "outro backup ou teste de restauração ainda roda depois de 30 min"
   exit 1
 fi
+# Uma execução morta no meio (reinício da VPS, tempo esgotado) deixa uma trava no repositório que
+# reprovaria todas as seguintes. Só saem as velhas: as de um processo vivo ficam.
+timeout 120 restic unlock --quiet >&2 || duora_log "AVISO" "não deu para soltar as travas velhas do restic"
 "${SCRIPT_DIR}/${script}"

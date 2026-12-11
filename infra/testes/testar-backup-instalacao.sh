@@ -53,6 +53,9 @@ case "$1" in
   init)
     cp "$RESTIC_PASSWORD_FILE" "$MOCK_REPO"
     ;;
+  unlock)
+    [[ -z "${MOCK_RESTIC_ERRO:-}" ]]
+    ;;
 esac
 SH
   cat > "${bin}/systemctl" <<'SH'
@@ -180,6 +183,8 @@ testar_executar() {
     chmod +x "${dir}/${script}.sh"
   done
   export DUORA_BACKUP_TRAVA="${dir}/trava"
+  preparar_cenario executar-restic
+  export RESTIC_REPOSITORY=repositorio-falso AWS_SECRET_ACCESS_KEY="$CHAVE_FALSA" RESTIC_PASSWORD_FILE="${BASH_SOURCE[0]}"
 
   if PATH="${WORKDIR}/bin:${PATH}" "${dir}/executar.sh" outra-coisa 2>/dev/null; then
     falhar "executar.sh aceitou uma ação desconhecida"
@@ -198,6 +203,12 @@ testar_executar() {
     "drill inicio,drill fim,backup inicio,backup fim" | "backup inicio,backup fim,drill inicio,drill fim") ;;
     *) falhar "backup e teste rodaram juntos: ${ordem}" ;;
   esac
+
+  [[ "$(grep -c '^unlock' "$MOCK_LOG")" -eq 2 ]] || falhar "cada execução deveria soltar as travas velhas do restic"
+  if grep -q -- '--remove-all' "$MOCK_LOG"; then falhar "unlock não pode soltar trava em uso"; fi
+  MOCK_RESTIC_ERRO="sem rede" PATH="${WORKDIR}/bin:${PATH}" "${dir}/executar.sh" backup 2>/dev/null \
+    || falhar "uma falha no unlock não pode impedir o backup"
+  unset RESTIC_REPOSITORY AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD_FILE
 }
 
 iniciar_slack_falso() {
