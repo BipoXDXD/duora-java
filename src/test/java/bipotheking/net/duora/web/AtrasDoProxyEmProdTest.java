@@ -2,6 +2,7 @@ package bipotheking.net.duora.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import bipotheking.net.duora.nucleo.Origem;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
 import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
 import org.springframework.boot.web.server.servlet.context.AnnotationConfigServletWebServerApplicationContext;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
@@ -27,8 +29,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.PropertiesPropertySource;
 
 /**
- * Tomcat de verdade com as chaves {@code server.*} de {@code application-prod.properties}, sem
- * banco: o teste faz o papel do Traefik, que chega ao app por um IP privado.
+ * Tomcat de verdade com as chaves {@code server.*} e {@code duora.origem.*} de {@code
+ * application-prod.properties}, sem banco: o teste faz o papel do Traefik, que chega ao app por um
+ * IP privado.
  */
 class AtrasDoProxyEmProdTest {
 
@@ -64,14 +67,22 @@ class AtrasDoProxyEmProdTest {
     HttpResponse<String> resposta =
         pedir("X-Forwarded-For", IP_DA_BORDA, "CF-Connecting-IP", visitante);
 
-    assertThat(resposta.body()).isEqualTo(visitante);
+    assertThat(resposta.body()).startsWith(visitante + " ");
+  }
+
+  @Test
+  void portaEhADoVisitanteInformadaPeloCloudflare() throws Exception {
+    HttpResponse<String> resposta =
+        pedir("CF-Connecting-IP", "203.0.113.7", "X-Visitor-Port", "40000");
+
+    assertThat(resposta.body()).isEqualTo("203.0.113.7 40000");
   }
 
   @Test
   void semOCabecalhoDoCloudflareValeAConexaoDireta() throws Exception {
     HttpResponse<String> resposta = pedir("X-Forwarded-For", "198.51.100.9");
 
-    assertThat(resposta.body()).isEqualTo("127.0.0.1");
+    assertThat(resposta.body()).startsWith("127.0.0.1 ");
   }
 
   @Test
@@ -96,36 +107,43 @@ class AtrasDoProxyEmProdTest {
       assertThat(entrada).as("application-prod.properties no classpath").isNotNull();
       prod.load(entrada);
     }
-    prod.keySet().removeIf(chave -> !String.valueOf(chave).startsWith("server."));
+    prod.keySet()
+        .removeIf(chave ->
+            !String.valueOf(chave).startsWith("server.")
+                && !String.valueOf(chave).startsWith("duora.origem."));
     return prod;
   }
 
   @Configuration(proxyBeanMethods = false)
-  @ImportAutoConfiguration(TomcatServletWebServerAutoConfiguration.class)
+  @ImportAutoConfiguration({
+    PropertyPlaceholderAutoConfiguration.class,
+    TomcatServletWebServerAutoConfiguration.class
+  })
   @Import({CabecalhosDeSeguranca.class, OrigemDaRequisicao.class})
   static class ServidorMinimo {
 
     @Bean
-    ServletRegistrationBean<HttpServlet> ipDaOrigem(OrigemDaRequisicao origem) {
-      return new ServletRegistrationBean<>(new IpDaOrigem(origem), "/");
+    ServletRegistrationBean<HttpServlet> origemLida(OrigemDaRequisicao origem) {
+      return new ServletRegistrationBean<>(new OrigemLida(origem), "/");
     }
   }
 
-  /** Responde com o IP que os limites de taxa e o registro de acesso usariam. */
-  private static final class IpDaOrigem extends HttpServlet {
+  /** Responde com o IP e a porta que os limites de taxa e o registro de acesso usariam. */
+  private static final class OrigemLida extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
 
     private final transient OrigemDaRequisicao origem;
 
-    IpDaOrigem(OrigemDaRequisicao origem) {
+    OrigemLida(OrigemDaRequisicao origem) {
       this.origem = origem;
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
         throws IOException {
-      response.getWriter().print(origem.de(request).ip());
+      Origem lida = origem.de(request);
+      response.getWriter().print(lida.ip() + " " + lida.porta());
     }
   }
 }
