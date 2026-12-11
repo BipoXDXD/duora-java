@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Testa infra/backup/{lib,backup,drill}.sh.
-# Quando restic e docker existem, executa backup + drill reais com lock pesado;
-# se restic faltar localmente, valida sintaxe, erros/env e fluxo completo com mock de restic/docker.
+# Sempre valida sintaxe, erros de ambiente e o fluxo completo com mock de restic/docker; quando os
+# dois existem de verdade, também executa backup + drill reais com lock pesado.
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 BACKUP_SH="${RAIZ}/infra/backup/backup.sh"
 DRILL_SH="${RAIZ}/infra/backup/drill.sh"
 LIB_SH="${RAIZ}/infra/backup/lib.sh"
+IMAGEM_PG="postgres:18-alpine"
 
 WORKDIR=""
 HTTP_PID=""
@@ -16,7 +17,7 @@ LOCK_ADQUIRIDO=""
 
 cleanup() {
   if [[ -n "$PG_REAL_CID" ]]; then
-    docker rm -f "$PG_REAL_CID" >/dev/null 2>&1 || true
+    docker rm -f -v "$PG_REAL_CID" >/dev/null 2>&1 || true
   fi
   if [[ -n "$HTTP_PID" ]]; then
     kill "$HTTP_PID" >/dev/null 2>&1 || true
@@ -139,17 +140,95 @@ import collections, json, sys
 rodadas = int(sys.argv[2])
 total = collections.Counter(s["tags"][0] for s in json.loads(sys.argv[1]))
 assert total.pop("outro-projeto") == rodadas, "a retenção apagou snapshots de outro projeto"
-assert set(total) == {"duora-db", "duora-arquivos"}, total
+assert set(total) == {"duora"}, total
 for tag, quantidade in total.items():
     assert quantidade < rodadas, f"snapshots de {tag} não expiram: {quantidade} de {rodadas}"
 PY
+}
+
+ids_dos_snapshots() {
+  RESTIC_REPOSITORY="$1" restic snapshots --json --tag duora \
+    | python3 -c 'import json, sys; print("\n".join(sorted(s["id"] for s in json.load(sys.stdin))))'
+}
+
+exigir_um_snapshot_novo() {
+  local antes="$1"
+  local depois="$2"
+  local novos
+  novos=$(comm -13 <(printf '%s\n' "$antes") <(printf '%s\n' "$depois") | grep -c . || true)
+  if [[ "$novos" -ne 1 ]]; then
+    echo "cada execução de backup.sh deveria criar um snapshot; criou ${novos}" >&2
+    exit 1
+  fi
+}
+
+consultar_pg_real() {
+  docker exec -i "$PG_REAL_CID" psql -X -qAt -v ON_ERROR_STOP=1 -U duora -d duora -c "$1"
+}
+
+# /usr/local/sbin vem antes do pg_dump verdadeiro no PATH da imagem.
+trocar_pg_dump() {
+  docker exec -i "$PG_REAL_CID" sh -c \
+    'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/pg_dump && chmod 755 /usr/local/sbin/pg_dump' <<<"$1"
+}
+
+executar_real_com_escrita_concorrente() {
+  local imagens_dir="$1"
+  local backup_log="$2"
+  local repo="${WORKDIR}/restic-concorrente"
+  local pg_dump_real
+  pg_dump_real=$(docker exec "$PG_REAL_CID" sh -c 'command -v pg_dump')
+
+  export DUORA_PG_CONTAINER="$PG_REAL_CID" DUORA_PG_USER=duora DUORA_PG_DB=duora \
+    DUORA_IMAGENS_DIR="$imagens_dir" DUORA_BACKUP_LOG="$backup_log" \
+    DUORA_DRILL_IMAGEM_PG="$IMAGEM_PG" RESTIC_REPOSITORY="$repo"
+  restic init >/dev/null
+
+  if DUORA_IMAGENS_DIR="${WORKDIR}/nao-existe" "$BACKUP_SH" 2>/dev/null; then
+    echo "backup.sh deveria falhar sem o diretório das imagens" >&2
+    exit 1
+  fi
+  trocar_pg_dump $'#!/bin/sh\nprintf PGDMP\nexit 1'
+  if "$BACKUP_SH" 2>/dev/null; then
+    echo "backup.sh deveria falhar quando o pg_dump real morre no meio" >&2
+    exit 1
+  fi
+  if [[ -n "$(ids_dos_snapshots "$repo")" ]]; then
+    echo "backup.sh criou snapshot numa execução que falhou" >&2
+    exit 1
+  fi
+
+  # A espera alarga a janela entre a contagem e o dump; sem ela o defeito só apareceria às vezes.
+  trocar_pg_dump "#!/bin/sh
+sleep 1
+exec ${pg_dump_real} \"\$@\""
+  docker exec -d "$PG_REAL_CID" sh -c \
+    "echo 'INSERT INTO conta SELECT max(id) + 1 FROM conta \\watch 0.05' | psql -X -q -U duora -d duora"
+
+  local contas_antes contas_depois antes rodada resultado
+  contas_antes=$(consultar_pg_real "SELECT count(*) FROM conta")
+  for rodada in 1 2 3; do
+    antes=$(ids_dos_snapshots "$repo")
+    "$BACKUP_SH"
+    exigir_um_snapshot_novo "$antes" "$(ids_dos_snapshots "$repo")"
+    if ! resultado=$("$DRILL_SH") || [[ "$resultado" != *'"ok":true'* ]]; then
+      echo "drill.sh reprovou o backup ${rodada} feito durante escritas" >&2
+      exit 1
+    fi
+  done
+  contas_depois=$(consultar_pg_real "SELECT count(*) FROM conta")
+  if [[ "$contas_depois" -le "$contas_antes" ]]; then
+    echo "a escrita concorrente parou: o teste não provou nada" >&2
+    exit 1
+  fi
+  unset "${!DUORA_@}" RESTIC_REPOSITORY
 }
 
 executar_real_restic_docker() {
   local hb_url="$1"
   local registro="$2"
   local backup_log="$3"
-  local imagens_dir="${WORKDIR}/imagens"
+  local imagens_dir="${WORKDIR}/imagens-reais"
   local repo_local="${WORKDIR}/restic-local"
   local repo_ext="${WORKDIR}/restic-externo"
 
@@ -163,10 +242,10 @@ executar_real_restic_docker() {
     -e POSTGRES_USER=duora \
     -e POSTGRES_DB=duora \
     -e POSTGRES_HOST_AUTH_METHOD=trust \
-    postgres:18)
+    "$IMAGEM_PG")
 
   local i=0
-  while ! docker exec "$PG_REAL_CID" pg_isready -U duora -d duora >/dev/null 2>&1; do
+  while ! docker exec "$PG_REAL_CID" pg_isready -h 127.0.0.1 -U duora -d duora >/dev/null 2>&1; do
     i=$((i + 1))
     if [[ "$i" -ge 60 ]]; then
       echo "Postgres 18 de teste não ficou pronto" >&2
@@ -224,6 +303,7 @@ SQL
 
   local drill_json
   drill_json=$(DUORA_IMAGENS_DIR="$imagens_dir" \
+    DUORA_DRILL_IMAGEM_PG="$IMAGEM_PG" \
     RESTIC_REPOSITORY="$repo_ext" \
     RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
     DUORA_HEARTBEAT_URL="$hb_url" \
@@ -244,10 +324,12 @@ PY
     exit 1
   fi
 
-  echo "testar-backup-drill.sh: backup + drill reais com restic e postgres:18 passaram"
+  executar_real_com_escrita_concorrente "$imagens_dir" "$backup_log"
+
+  echo "testar-backup-drill.sh: backup + drill reais com restic e ${IMAGEM_PG} passaram"
 }
 
-executar_fallback_mock() {
+executar_com_mock() {
   local hb_url="$1"
   local registro="$2"
   local backup_log="$3"
@@ -271,7 +353,7 @@ case "$sub" in
     printf 'mock-pg-drill-123\n'
     ;;
   rm)
-    exit 0
+    printf 'rm %s\n' "$*" >> "$MOCK_DOCKER_LOG"
     ;;
   exec)
     [[ "$1" == "-i" ]] && shift
@@ -281,31 +363,26 @@ case "$sub" in
     shift
     case "$cmd" in
       pg_isready)
-        exit 0
-        ;;
-      pg_dump)
-        printf 'PGDMP_MOCK_DUMP_DATA\n'
-        if [[ -n "${MOCK_PG_DUMP_FALHA:-}" ]]; then
+        if [[ -n "${MOCK_PG_SO_SOCKET:-}" && " $* " == *" -h "* ]]; then
           exit 1
         fi
         ;;
       pg_restore)
+        printf 'pg_restore\n' >> "$MOCK_DOCKER_LOG"
         cat >/dev/null
         exit 0
         ;;
       psql)
-        sql="${*: -1}"
-        if [[ "$sql" == *"flyway_schema_history"* ]]; then
-          printf '142\n'
-        elif [[ "$sql" == *"FROM conta"* ]]; then
-          printf '4\n'
-        elif [[ "$sql" == *"FROM encontro"* ]]; then
-          printf '2\n'
-        elif [[ "$sql" == *"FROM conexao"* ]]; then
-          printf '1\n'
-        elif [[ "$sql" == *"FROM denuncia"* ]]; then
-          printf '0\n'
+        if [[ " $* " == *" -c "* ]]; then
+          printf '142;4;2;1;0\n'
+          exit 0
         fi
+        cat >/dev/null
+        printf 'PGDMP_MOCK_DUMP_DATA\n'
+        if [[ -n "${MOCK_PG_DUMP_FALHA:-}" ]]; then
+          exit 3
+        fi
+        printf 'manifesto;142;4;2;1;0\n' >&2
         ;;
     esac
     ;;
@@ -326,32 +403,25 @@ mkdir -p "$dest"
 case "$sub" in
   backup)
     tag=""
-    do_stdin=0
-    stdin_name=""
     args=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --quiet) shift ;;
         --tag) tag="$2"; shift 2 ;;
-        --stdin) do_stdin=1; shift ;;
-        --stdin-filename) stdin_name="$2"; shift 2 ;;
         -*) printf 'unknown flag: %s\n' "$1" >&2; exit 1 ;;
         *) args+=("$1"); shift ;;
       esac
     done
     mkdir -p "${dest}/${tag}"
-    if [[ "$do_stdin" -eq 1 ]]; then
-      cat > "${dest}/${tag}/${stdin_name}"
-    else
-      for p in "${args[@]}"; do
-        if [[ -d "$p" ]]; then
-          mkdir -p "${dest}/${tag}/${p#/}"
-          cp -R "${p}/." "${dest}/${tag}/${p#/}/"
-        elif [[ -f "$p" ]]; then
-          cp "$p" "${dest}/${tag}/$(basename "$p")"
-        fi
-      done
-    fi
+    printf 'backup\n' >> "${dest}/backup.args"
+    for p in "${args[@]}"; do
+      if [[ -d "$p" ]]; then
+        mkdir -p "${dest}/${tag}/${p#/}"
+        cp -R "${p}/." "${dest}/${tag}/${p#/}/"
+      elif [[ -f "$p" ]]; then
+        cp "$p" "${dest}/${tag}/$(basename "$p")"
+      fi
+    done
     ;;
   forget)
     printf '%s\n' "$*" >> "${dest}/forget.args"
@@ -379,6 +449,7 @@ EOF
   chmod +x "${mock_bin}/docker" "${mock_bin}/restic"
 
   export MOCK_RESTIC_STORE="$store_dir"
+  export MOCK_DOCKER_LOG="${WORKDIR}/mock-docker.log"
   export RESTIC_PASSWORD="duora-mock-restic-senha"
 
   : > "$registro"
@@ -403,8 +474,12 @@ EOF
       echo "backup.sh deveria agrupar a retenção por host e tags" >&2
       exit 1
     fi
-    if ! grep -q -- '--tag duora-db --tag duora-arquivos' "$args_forget"; then
+    if ! grep -q -- '--tag duora ' "$args_forget"; then
       echo "backup.sh deveria expirar só os snapshots do Duora" >&2
+      exit 1
+    fi
+    if [[ "$(grep -c . "${args_forget%/*}/backup.args")" -ne 1 ]]; then
+      echo "backup.sh deveria criar um snapshot por execução" >&2
       exit 1
     fi
   done
@@ -423,10 +498,22 @@ EOF
   fi
   local key_falha
   key_falha=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])' "$repo_falha")
-  if [[ -e "${store_dir}/${key_falha}/duora-db/duora.dump" ]]; then
+  if [[ -e "${store_dir}/${key_falha}/duora/duora.dump" ]]; then
     echo "backup.sh gravou snapshot de um dump incompleto" >&2
     exit 1
   fi
+
+  local repo_sem_imagens="${WORKDIR}/repo-sem-imagens"
+  if PATH="${mock_bin}:${PATH}" \
+    DUORA_PG_CONTAINER="mock-pg-prod" \
+    DUORA_IMAGENS_DIR="${WORKDIR}/nao-existe" \
+    RESTIC_REPOSITORY="$repo_sem_imagens" \
+    DUORA_BACKUP_LOG="$backup_log" \
+    "$BACKUP_SH" 2>/dev/null; then
+    echo "backup.sh deveria falhar sem o diretório das imagens" >&2
+    exit 1
+  fi
+  grep -q ' fail diretório das imagens ausente' "$backup_log"
 
   local drill_json
   drill_json=$(PATH="${mock_bin}:${PATH}" \
@@ -446,10 +533,33 @@ assert d["contagens"] == {"conta": 4, "encontro": 2, "conexao": 1, "denuncia": 0
 assert d["imagens_verificadas"] == 2, d
 PY
 
+  # O volume anônimo do Postgres descartável guarda uma cópia dos dados das pessoas.
+  if ! grep -q '^rm .*-v' "$MOCK_DOCKER_LOG"; then
+    echo "drill.sh deveria apagar o volume do Postgres descartável" >&2
+    exit 1
+  fi
+
+  # O servidor temporário da inicialização da imagem só atende por socket.
+  local sem_espera="${WORKDIR}/sem-espera"
+  mkdir -p "$sem_espera"
+  printf '#!/bin/sh\n' > "${sem_espera}/sleep"
+  chmod +x "${sem_espera}/sleep"
+  : > "$MOCK_DOCKER_LOG"
+  if PATH="${sem_espera}:${mock_bin}:${PATH}" MOCK_PG_SO_SOCKET=1 \
+    DUORA_IMAGENS_DIR="$imagens_dir" RESTIC_REPOSITORY="$repo_local" \
+    "$DRILL_SH" 2>/dev/null; then
+    echo "drill.sh deveria esperar o Postgres atender por TCP" >&2
+    exit 1
+  fi
+  if grep -q '^pg_restore' "$MOCK_DOCKER_LOG"; then
+    echo "drill.sh restaurou no servidor temporário da inicialização" >&2
+    exit 1
+  fi
+
   # Injeção de falha 1: dump vazio no snapshot -> drill deve falhar e enviar /fail
   local key_local
   key_local=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])' "$repo_local")
-  : > "${store_dir}/${key_local}/duora-db/duora.dump"
+  : > "${store_dir}/${key_local}/duora/duora.dump"
   : > "$registro"
   if PATH="${mock_bin}:${PATH}" DUORA_IMAGENS_DIR="$imagens_dir" \
     RESTIC_REPOSITORY="$repo_local" DUORA_HEARTBEAT_URL="$hb_url" \
@@ -462,7 +572,7 @@ PY
   # Injeção de falha 2: imagem adulterada no snapshot externo -> drill deve falhar
   local key_ext
   key_ext=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])' "$repo_ext")
-  printf 'ADULTERADA' > "${store_dir}/${key_ext}/duora-arquivos/${imagens_dir#/}/perfil/foto1.webp"
+  printf 'ADULTERADA' > "${store_dir}/${key_ext}/duora/${imagens_dir#/}/perfil/foto1.webp"
   if PATH="${mock_bin}:${PATH}" DUORA_IMAGENS_DIR="$imagens_dir" \
     RESTIC_REPOSITORY="$repo_local" RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
     DUORA_HEARTBEAT_URL="$hb_url" "$DRILL_SH" --repositorio externo 2>/dev/null; then
@@ -470,7 +580,7 @@ PY
     exit 1
   fi
 
-  echo "testar-backup-drill.sh: [fallback sem restic] sintaxe, validação de env, manifesto e mocks de backup/drill passaram"
+  echo "testar-backup-drill.sh: sintaxe, validação de env, manifesto e mocks de backup/drill passaram"
 }
 
 main() {
@@ -486,11 +596,13 @@ main() {
 
   validar_sintaxe_e_erros_env "$hb_url" "$registro_http" "$backup_log"
 
+  executar_com_mock "$hb_url" "$registro_http" "$backup_log"
   if command -v restic >/dev/null 2>&1 && command -v docker >/dev/null 2>&1; then
     executar_real_restic_docker "$hb_url" "$registro_http" "$backup_log"
   else
-    executar_fallback_mock "$hb_url" "$registro_http" "$backup_log"
+    echo "testar-backup-drill.sh: sem restic nesta máquina; a parte real ficou de fora"
   fi
+  echo "testar-backup-drill.sh: todos os cenários passaram"
 }
 
 main "$@"
