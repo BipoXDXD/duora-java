@@ -777,13 +777,7 @@ class ChamadasCompartilhadasTest {
     // antes da retomada: quem desliga pode ainda não ter visto a nova.
     JsonNode encerrada =
         atualizar(
-            jvms.a(),
-            chamadaId,
-            contas.ana(),
-            sessaoAna,
-            docAna,
-            neg,
-            AcaoDaChamada.ENCERRAR);
+            jvms.a(), chamadaId, contas.ana(), sessaoAna, docAna, neg, AcaoDaChamada.ENCERRAR);
     assertThat(encerrada.get("estado").asString()).isEqualTo("ENCERRADA");
     assertThat(jvms.jdbc().sql("select count(*) from ocupacao_voz").query(Long.class).single())
         .isZero();
