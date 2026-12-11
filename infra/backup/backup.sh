@@ -136,12 +136,15 @@ executar_backup_em_repo() {
     "${args_backup[@]}"
 
   # O manifesto fica num diretório temporário novo a cada execução; agrupando por caminho (o padrão
-  # do restic), cada snapshot seria um grupo próprio e nunca expiraria.
+  # do restic), cada snapshot seria um grupo próprio e nunca expiraria. O filtro por tag protege os
+  # snapshots de outros projetos, se o repositório for compartilhado.
   ULTIMO_ERRO="falha na retenção/prune do repositório"
   duora_log "INFO" "Aplicando política de retenção"
   RESTIC_REPOSITORY="$repo" restic forget \
     --quiet \
     --prune \
+    --tag duora-db \
+    --tag duora-arquivos \
     --group-by host,tags \
     --keep-hourly 8 \
     --keep-daily 14 \

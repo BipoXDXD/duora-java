@@ -10,16 +10,16 @@ A produção do Duora roda em VPS Ubuntu (`ssh stillon`) gerenciada pelo **Cooli
 
 ### IP real do visitante
 
-O Cloudflare fica na frente do Traefik, então o `X-Forwarded-For` só traz a borda do Cloudflare. O app lê o visitante de `CF-Connecting-IP` (`server.tomcat.remoteip.remote-ip-header`), usado nos limites por IP e em `registro_acesso`.
+O Cloudflare fica na frente do Traefik, então o `X-Forwarded-For` só traz a borda do Cloudflare. O app lê o visitante de `CF-Connecting-IP` (`server.tomcat.remoteip.remote-ip-header`), usado nos limites por IP (IPv6 agrupado por /64) e em `registro_acesso`.
 
-**Pré-requisito:** a rota do app no Traefik só pode aceitar os [IPs do Cloudflare](https://www.cloudflare.com/ips/) (middleware `ipallowlist` por label, só neste app). Sem isso, quem acessa a origem direto forja o cabeçalho e escolhe o próprio IP. Aplique a allowlist **antes** do deploy e revise a lista quando o Cloudflare mudar as faixas.
+**Pré-requisito:** a rota do app no Traefik só pode aceitar os [IPs do Cloudflare](https://www.cloudflare.com/ips/) (middleware `ipallowlist` por label, só neste app). Sem isso, quem acessa a origem direto forja o cabeçalho e escolhe o próprio IP. Contêineres na mesma rede Docker do app também são aceitos como proxy, então mantenha nela só o que for confiável. Aplique a allowlist **antes** do deploy e revise a lista quando o Cloudflare mudar as faixas.
 
 A porta gravada em `registro_acesso` continua sendo a da conexão do Traefik com o app, não a do visitante.
 
 ## Backup cifrado (Restic) e Drill
 
 Scripts em `infra/backup/`:
-- `backup.sh`: gera `manifesto.json` (última versão aplicada em `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`), grava o `pg_dump -Fc` num diretório temporário `0700` e o envia com `restic backup --stdin --stdin-filename duora.dump` (compatível com o restic 0.16.4 do Ubuntu 24.04), salva `DUORA_IMAGENS_DIR` + `manifesto.json`, replica para `RESTIC_REPOSITORY_EXTERNO` se definido e aplica retenção `--group-by host,tags --keep-hourly 8 --keep-daily 14 --keep-weekly 8`.
+- `backup.sh`: gera `manifesto.json` (última versão aplicada em `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`), grava o `pg_dump -Fc` num diretório temporário `0700` e o envia com `restic backup --stdin --stdin-filename duora.dump` (compatível com o restic 0.16.4 do Ubuntu 24.04), salva `DUORA_IMAGENS_DIR` + `manifesto.json`, replica para `RESTIC_REPOSITORY_EXTERNO` se definido e aplica retenção só das tags do Duora `--group-by host,tags --keep-hourly 8 --keep-daily 14 --keep-weekly 8`.
 - `drill.sh [--repositorio local|externo]`: restaura o último snapshot em diretório temporário, sobe `postgres:18` descartável com `--network none`, executa `pg_restore --exit-on-error`, confere `manifesto.json` e integridade (`restic check --read-data-subset=5%`), emite JSON `{"ok":true,...}` e limpa tudo no `trap EXIT`.
 
 Variáveis principais:

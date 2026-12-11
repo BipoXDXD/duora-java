@@ -138,6 +138,7 @@ import collections, json, sys
 horas = collections.defaultdict(list)
 for snapshot in json.loads(sys.argv[1]):
     horas[snapshot["tags"][0]].append(snapshot["time"][:13])
+assert len(horas.pop("outro-projeto")) == 2, "a retenção apagou snapshots de outro projeto"
 assert set(horas) == {"duora-db", "duora-arquivos"}, dict(horas)
 for tag, lista in horas.items():
     assert len(lista) == len(set(lista)), f"snapshots de {tag} não expiram: {lista}"
@@ -191,6 +192,14 @@ SQL
   RESTIC_REPOSITORY="$repo_ext" restic init >/dev/null
 
   : > "$registro"
+  # O repositório pode ser compartilhado: snapshots alheios não entram na retenção do Duora.
+  local repo _copia
+  for repo in "$repo_local" "$repo_ext"; do
+    for _copia in 1 2; do
+      printf 'alheio' | RESTIC_REPOSITORY="$repo" restic backup --quiet --tag outro-projeto --stdin
+    done
+  done
+
   # Dois backups na mesma hora: a retenção por hora precisa expirar o primeiro de cada tag.
   local _rodada
   for _rodada in 1 2; do
@@ -389,6 +398,10 @@ EOF
   for args_forget in "$store_dir"/*/forget.args; do
     if ! grep -q -- '--group-by host,tags' "$args_forget"; then
       echo "backup.sh deveria agrupar a retenção por host e tags" >&2
+      exit 1
+    fi
+    if ! grep -q -- '--tag duora-db --tag duora-arquivos' "$args_forget"; then
+      echo "backup.sh deveria expirar só os snapshots do Duora" >&2
       exit 1
     fi
   done
