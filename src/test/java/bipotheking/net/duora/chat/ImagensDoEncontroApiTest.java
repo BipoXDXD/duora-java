@@ -532,6 +532,7 @@ class ImagensDoEncontroApiTest extends BancoDeTeste {
     TransactionTemplate tx = new TransactionTemplate(transacoes);
     tx.executeWithoutResult(status -> {
       jdbc.sql("set local enable_seqscan = off").update();
+      TabelaDeEncontrosCheia.preparar(jdbc, status);
       List<String> planoOculta =
           jdbc.sql(
                   """

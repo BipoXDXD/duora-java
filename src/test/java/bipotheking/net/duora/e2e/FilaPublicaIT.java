@@ -75,7 +75,7 @@ class FilaPublicaIT extends ContaE2eBase {
     EncontrarPagina bruno = entrar(participantes, "Bruno", SO_AMIZADE);
 
     ana.abrir(raiz()).entrarNaFilaPublica();
-    bruno.abrir(raiz()).entrarNaFilaPublica();
+    bruno.abrir(raiz()).entrarNaFilaComParEsperando();
 
     assertNoTerracoCom(ana, "Bruno");
     assertNoTerracoCom(bruno, "Ana");
@@ -111,7 +111,7 @@ class FilaPublicaIT extends ContaE2eBase {
     ana.page().context().setOffline(false);
     assertThat(ana.page().getByText("Conexão instável. Tentando reconectar…")).hasCount(0);
 
-    bruno.abrir(raiz()).entrarNaFilaPublica();
+    bruno.abrir(raiz()).entrarNaFilaComParEsperando();
 
     assertNoTerracoCom(ana, "Bruno");
     assertNoTerracoCom(bruno, "Ana");
