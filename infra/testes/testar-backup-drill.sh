@@ -129,19 +129,19 @@ validar_sintaxe_e_erros_env() {
   fi
 }
 
-exigir_um_snapshot_por_hora() {
+exigir_retencao_so_do_duora() {
   local repo="$1"
+  local rodadas="$2"
   local snapshots
   snapshots=$(RESTIC_REPOSITORY="$repo" restic snapshots --json)
-  python3 - "$snapshots" <<'PY'
+  python3 - "$snapshots" "$rodadas" <<'PY'
 import collections, json, sys
-horas = collections.defaultdict(list)
-for snapshot in json.loads(sys.argv[1]):
-    horas[snapshot["tags"][0]].append(snapshot["time"][:13])
-assert len(horas.pop("outro-projeto")) == 2, "a retenção apagou snapshots de outro projeto"
-assert set(horas) == {"duora-db", "duora-arquivos"}, dict(horas)
-for tag, lista in horas.items():
-    assert len(lista) == len(set(lista)), f"snapshots de {tag} não expiram: {lista}"
+rodadas = int(sys.argv[2])
+total = collections.Counter(s["tags"][0] for s in json.loads(sys.argv[1]))
+assert total.pop("outro-projeto") == rodadas, "a retenção apagou snapshots de outro projeto"
+assert set(total) == {"duora-db", "duora-arquivos"}, total
+for tag, quantidade in total.items():
+    assert quantidade < rodadas, f"snapshots de {tag} não expiram: {quantidade} de {rodadas}"
 PY
 }
 
@@ -193,16 +193,18 @@ SQL
 
   : > "$registro"
   # O repositório pode ser compartilhado: snapshots alheios não entram na retenção do Duora.
+  local rodadas=4
   local repo _copia
   for repo in "$repo_local" "$repo_ext"; do
-    for _copia in 1 2; do
+    for ((_copia = 0; _copia < rodadas; _copia++)); do
       printf 'alheio' | RESTIC_REPOSITORY="$repo" restic backup --quiet --tag outro-projeto --stdin
     done
   done
 
-  # Dois backups na mesma hora: a retenção por hora precisa expirar o primeiro de cada tag.
+  # O restic guarda o último de cada hora e também o mais antigo enquanto a cota não enche. Com
+  # quatro backups seguidos, ao menos um do meio expira, mesmo que a hora vire no caminho.
   local _rodada
-  for _rodada in 1 2; do
+  for ((_rodada = 0; _rodada < rodadas; _rodada++)); do
     DUORA_PG_CONTAINER="$PG_REAL_CID" \
       DUORA_PG_USER="duora" \
       DUORA_PG_DB="duora" \
@@ -213,8 +215,8 @@ SQL
       DUORA_HEARTBEAT_URL="$hb_url" \
       "$BACKUP_SH"
   done
-  exigir_um_snapshot_por_hora "$repo_local"
-  exigir_um_snapshot_por_hora "$repo_ext"
+  exigir_retencao_so_do_duora "$repo_local" "$rodadas"
+  exigir_retencao_so_do_duora "$repo_ext" "$rodadas"
 
   grep -q '^GET /hb/bkp/start$' "$registro"
   grep -q '^GET /hb/bkp$' "$registro"
