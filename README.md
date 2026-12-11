@@ -62,7 +62,7 @@ Docker Desktop aberto antes de rodar `./mvnw verify`, `./mvnw -Pe2e verify` ou
 
 A fundação TURN usa `coturn/coturn:4.19.2-r0` no profile Compose `voz`. O boot habitual
 continua subindo apenas o banco. O serviço publica 3478 TCP/UDP e 49160–49200 UDP somente no
-loopback; o adapter permanece desligado com `duora.turn.habilitado=false`.
+loopback; o adapter permanece desligado com `duora.turn.provedor=nenhum`.
 
 A base `infra/coturn/turnserver.conf` não contém segredo nem libera peers privados. A fixture de
 `CoturnTest` cria uma cópia privada e acrescenta somente os peers exatos do teste. Ela mantém o

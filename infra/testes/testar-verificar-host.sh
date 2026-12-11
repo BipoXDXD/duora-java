@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Testa infra/host/verificar-host.sh e infra/bin/montar-coturn com mocks no PATH e servidor HTTP local.
+# Testa infra/host/verificar-host.sh com mocks no PATH e servidor HTTP local.
 set -euo pipefail
 
 RAIZ=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 VERIFICAR="${RAIZ}/infra/host/verificar-host.sh"
-MONTAR_COTURN="${RAIZ}/infra/bin/montar-coturn"
 
 WORKDIR=""
 HTTP_PID=""
@@ -186,27 +185,6 @@ main() {
     exit 1
   fi
   grep -q 'backup' "$stderr_bkp"
-
-  # 7. montar-coturn gera arquivo 0600 endurecido e rejeita segredo curto
-  local coturn_out="${WORKDIR}/turnserver.conf"
-  local segredo_valido="segredo-coturn-muito-forte-com-mais-de-32-caracteres-123456"
-  DUORA_DOMINIO="meetduora.com" DUORA_TURN_SEGREDO="$segredo_valido" \
-    "$MONTAR_COTURN" --saida "$coturn_out" >/dev/null
-  local modo
-  modo=$(python3 -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode)))' "$coturn_out")
-  if [[ "$modo" != "0o600" ]]; then
-    echo "Permissão esperada 0o600, obtida: $modo" >&2
-    exit 1
-  fi
-  grep -q "realm=meetduora.com" "$coturn_out"
-  grep -q "static-auth-secret=${segredo_valido}" "$coturn_out"
-  grep -q "denied-peer-ip=100.64.0.0-100.127.255.255" "$coturn_out"
-
-  if DUORA_DOMINIO="meetduora.com" DUORA_TURN_SEGREDO="curto" \
-    "$MONTAR_COTURN" --saida "$coturn_out" 2>/dev/null; then
-    echo "montar-coturn aceitou segredo menor que 32 caracteres" >&2
-    exit 1
-  fi
 
   echo "testar-verificar-host.sh: todos os cenários passaram"
 }

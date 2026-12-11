@@ -1,6 +1,6 @@
 # Infraestrutura e Operação (meetduora.com)
 
-A produção do Duora roda em VPS Ubuntu (`ssh stillon`) gerenciada pelo **Coolify** com PostgreSQL 18.7 e volume persistente de imagens, mais **Coturn** público para chamadas de voz WebRTC.
+A produção do Duora roda em VPS Ubuntu (`ssh stillon`) gerenciada pelo **Coolify** com PostgreSQL 18.7 e volume persistente de imagens. O áudio das chamadas de voz passa pelo Cloudflare.
 
 ## Arquitetura no Coolify (`meetduora.com`)
 
@@ -58,22 +58,14 @@ Ele confere o acesso à VPS, pede o login no Cloudflare pelo navegador (CLI `cf`
 - Os valores valem a partir do próximo reinício do app. Para desligar a voz, apague os três `duora.turn.*` e reinicie.
 - `DUORA_SSH` (padrão `stillon`) e `DUORA_CF` (padrão `npx --yes cf@1.1.0`) trocam o servidor e a CLI.
 
-## TURN público (Coturn)
+## Voz (Cloudflare Realtime TURN)
 
-- Modelo endurecido: `infra/coturn/turnserver.prod.conf.modelo` (`3478`, `5349` TLS, `use-auth-secret`, quotas `12/300`, bloqueio de todas as faixas privadas/loopback/link-local/CGNAT e IPv6 privadas).
-- Geração segura (`0600`):
-  ```bash
-  DUORA_DOMINIO=meetduora.com DUORA_TURN_SEGREDO="$(openssl rand -hex 32)" \
-    infra/bin/montar-coturn --saida /opt/duora/coturn/turnserver.conf
-  ```
-- O segredo compartilhado é entregue ao app via configtree (`DUORA_TURN_SEGREDOS_DIR`, arquivo `duora.turn.segredo`), nunca em argumentos de linha de comando.
+Todo o áudio das chamadas passa pelo Cloudflare: a VPS não roda Coturn nem abre porta para voz. O app pede credenciais de curta duração com a chave TURN de `/run/segredos`; sem ela, sobe com a voz fora do ar. O Coturn de `compose.yaml` e `infra/coturn/turnserver.conf` é só para desenvolvimento e testes.
 
 ## Firewall (UFW)
 
 Portas públicas exigidas:
 - `22/tcp` (limitado) — administração SSH (`stillon`)
 - `80/tcp`, `443/tcp`, `443/udp` — HTTP/HTTPS/HTTP3 (Coolify/Traefik)
-- `3478/tcp`, `3478/udp`, `5349/tcp` — Coturn STUN/TURN/TURNS
-- `49160:49359/udp` — portas de relay WebRTC do Coturn
 
-> Portas publicadas diretamente pelo Docker contornam a cadeia `INPUT` do UFW; mantenha o PostgreSQL apenas na rede interna e o Coturn em rede host filtrado pelo UFW.
+> Portas publicadas diretamente pelo Docker contornam a cadeia `INPUT` do UFW; mantenha o PostgreSQL apenas na rede interna.
