@@ -1,5 +1,5 @@
 ---
-versao: 2026-12-07
+versao: 2026-12-11
 ---
 
 # Política de privacidade
@@ -81,7 +81,7 @@ Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes
 
 - **Clipe de voz:** o aparelho mantém apenas os últimos 60 segundos do áudio recebido em RAM e só envia o trecho com denúncia e consentimento marcado (até 10 minutos). O áudio fica em área restrita à moderação (sem acesso a participantes) por até 30 dias depois de resolvida a denúncia.
 - **Evidência de denúncia:** mensagens, contexto e fotos denunciadas são copiadas para análise restrita e removidas até 30 dias depois de resolvida a denúncia.
-- **Abuso infantil:** material suspeito de exploração ou abuso infantil é isolado imediatamente e preservado apenas até confirmação e reporte às autoridades competentes, sendo apagado logo após o protocolo.
+- **Abuso infantil:** material suspeito de exploração ou abuso infantil, identificado por denúncia ou pela revisão humana, é isolado imediatamente e preservado apenas até confirmação e reporte às autoridades competentes, sendo apagado logo após o protocolo.
 
 ## Registros de acesso e limites
 
@@ -89,7 +89,7 @@ Por obrigação legal (Marco Civil da Internet), IP, porta e horário de login/r
 
 ## Fornecedores e transferência internacional
 
-- **Cloudflare:** atua como proxy de todo o tráfego para proteção de rede, aplica o **Cloudflare Turnstile** contra robôs e executa varredura automática contra listas de abuso infantil conhecidas (`CSAM Scanning Tool`), podendo tratar sinais fora do Brasil.
+- **Cloudflare:** atua como proxy de todo o tráfego para proteção de rede e aplica o **Cloudflare Turnstile** contra robôs, podendo tratar sinais fora do Brasil.
 - **Resend:** envia e-mails sem rastrear abertura ou clique, nos Estados Unidos.
 - **Hostinger:** hospeda o Duora em servidor contratado.
 - **Amazon Web Services:** verifica idade e analisa fotos nos Estados Unidos.

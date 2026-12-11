@@ -61,12 +61,16 @@ class AvisoDeMudancaLegalTest {
                   "https://meetduora.com/privacidade",
                   "https://meetduora.com/seguranca",
                   "60 segundos",
-                  "3 dias úteis");
+                  "abuso infantil",
+                  "3 dias úteis")
+              .doesNotContain("CSAM Scanning Tool");
           assertThat(registro.mensagem().html())
               .contains(
                   "href=\"https://meetduora.com/termos\"",
                   "href=\"https://meetduora.com/privacidade\"",
-                  "href=\"https://meetduora.com/seguranca\"");
+                  "href=\"https://meetduora.com/seguranca\"",
+                  "abuso infantil")
+              .doesNotContain("CSAM Scanning Tool");
         });
   }
 

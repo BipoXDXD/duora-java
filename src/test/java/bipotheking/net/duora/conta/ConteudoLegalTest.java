@@ -51,7 +51,7 @@ class ConteudoLegalTest {
 
   @Test
   void privacidadeTrazOObrigatorio() {
-    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-07");
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-11");
     assertThat(texto(DocumentoLegal.PRIVACIDADE))
         .contains(
             "cerca de 5 km",
@@ -59,7 +59,6 @@ class ConteudoLegalTest {
             "Resend",
             "Cloudflare",
             "proxy",
-            "CSAM Scanning Tool",
             "Cloudflare Turnstile",
             "Excluir conta",
             "selfie",
@@ -121,6 +120,19 @@ class ConteudoLegalTest {
             "usamos idade, intenções, ajustes de busca, dados de namoro (com seu consentimento) e"
                 + " a área de cerca de 5 km para achar alguém compatível. Nada disso é copiado para"
                 + " a fila.");
+  }
+
+  /**
+   * O Cloudflare só varre o que passa pelo cache dele, e as fotos saem {@code private}: a política
+   * não pode prometer essa varredura. A análise automática das fotos também não reconhece abuso
+   * infantil; quem identifica é gente.
+   */
+  @Test
+  void privacidadeNaoPrometeVarreduraDeAbusoInfantilNoCloudflare() {
+    assertThat(texto(DocumentoLegal.PRIVACIDADE))
+        .contains("identificado por denúncia ou pela revisão humana")
+        .doesNotContainIgnoringCase("csam")
+        .doesNotContainIgnoringCase("varredura");
   }
 
   /** A conferência do documento saiu da Didit (ADR 0007): a política não pode citá-la. */

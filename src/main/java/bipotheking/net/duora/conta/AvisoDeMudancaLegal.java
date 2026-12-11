@@ -91,7 +91,7 @@ public class AvisoDeMudancaLegal {
         - Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;
         - Aviso com motivo da regra e pedido único de recurso em caso de banimento;
         - Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);
-        - Proteção contra abuso infantil (Cloudflare proxy / CSAM Scanning Tool e preservação isolada para reporte às autoridades);
+        - Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);
         - Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.
 
         Leia os documentos atualizados:
@@ -109,7 +109,7 @@ public class AvisoDeMudancaLegal {
           <li>Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;</li>
           <li>Aviso com motivo da regra e pedido único de recurso em caso de banimento;</li>
           <li>Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);</li>
-          <li>Proteção contra abuso infantil (Cloudflare proxy / CSAM Scanning Tool e preservação isolada para reporte às autoridades);</li>
+          <li>Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);</li>
           <li>Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.</li>
         </ul>
         <p>Leia os documentos atualizados:</p>
