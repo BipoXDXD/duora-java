@@ -1,0 +1,10 @@
+[Unit]
+Description=Teste semanal de restauração do backup do Duora
+
+# Sem Persistent: depois de um reinício, rodaria antes do backup atrasado e reprovaria à toa.
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 America/Sao_Paulo
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

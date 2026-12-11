@@ -10,6 +10,7 @@ RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/var/backups/duora/restic}"
 RESTIC_REPOSITORY_EXTERNO="${RESTIC_REPOSITORY_EXTERNO:-}"
 DUORA_IMAGENS_DIR="${DUORA_IMAGENS_DIR:-/var/lib/duora/imagens}"
 DUORA_DRILL_IMAGEM_PG="${DUORA_DRILL_IMAGEM_PG:-postgres:18}"
+DUORA_DRILL_IDADE_MAXIMA_HORAS="${DUORA_DRILL_IDADE_MAXIMA_HORAS:-8}"
 DUORA_HEARTBEAT_URL="${DUORA_DRILL_HEARTBEAT_URL:-${DUORA_HEARTBEAT_URL:-}}"
 
 REPOSITORIO_ALVO="local"
@@ -46,28 +47,29 @@ done
 cleanup() {
   local status=$?
   if [[ -n "$PG_CONTAINER_ID" ]]; then
-    docker rm -f "$PG_CONTAINER_ID" >/dev/null 2>&1 || true
+    docker rm -f -v "$PG_CONTAINER_ID" >/dev/null 2>&1 || true
   fi
   if [[ -n "$WORKDIR" && -d "$WORKDIR" ]]; then
     rm -rf "$WORKDIR"
   fi
   if [[ "$status" -ne 0 || "$DRILL_OK" -ne 1 ]]; then
+    duora_log "ERRO" "$MOTIVO_FALHA"
     duora_ping_heartbeat "$DUORA_HEARTBEAT_URL" "/fail" "$MOTIVO_FALHA"
   fi
 }
 trap cleanup EXIT
 
-aguardar_postgres() {
-  local cid="$1"
-  local tentativa=0
-  while [[ "$tentativa" -lt 60 ]]; do
-    if docker exec "$cid" pg_isready -U duora -d duora >/dev/null 2>&1; then
-      return 0
-    fi
-    tentativa=$((tentativa + 1))
-    sleep 1
-  done
-  return 1
+idade_do_manifesto_em_minutos() {
+  python3 - "$1" <<'PY'
+import datetime
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    gerado_em = json.load(fh)["gerado_em"]
+quando = datetime.datetime.strptime(gerado_em, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+print(int((datetime.datetime.now(datetime.timezone.utc) - quando).total_seconds() // 60))
+PY
 }
 
 main() {
@@ -87,14 +89,12 @@ main() {
     externo)
       if [[ -z "$RESTIC_REPOSITORY_EXTERNO" ]]; then
         MOTIVO_FALHA="RESTIC_REPOSITORY_EXTERNO não definido"
-        duora_log "ERRO" "$MOTIVO_FALHA"
         exit 1
       fi
       repo_url="$RESTIC_REPOSITORY_EXTERNO"
       ;;
     *)
       MOTIVO_FALHA="repositório inválido: $REPOSITORIO_ALVO"
-      duora_log "ERRO" "$MOTIVO_FALHA"
       exit 2
       ;;
   esac
@@ -103,43 +103,45 @@ main() {
 
   WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/duora-drill.XXXXXX")
   chmod 700 "$WORKDIR"
-  local restore_db="${WORKDIR}/db"
-  local restore_arq="${WORKDIR}/arquivos"
-  mkdir -p "$restore_db" "$restore_arq"
+  local restaurado="${WORKDIR}/restaurado"
+  mkdir -p "$restaurado"
 
   # O stdout é só o JSON do resultado; o restic 0.16 escreve nele mesmo com --quiet.
-  MOTIVO_FALHA="falha ao restaurar snapshot duora-db"
-  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-db --target "$restore_db" >&2
+  MOTIVO_FALHA="falha ao restaurar o snapshot"
+  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora --target "$restaurado" >&2
 
   local dump_file
-  dump_file=$(find "$restore_db" -type f -name 'duora.dump' | head -n 1 || true)
+  dump_file=$(find "$restaurado" -type f -name 'duora.dump' | head -n 1 || true)
   if [[ -z "$dump_file" || ! -s "$dump_file" ]]; then
     MOTIVO_FALHA="duora.dump ausente ou vazio no snapshot"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
-  MOTIVO_FALHA="falha ao restaurar snapshot duora-arquivos"
-  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-arquivos --target "$restore_arq" >&2
-
   local manifesto_file
-  manifesto_file=$(find "$restore_arq" -type f -name 'manifesto.json' | head -n 1 || true)
+  manifesto_file=$(find "$restaurado" -type f -name 'manifesto.json' | head -n 1 || true)
   if [[ -z "$manifesto_file" || ! -s "$manifesto_file" ]]; then
     MOTIVO_FALHA="manifesto.json ausente no snapshot"
-    duora_log "ERRO" "$MOTIVO_FALHA"
+    exit 1
+  fi
+
+  # Um timer de backup parado não falha sozinho: é a idade da última cópia que o denuncia.
+  MOTIVO_FALHA="manifesto.json sem data válida"
+  local idade_min
+  idade_min=$(idade_do_manifesto_em_minutos "$manifesto_file")
+  if [[ "$idade_min" -gt $((DUORA_DRILL_IDADE_MAXIMA_HORAS * 60)) ]]; then
+    MOTIVO_FALHA="backup mais novo tem $((idade_min / 60)) h (máximo ${DUORA_DRILL_IDADE_MAXIMA_HORAS} h)"
     exit 1
   fi
 
   MOTIVO_FALHA="falha ao subir container Postgres descartável"
-  PG_CONTAINER_ID=$(docker run -d --network none \
+  PG_CONTAINER_ID=$(docker run -d --rm --network none --memory 512m --cpus 1 \
     -e POSTGRES_USER=duora \
     -e POSTGRES_DB=duora \
     -e POSTGRES_HOST_AUTH_METHOD=trust \
     "$DUORA_DRILL_IMAGEM_PG")
 
-  if ! aguardar_postgres "$PG_CONTAINER_ID"; then
+  if ! duora_aguardar_postgres "$PG_CONTAINER_ID" duora duora; then
     MOTIVO_FALHA="Postgres descartável não ficou pronto"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
@@ -148,18 +150,13 @@ main() {
     --no-owner --no-acl --exit-on-error -U duora -d duora < "$dump_file"
 
   MOTIVO_FALHA="falha ao consultar banco restaurado"
-  local atual_flyway atual_conta atual_encontro atual_conexao atual_denuncia
-  atual_flyway=$(duora_consultar_psql "$PG_CONTAINER_ID" "duora" "duora" \
-    "SELECT COALESCE((SELECT version FROM flyway_schema_history WHERE success = true ORDER BY installed_rank DESC LIMIT 1), '');" \
-    | tr -d '[:space:]')
-  atual_conta=$(duora_consultar_psql "$PG_CONTAINER_ID" "duora" "duora" "SELECT COUNT(*) FROM conta;" | tr -d '[:space:]')
-  atual_encontro=$(duora_consultar_psql "$PG_CONTAINER_ID" "duora" "duora" "SELECT COUNT(*) FROM encontro;" | tr -d '[:space:]')
-  atual_conexao=$(duora_consultar_psql "$PG_CONTAINER_ID" "duora" "duora" "SELECT COUNT(*) FROM conexao;" | tr -d '[:space:]')
-  atual_denuncia=$(duora_consultar_psql "$PG_CONTAINER_ID" "duora" "duora" "SELECT COUNT(*) FROM denuncia;" | tr -d '[:space:]')
+  local resumo atual_flyway atual_conta atual_encontro atual_conexao atual_denuncia
+  resumo=$(duora_resumir_banco "$PG_CONTAINER_ID" duora duora)
+  IFS=';' read -r atual_flyway atual_conta atual_encontro atual_conexao atual_denuncia <<<"$resumo"
 
   MOTIVO_FALHA="divergência entre manifesto.json e dados restaurados"
   local imagens_verificadas
-  imagens_verificadas=$(python3 - "$manifesto_file" "$restore_arq" "$DUORA_IMAGENS_DIR" \
+  imagens_verificadas=$(python3 - "$manifesto_file" "$restaurado" "$DUORA_IMAGENS_DIR" \
     "$atual_flyway" "$atual_conta" "$atual_encontro" "$atual_conexao" "$atual_denuncia" <<'PY'
 import hashlib
 import json
@@ -168,7 +165,7 @@ import sys
 
 (
     manifesto_path,
-    restore_arq,
+    restaurado,
     imagens_dir,
     atual_flyway,
     atual_conta,
@@ -194,7 +191,7 @@ for tabela, valor in atuais.items():
     if int(esperado.get(tabela, -1)) != valor:
         raise SystemExit(f"contagem divergente em {tabela}: esperado={esperado.get(tabela)} atual={valor}")
 
-base_imagens = os.path.join(restore_arq, imagens_dir.lstrip("/"))
+base_imagens = os.path.join(restaurado, imagens_dir.lstrip("/"))
 verificadas = 0
 for item in manifesto.get("imagens", []):
     rel = item["caminho"]
@@ -203,7 +200,7 @@ for item in manifesto.get("imagens", []):
     if not os.path.isfile(candidato):
         # Fallback caso o caminho restaurado tenha sido normalizado pelo SO/restic
         achado = None
-        for raiz, _, arquivos in os.walk(restore_arq):
+        for raiz, _, arquivos in os.walk(restaurado):
             pos = os.path.join(raiz, rel)
             if os.path.isfile(pos):
                 achado = pos

@@ -66,12 +66,70 @@ duora_validar_credenciais_restic() {
   fi
 }
 
-duora_consultar_psql() {
+duora_aguardar_postgres() {
   local container="$1"
   local usuario="$2"
   local banco="$3"
-  local sql="$4"
-  docker exec -i "$container" psql -U "$usuario" -d "$banco" -t -A -v ON_ERROR_STOP=1 -c "$sql"
+  local tentativa
+  for ((tentativa = 0; tentativa < 60; tentativa++)); do
+    # Por TCP: o servidor temporário da inicialização da imagem só atende por socket.
+    if docker exec "$container" pg_isready -h 127.0.0.1 -U "$usuario" -d "$banco" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+DUORA_SQL_RESUMO="SELECT concat_ws(';',
+  coalesce((SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1), ''),
+  (SELECT count(*) FROM conta),
+  (SELECT count(*) FROM encontro),
+  (SELECT count(*) FROM conexao),
+  (SELECT count(*) FROM denuncia)) AS resumo"
+
+# Imprime flyway;conta;encontro;conexao;denuncia.
+duora_resumir_banco() {
+  local container="$1"
+  local usuario="$2"
+  local banco="$3"
+  docker exec -i "$container" psql -X -qAt -v ON_ERROR_STOP=1 -U "$usuario" -d "$banco" -c "$DUORA_SQL_RESUMO"
+}
+
+# Grava o dump em arquivo_dump e imprime o mesmo resumo de duora_resumir_banco. O pg_dump lê o
+# snapshot exportado pela transação que contou: escrita no meio do backup não desencontra os dois.
+duora_exportar_banco() {
+  local container="$1"
+  local usuario="$2"
+  local banco="$3"
+  local arquivo_dump="$4"
+  local avisos="${arquivo_dump}.avisos"
+  local status=0
+  # O stdout é o dump, então o resumo sai pelo stderr, e só depois de tudo dar certo. O \! não
+  # respeita ON_ERROR_STOP nem interpola variáveis: daí o \if e os \setenv.
+  docker exec -i "$container" psql -X -qAt -v ON_ERROR_STOP=1 -U "$usuario" -d "$banco" \
+    > "$arquivo_dump" 2> "$avisos" <<SQL || status=$?
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT pg_export_snapshot() AS snapshot \gset
+${DUORA_SQL_RESUMO} \gset
+\setenv PGUSER :USER
+\setenv PGDATABASE :DBNAME
+\setenv DUORA_SNAPSHOT :snapshot
+\! pg_dump -Fc --snapshot="\$DUORA_SNAPSHOT"
+\if :SHELL_ERROR
+DO 'BEGIN RAISE EXCEPTION ''pg_dump falhou''; END';
+\endif
+COMMIT;
+\warn manifesto;:resumo
+SQL
+  local resumo
+  resumo=$(sed -n 's/^manifesto;//p' "$avisos")
+  sed '/^manifesto;/d' "$avisos" >&2
+  rm -f "$avisos"
+  if [[ "$status" -ne 0 || -z "$resumo" ]]; then
+    return 1
+  fi
+  printf '%s\n' "$resumo"
 }
 
 duora_json_escape() {
