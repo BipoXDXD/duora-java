@@ -85,7 +85,7 @@ Em falha, sai com código `!= 0` e envia razão para `${DUORA_HEARTBEAT_URL}/fai
 
 ## Segredos de produção
 
-O app lê `/run/segredos` (um valor por arquivo), que é o diretório `/etc/duora/segredos` da VPS montado só para leitura: `0750 root:10001`, arquivos `0640`.
+O app lê `/run/segredos` (um valor por arquivo), que é o diretório `/etc/duora/segredos` da VPS montado pelo Coolify (Persistent Storage > Directories). O app só lê, pela permissão: `0750 root:10001`, arquivos `0640`.
 
 Um comando prepara tudo, no Mac do dono:
 
