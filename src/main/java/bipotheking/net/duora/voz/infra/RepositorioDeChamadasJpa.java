@@ -228,7 +228,9 @@ class RepositorioDeChamadasJpa implements RepositorioDeChamadas {
     if (!atual.participantes().contem(conta) || RegrasDeChamada.expirada(atual, agora)) {
       throw Recusa.CHAMADA_INEXISTENTE.erro();
     }
-    if (atual.negociacao() != negociacao) {
+    // Quem desliga no meio de uma retomada ainda não viu a negociação nova, e o pedido vale assim
+    // mesmo.
+    if (acao != AcaoDaChamada.ENCERRAR && atual.negociacao() != negociacao) {
       throw Recusa.CHAMADA_INEXISTENTE.erro();
     }
 

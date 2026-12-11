@@ -43,12 +43,14 @@ jobs:
             sudo apt-get install -y --no-install-recommends shellcheck
           fi
           shopt -s globstar nullglob
-          arquivos=(infra/**/*.sh infra/bin/montar-coturn)
+          arquivos=(infra/**/*.sh infra/bin/*)
           if [ ${#arquivos[@]} -eq 0 ]; then
             echo "Nenhum script encontrado em infra/" >&2
             exit 1
           fi
           shellcheck -S style "${arquivos[@]}"
+      - name: Testar a preparação dos segredos de produção
+        run: infra/testes/testar-preparar-segredos.sh
 
   backup:
     name: Backup e restauração (restic 0.16 e PostgreSQL 18)

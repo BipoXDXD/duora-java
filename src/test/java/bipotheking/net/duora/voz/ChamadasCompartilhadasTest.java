@@ -773,16 +773,11 @@ class ChamadasCompartilhadasTest {
     assertThat(Instant.parse(ocAna.get("venceEm").asString())).isEqualTo(T0.plusSeconds(37));
     assertThat(Instant.parse(ocBia.get("venceEm").asString())).isEqualTo(venceBiaAntes);
 
-    // Encerrar remove ambas as ocupações e muda estado para ENCERRADA.
+    // Encerrar remove ambas as ocupações e muda estado para ENCERRADA, mesmo com a negociação de
+    // antes da retomada: quem desliga pode ainda não ter visto a nova.
     JsonNode encerrada =
         atualizar(
-            jvms.a(),
-            chamadaId,
-            contas.ana(),
-            sessaoAna,
-            docAna,
-            retomada.get("negociacao").asLong(),
-            AcaoDaChamada.ENCERRAR);
+            jvms.a(), chamadaId, contas.ana(), sessaoAna, docAna, neg, AcaoDaChamada.ENCERRAR);
     assertThat(encerrada.get("estado").asString()).isEqualTo("ENCERRADA");
     assertThat(jvms.jdbc().sql("select count(*) from ocupacao_voz").query(Long.class).single())
         .isZero();

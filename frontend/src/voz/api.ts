@@ -99,7 +99,12 @@ function analisarServidorIce(valor: unknown): ServidorIce | null {
 }
 
 export function analisarCredenciaisTurn(dados: unknown): CredenciaisTurn | null {
-  if (!ehObjeto(dados) || !Array.isArray(dados.iceServers) || !ehInteiroNaoNegativo(dados.ttlSegundos)) {
+  if (
+    !ehObjeto(dados) ||
+    !Array.isArray(dados.iceServers) ||
+    !ehInteiroNaoNegativo(dados.ttlSegundos) ||
+    typeof dados.somenteRelay !== "boolean"
+  ) {
     return null;
   }
   const iceServers: ServidorIce[] = [];
@@ -108,7 +113,7 @@ export function analisarCredenciaisTurn(dados: unknown): CredenciaisTurn | null 
     if (servidor === null) return null;
     iceServers.push(servidor);
   }
-  return { iceServers, ttlSegundos: dados.ttlSegundos };
+  return { iceServers, ttlSegundos: dados.ttlSegundos, somenteRelay: dados.somenteRelay };
 }
 
 export function analisarReferenciaDaChamada(dados: unknown): ReferenciaDaChamada | null {

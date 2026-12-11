@@ -66,7 +66,11 @@ class CoturnTest {
       CredenciaisTurn emissor =
           new CoturnRestAdapter(
               new ConfiguracaoTurn(
-                  true, List.of("turn:127.0.0.1:3478?transport=udp"), turn.segredo));
+                  ConfiguracaoTurn.Provedor.COTURN,
+                  false,
+                  List.of("turn:127.0.0.1:3478?transport=udp"),
+                  turn.segredo,
+                  null));
       for (String transporte : List.of("udp", "tcp")) {
         Instant instanteDaFixture = Instant.now();
         IceServers valida = emissor.gerar(UUID.randomUUID(), UUID.randomUUID(), instanteDaFixture);

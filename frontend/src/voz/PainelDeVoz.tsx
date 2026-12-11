@@ -2,11 +2,13 @@ import type { ReactElement } from "react";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
 import { AvisoDoClipe } from "./clipe/AvisoDoClipe";
+import { EstadoDaVoz } from "./EstadoDaVoz";
 import type { ContextoDeVoz } from "./tipos";
 import {
   type EstadoChamadaDeVoz,
   TEXTO_MIC_DESLIGADO,
   TEXTO_VOZ_INDISPONIVEL,
+  TEXTO_VOZ_VOLTOU,
   useChamadaDeVoz,
 } from "./useChamadaDeVoz";
 
@@ -26,7 +28,11 @@ function PainelDeVozComEstado({
   apelidoDoOutro: string;
   voz: EstadoChamadaDeVoz;
 }): ReactElement {
-  const { visao } = voz;
+  const { visao, situacao, fim } = voz;
+  const participando = visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA";
+  const semVoz = situacao === "indisponivel" || situacao === "falhou";
+  const voltou = voz.aviso === TEXTO_VOZ_VOLTOU;
+  const microfoneInativo = situacao !== "conectada" && !voz.meuMicrofoneLigado;
 
   if (!voz.suportada) {
     return (
@@ -43,6 +49,28 @@ function PainelDeVozComEstado({
       aria-label="Voz"
       className="grid gap-(--e-3) rounded-(--raio) border border-ceu-600/60 bg-noite-900 p-(--e-3)"
     >
+      {(situacao !== null || fim !== null) && (
+        <div className="flex flex-wrap items-center gap-(--e-3)">
+          <EstadoDaVoz
+            situacao={situacao}
+            fim={fim}
+            mensagem={semVoz ? voz.erro : voltou && situacao === "conectada" ? voz.aviso : null}
+          />
+          {semVoz && participando && (
+            <button
+              type="button"
+              className={BOTAO_SECUNDARIO_SEM_MARGEM}
+              aria-disabled={voz.ocupado || undefined}
+              onClick={() => {
+                if (!voz.ocupado) void voz.tentarDeNovo();
+              }}
+            >
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
+
       {(visao === null || (visao.estado === "ATIVA" && visao.participacao === "AINDA_NAO_ENTROU")) && (
         <div className="flex flex-wrap items-center gap-(--e-3)">
           <button
@@ -105,26 +133,19 @@ function PainelDeVozComEstado({
           >
             Retomar aqui
           </button>
-          <button
-            type="button"
-            className={BOTAO_PERIGO}
-            onClick={() => {
-              void voz.encerrar();
-            }}
-          >
-            Encerrar
-          </button>
         </div>
       )}
 
-      {visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA" && (
+      {participando && (
         <>
           <div className="flex flex-wrap items-center gap-(--e-3)">
             <button
               type="button"
               className={BOTAO_SECUNDARIO_SEM_MARGEM}
               aria-pressed={voz.meuMicrofoneLigado}
+              aria-disabled={microfoneInativo || undefined}
               onClick={() => {
+                if (microfoneInativo) return;
                 void (voz.meuMicrofoneLigado ? voz.desligarMicrofone() : voz.ligarMicrofone());
               }}
             >
@@ -163,38 +184,22 @@ function PainelDeVozComEstado({
             </button>
           </div>
 
-          <p role="status" aria-live="polite" className={DICA}>
-            {voz.meuMicrofoneLigado ? "Seu microfone está ligado." : TEXTO_MIC_DESLIGADO}
-          </p>
+          <p className={DICA}>{voz.meuMicrofoneLigado ? "Seu microfone está ligado." : TEXTO_MIC_DESLIGADO}</p>
         </>
       )}
 
       <AvisoDoClipe />
 
-      {voz.aviso !== null && (
+      {voz.aviso !== null && !voltou && (
         <p role="status" aria-live="polite" className={DICA}>
           {voz.aviso}
         </p>
       )}
 
-      {voz.erro !== null && (
-        <div className="flex flex-wrap items-center gap-(--e-3)">
-          <p role="status" aria-live="polite" className="m-0 text-[0.875rem] text-coral">
-            {voz.erro}
-          </p>
-          {visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA" && (
-            <button
-              type="button"
-              className={BOTAO_SECUNDARIO_SEM_MARGEM}
-              aria-disabled={voz.ocupado || undefined}
-              onClick={() => {
-                if (!voz.ocupado) void voz.tentarDeNovo();
-              }}
-            >
-              Tentar de novo
-            </button>
-          )}
-        </div>
+      {voz.erro !== null && !semVoz && (
+        <p role="status" aria-live="polite" className="m-0 text-[0.875rem] text-coral">
+          {voz.erro}
+        </p>
       )}
     </section>
   );

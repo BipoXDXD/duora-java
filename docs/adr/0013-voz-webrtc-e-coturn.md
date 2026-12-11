@@ -48,6 +48,18 @@ O Duora precisava suportar chamadas de voz 1:1 opcionais tanto durante um **enco
 - O download administrativo (`GET /api/admin/denuncias/{id}/clipe`) passa por `ExigeSessao` (fail-closed em `/api/admin/**`) e `ExigeAdmin` (`Administradores`): lista `duora.admin.emails` normalizada por `Email.chaveDeBloqueio()` (lista vazia nega todos), bloqueio incondicional de `@teste.duora.invalid`, conta `ATIVA` e idade da sessão `< 12h` via `clock_timestamp()`.
 - `RetencaoDeClipesDeVoz` (`clipes-de-voz`) remove clipes em lotes de `1.000` **30 dias após `denuncia.resolvida_em`**, preservando denúncias pendentes mesmo após exclusão da conta.
 
+### 5. Emenda de 2026-12-11: em produção, só por relay do Cloudflare
+
+Quem conversa no Duora não se conhece, e a ligação direta mostra o IP de uma pessoa para a outra. Esta emenda substitui a seção 2 em produção; o Coturn fica para desenvolvimento e testes.
+
+- **Provedor por configuração:** `duora.turn.provedor` (`nenhum`, `coturn`, `cloudflare`) escolhe a implementação de `CredenciaisTurn`. Provedor sem os seus valores impede o boot, sem mostrar o valor.
+- **Cloudflare Realtime TURN em vez de Coturn na VPS:** o Coturn abriria portas numa máquina compartilhada e gastaria a banda dela. A credencial vale **4 horas**, para cobrir uma conversa longa sem renovação; a reconexão pede outra.
+- **`duora.turn.somente-relay=true` em produção**, garantido nos dois lados. O navegador usa `iceTransportPolicy: "relay"`, e o servidor só repassa candidato `relay` sem a origem (`SinalSemEndereco`): uma aba aberta antes do deploy ainda mandaria o IP.
+- **Falha fechada:** sem provedor ou com o Cloudflare fora, a API responde `503 VOZ_FORA_DO_AR` e nunca volta para a ligação direta. Se o Cloudflare Realtime cair, não há voz.
+- **Emissão fora da transação:** autorização e cota são confirmadas antes da chamada HTTP (3 s de conexão, 5 s de leitura, sem nova tentativa), para um serviço externo lento não segurar as travas das contas nem uma conexão do banco.
+- **Segredos por diretório montado:** `application-prod.properties` importa `optional:configtree:/run/segredos/`. O que estiver ali vence o ambiente; sem os arquivos, o app sobe e a voz fica fora do ar.
+- **Risco aceito:** a credencial pode ser usada fora da chamada enquanto vale. Contêm isso a cota de 20 por hora por conta e o cadastro fechado.
+
 ## Consequências
 
 - **Positivas:** estado e posse consistentes entre múltiplas JVMs sem afinidade; sinalização efêmera sem exposição de SDP em histórico durável; credenciais TURN sem PII; defesa em profundidade no download administrativo e na coleta de clipes.
@@ -61,5 +73,6 @@ O Duora precisava suportar chamadas de voz 1:1 opcionais tanto durante um **enco
 - [W3C Web Audio API — `AudioWorklet`](https://webaudio.github.io/web-audio-api/)
 - [WHATWG HTML — `HTMLMediaElement.play()` e `NotAllowedError`](https://html.spec.whatwg.org/multipage/media.html)
 - [W3C WebRTC Statistics (`selectedCandidatePairId`, `inbound-rtp`)](https://www.w3.org/TR/webrtc-stats/)
+- [Cloudflare Realtime TURN — geração de credenciais](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
 - [coturn — manual oficial `turnserver.1` (`use-auth-secret`, `static-auth-secret`)](https://github.com/coturn/coturn/blob/master/man/man1/turnserver.1)
 - [PostgreSQL 18 — *Date/Time Functions* (`clock_timestamp()`)](https://www.postgresql.org/docs/18/functions-datetime.html)

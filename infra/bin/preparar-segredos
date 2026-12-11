@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+# Prepara os segredos de produção da voz (Cloudflare) e do cadastro (Turnstile) e os grava no
+# servidor por SSH. Roda no Mac do dono, sem argumentos, e pode ser repetido. Nunca mostra um valor.
+# Compatível com o bash 3.2 do macOS.
+set -euo pipefail
+
+SERVIDOR="${DUORA_SSH:-stillon}"
+read -r -a CF <<< "${DUORA_CF:-npx --yes cf@1.1.0}"
+NOME_DA_CHAVE=duora-producao
+NOME_DO_WIDGET=Duora
+
+TRABALHO=""
+ENTROU=""
+CRIANDO_CHAVE=""
+CHAVE_SEM_USO=""
+CHAVE_DO_SITE=""
+SEGREDO_DO_SITE=""
+
+# Os comandos remotos não levam valores: o argumento do ssh aparece na lista de processos.
+read -r -d '' CONFERIR_NO_SERVIDOR <<'REMOTO' || true
+[ "$(id -u)" = 0 ] || exit 1
+d=/etc/duora/segredos
+for nome in provedor cloudflare.chave-id cloudflare.token; do
+  [ -s "$d/duora.turn.$nome" ] || exit 0
+done
+cat "$d/duora.turn.cloudflare.chave-id"
+REMOTO
+
+# O app ignora nomes com "..": ele só vê cada arquivo pronto, e só se a lista chegou até o "fim".
+# Se uma troca falha, o grupo inteiro sai, para nunca ficar um valor novo ao lado de um velho.
+read -r -d '' GRAVAR_NO_SERVIDOR <<'REMOTO' || true
+set -eu
+umask 077
+d=/etc/duora/segredos
+mkdir -p -m 0755 /etc/duora
+mkdir -p "$d"
+chown root:10001 "$d"
+chmod 0750 "$d"
+trap 'rm -f "$d"/..novo.*' EXIT
+rm -f "$d"/..novo.*
+ordem= inversa= completo=
+while read -r nome valor; do
+  if [ "$nome" = fim ]; then completo=1; break; fi
+  printf %s "$valor" > "$d/..novo.$nome"
+  chown root:10001 "$d/..novo.$nome"
+  chmod 0640 "$d/..novo.$nome"
+  ordem="$ordem $nome"
+  inversa="$nome $inversa"
+done
+[ -n "$completo" ]
+for nome in $ordem; do
+  if ! mv -f "$d/..novo.$nome" "$d/$nome"; then
+    for desfeito in $inversa; do rm -f "$d/$desfeito"; done
+    exit 1
+  fi
+done
+REMOTO
+
+dizer() { printf '%s\n' "$*"; }
+
+falhar() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
+cf() { "${CF[@]}" "$@"; }
+
+no_servidor() {
+  ssh -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 "$SERVIDOR" "$1"
+}
+
+encerrar() {
+  local codigo=$?
+  trap - EXIT
+  trap '' INT TERM HUP
+  if [[ -n "$CRIANDO_CHAVE" ]]; then
+    dizer "Voz: parei durante a criação da chave. Se \"${NOME_DA_CHAVE}\" aparecer em Realtime no painel do Cloudflare, pode apagar." >&2
+  fi
+  if [[ -n "$CHAVE_SEM_USO" ]]; then
+    if cf realtime turn keys delete "$CHAVE_SEM_USO" --force < /dev/null > /dev/null 2>&1; then
+      dizer "Apaguei a chave que tinha criado no Cloudflare." >&2
+    else
+      dizer "Não consegui apagar a chave criada: no painel do Cloudflare, em Realtime, apague \"${NOME_DA_CHAVE}\"." >&2
+    fi
+  fi
+  if [[ -n "$ENTROU" ]] && ! cf auth logout < /dev/null > /dev/null 2>&1; then
+    dizer "Não consegui sair da conta do Cloudflare. O login não ficou salvo neste Mac." >&2
+  fi
+  [[ -z "$TRABALHO" ]] || rm -rf "$TRABALHO"
+  exit "$codigo"
+}
+
+# O cf roda com configuração própria e descartável: não usa nem derruba um login que já exista.
+# As Chaves do macOS ficam de fora porque lá a entrada é uma só, qualquer que seja a configuração.
+isolar_cf() {
+  TRABALHO=$(mktemp -d "${TMPDIR:-/tmp}/duora-segredos.XXXXXX")
+  cd "$TRABALHO"
+  local variavel
+  for variavel in $(compgen -e); do
+    case "$variavel" in
+      CLOUDFLARE_* | CF_* | WRANGLER_* | DEBUG) unset "$variavel" ;;
+    esac
+  done
+  export XDG_CONFIG_HOME="$TRABALHO" CLOUDFLARE_AUTH_USE_KEYRING=false CF_SEND_TELEMETRY=false
+}
+
+# gravar <nome> <valor> [<nome> <valor>...], na ordem em que os arquivos devem aparecer.
+gravar() {
+  local tentativa
+  for tentativa in 1 2 3; do
+    if { printf '%s %s\n' "$@" && echo fim; } | no_servidor "$GRAVAR_NO_SERVIDOR" > /dev/null 2>&1; then
+      return 0
+    fi
+    [[ "$tentativa" -eq 3 ]] || sleep 3
+  done
+  return 1
+}
+
+# Lê um campo do JSON na entrada; vazio se o JSON for inválido ou o campo faltar.
+campo() { jq -r "($1) // empty" 2> /dev/null || true; }
+
+entrar_no_cloudflare() {
+  dizer "2/4 Cloudflare: abrindo o navegador. Entre na sua conta, confira se o código é o mesmo e autorize."
+  ENTROU=1
+  cf auth login --scopes calls.write challenge-widgets.read account-settings.read >&2 ||
+    falhar "O login no Cloudflare não terminou. Nada foi criado. Rode de novo para tentar outra vez."
+}
+
+escolher_conta() {
+  local lista id nome escolha=1
+  local ids=() nomes=()
+  lista=$(cf accounts list --per-page 50 < /dev/null 2> /dev/null) || lista=""
+  while read -r id nome; do
+    [[ "$id" =~ ^[0-9a-f]{32}$ ]] || continue
+    ids+=("$id")
+    nomes+=("$nome")
+  done < <(printf '%s' "$lista" | campo '.[] | "\(.id) \(.name | gsub("[[:cntrl:]]"; ""))"')
+
+  [[ "${#ids[@]}" -gt 0 ]] ||
+    falhar "Não consegui ver sua conta no Cloudflare. Nada foi criado. Rode de novo e aceite todas as permissões."
+  if [[ "${#ids[@]}" -gt 1 ]]; then
+    dizer "Você tem mais de uma conta no Cloudflare. Em qual está o site do Duora?"
+    local i
+    for ((i = 0; i < ${#ids[@]}; i++)); do
+      dizer "  $((i + 1))) ${nomes[i]}"
+    done
+    printf 'Número: '
+    read -r escolha || escolha=""
+    [[ "$escolha" =~ ^[1-9][0-9]?$ && "$escolha" -le "${#ids[@]}" ]] ||
+      falhar "Esse número não está na lista. Nada foi criado. Rode de novo."
+  fi
+  export CLOUDFLARE_ACCOUNT_ID="${ids[escolha - 1]}"
+}
+
+# Na dúvida (lista indisponível), a chave gravada vale: criar outra deixaria a anterior sobrando.
+chave_existe_na_conta() {
+  local lista ids
+  lista=$(cf realtime turn keys list < /dev/null 2> /dev/null) || return 0
+  ids=$(printf '%s' "$lista" | jq -r '.[].uid' 2> /dev/null) || return 0
+  [[ $'\n'"$ids"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
+
+preparar_voz() {
+  local gravada="$1" resposta id token
+  if [[ -n "$gravada" ]] && chave_existe_na_conta "$gravada"; then
+    dizer "3/4 Voz: já estava pronta. Não criei outra chave."
+    return
+  fi
+
+  CRIANDO_CHAVE=1
+  resposta=$(cf realtime turn keys create --name "$NOME_DA_CHAVE" < /dev/null 2> /dev/null) || {
+    CRIANDO_CHAVE=""
+    falhar "Voz: o Cloudflare não confirmou a criação da chave, e nada foi gravado. Se \"${NOME_DA_CHAVE}\" aparecer em Realtime no painel, pode apagar. Depois, rode de novo."
+  }
+  id=$(printf '%s' "$resposta" | campo '.uid')
+  [[ "$id" =~ ^[A-Za-z0-9-]{20,}$ ]] || {
+    CRIANDO_CHAVE=""
+    falhar "Voz: o Cloudflare respondeu num formato inesperado, e nada foi gravado. No painel, em Realtime, apague \"${NOME_DA_CHAVE}\"."
+  }
+  CHAVE_SEM_USO="$id"
+  CRIANDO_CHAVE=""
+  # A documentação já usou os dois nomes para o mesmo campo.
+  token=$(printf '%s' "$resposta" | campo '.secret // .key')
+  [[ "$token" =~ ^[A-Za-z0-9_-]{40,}$ ]] ||
+    falhar "Voz: o Cloudflare não entregou o segredo da chave. Nada foi gravado."
+
+  # O provedor vai por último: sem ele, o app ignora os outros dois e sobe com a voz desligada.
+  gravar duora.turn.cloudflare.chave-id "$id" duora.turn.cloudflare.token "$token" \
+    duora.turn.provedor cloudflare ||
+    falhar "Voz: não consegui gravar no servidor depois de 3 tentativas. Rode de novo mais tarde."
+  CHAVE_SEM_USO=""
+  dizer "3/4 Voz: pronta."
+}
+
+ler_turnstile() {
+  local lista widget
+  lista=$(cf turnstile widgets list --filter "name:${NOME_DO_WIDGET}" < /dev/null 2> /dev/null) || return 1
+  CHAVE_DO_SITE=$(printf '%s' "$lista" | campo ".[] | select(.name == \"${NOME_DO_WIDGET}\") | .sitekey")
+  # Dois widgets com o mesmo nome dão duas linhas e param aqui.
+  [[ "$CHAVE_DO_SITE" =~ ^0x[A-Za-z0-9_-]{16,}$ ]] || return 1
+  widget=$(cf turnstile widgets get "$CHAVE_DO_SITE" < /dev/null 2> /dev/null) || return 1
+  SEGREDO_DO_SITE=$(printf '%s' "$widget" | campo '.secret')
+  [[ "$SEGREDO_DO_SITE" =~ ^0x[A-Za-z0-9_-]{25,}$ ]]
+}
+
+preparar_turnstile() {
+  ler_turnstile &&
+    gravar duora.turnstile.chave-do-site "$CHAVE_DO_SITE" duora.turnstile.segredo "$SEGREDO_DO_SITE"
+}
+
+main() {
+  local programa gravada
+  for programa in ssh jq "${CF[0]}"; do
+    command -v "$programa" > /dev/null || falhar "Falta instalar neste Mac: ${programa}. Nada foi criado."
+  done
+
+  trap encerrar EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
+
+  gravada=$(no_servidor "$CONFERIR_NO_SERVIDOR" < /dev/null) ||
+    falhar "Não consegui entrar no servidor como root (ssh ${SERVIDOR}). Nada foi criado."
+  dizer "1/4 Servidor: ok."
+
+  isolar_cf
+  entrar_no_cloudflare
+  escolher_conta
+  preparar_voz "$gravada"
+
+  if preparar_turnstile; then
+    dizer "4/4 Turnstile: pronto."
+    dizer "Tudo pronto. Os segredos estão no servidor e valem a partir do próximo reinício do app."
+  else
+    dizer "4/4 Turnstile: não foi possível ler ou gravar o widget \"${NOME_DO_WIDGET}\"."
+    dizer "A voz está pronta e vale a partir do próximo reinício do app. Para tentar o Turnstile outra vez, rode de novo."
+  fi
+}
+
+main

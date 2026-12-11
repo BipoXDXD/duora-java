@@ -1,5 +1,5 @@
 ---
-versao: 2026-12-11
+versao: 2026-12-12
 ---
 
 # Política de privacidade
@@ -74,8 +74,9 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Denúncias feitas sem conta | 6 meses após resolução |
 | Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
+| Cópias de segurança cifradas | até 40 dias nas cópias do Duora; cerca de 6 meses na cópia geral do servidor |
 
-Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes da resolução. Sem garantia de apagamento imediato em backups ou WAL.
+Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes da resolução. O que você apaga sai das cópias de segurança nesses prazos.
 
 ## Voz, evidências e abuso infantil
 
@@ -89,9 +90,10 @@ Por obrigação legal (Marco Civil da Internet), IP, porta e horário de login/r
 
 ## Fornecedores e transferência internacional
 
-- **Cloudflare:** atua como proxy de todo o tráfego para proteção de rede e aplica o **Cloudflare Turnstile** contra robôs, podendo tratar sinais fora do Brasil.
+- **Cloudflare:** atua como proxy de todo o tráfego para proteção de rede e aplica o **Cloudflare Turnstile** contra robôs, podendo tratar sinais fora do Brasil. Retransmite o áudio das chamadas de voz, cifrado e sem gravar; assim, a outra pessoa não vê seu IP.
 - **Resend:** envia e-mails sem rastrear abertura ou clique, nos Estados Unidos.
 - **Hostinger:** hospeda o Duora em servidor contratado.
+- **Backblaze:** guarda cópias de segurança cifradas, nos Estados Unidos.
 - **Amazon Web Services:** verifica idade e analisa fotos nos Estados Unidos.
 - **Google, Mozilla, Apple ou Microsoft:** entregam avisos opcionais cifrados, podendo tratar o endereço de entrega fora do Brasil.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ErroHttp } from "../api/http";
 import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
@@ -20,13 +20,24 @@ import type { ConexaoDeVoz, ContextoDeVoz, SinalDeVoz, VisaoDaChamada } from "./
 
 const TEMPO_NEGOCIACAO_MS = 15_000;
 const BASE_BACKOFF_MS = 2_000;
-const MAX_TENTATIVAS = 4;
+const MAX_RETOMADAS = 3;
+const ESPERA_DO_EDUCADO_MS = 3_000;
+const TOLERANCIA_DE_QUEDA_MS = 5_000;
+const CONEXAO_ESTAVEL_MS = 10_000;
+const ESPERA_SEM_REDE_MS = { piso: 500, teto: 4_000 };
+const LIMITE_SEM_REDE_MS = 60_000;
+const MAX_SINAIS_GUARDADOS = 64;
 const BATIMENTO_MS = 10_000;
 
 export const TEXTO_MIC_DESLIGADO = "Seu microfone está desligado.";
 export const TEXTO_MIC_NEGADO = "O navegador não liberou o microfone. Você continua ouvindo.";
 export const TEXTO_FALHA_CONEXAO = "Não deu para conectar a voz.";
+export const TEXTO_VOZ_FORA_DO_AR = "A voz está fora do ar agora. Vocês podem continuar pelo chat.";
+export const TEXTO_VOZ_VOLTOU = "A voz voltou. Ligue o microfone de novo para falar.";
 export const TEXTO_VOZ_INDISPONIVEL = "A voz não está disponível neste navegador.";
+
+export type SituacaoDaVoz = "conectando" | "conectada" | "reconectando" | "indisponivel" | "falhou";
+export type FimDaChamada = "encerrada" | "nao-atendida";
 
 export interface OpcoesUseChamadaDeVoz {
   canalEventos?: Canal;
@@ -39,8 +50,8 @@ export interface OpcoesUseChamadaDeVoz {
 export interface EstadoChamadaDeVoz {
   visao: VisaoDaChamada | null;
   suportada: boolean;
-  conectando: boolean;
-  conectada: boolean;
+  situacao: SituacaoDaVoz | null;
+  fim: FimDaChamada | null;
   ocupado: boolean;
   meuMicrofoneLigado: boolean;
   outroSilenciado: boolean;
@@ -71,6 +82,24 @@ function estadoTerminal(estado: VisaoDaChamada["estado"]): boolean {
   return estado === "ENCERRADA" || estado === "RECUSADA" || estado === "EXPIRADA";
 }
 
+function temStatus(falha: unknown, status: number): falha is ErroHttp {
+  return falha instanceof ErroHttp && falha.status === status;
+}
+
+type Timer = RefObject<ReturnType<typeof setTimeout> | null>;
+
+function pararTimer(timer: Timer): void {
+  if (timer.current !== null) {
+    clearTimeout(timer.current);
+    timer.current = null;
+  }
+}
+
+interface Tentativa {
+  chamadaId: string;
+  negociacao: number;
+}
+
 interface EstadoPorContexto<T> {
   chave: string;
   valor: T;
@@ -86,8 +115,11 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     chave: chaveContexto,
     valor: null,
   });
-  const [conectando, definirConectando] = useState(false);
-  const [conectada, definirConectada] = useState(false);
+  const [situacao, definirSituacao] = useState<SituacaoDaVoz | null>(null);
+  const [fimEstado, definirFimEstado] = useState<EstadoPorContexto<FimDaChamada | null>>({
+    chave: chaveContexto,
+    valor: null,
+  });
   const [ocupado, definirOcupado] = useState(false);
   const [meuMicrofoneLigado, definirMeuMicrofoneLigado] = useState(false);
   const [outroSilenciado, definirOutroSilenciado] = useState(false);
@@ -105,12 +137,19 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const [fluxoRemoto, definirFluxoRemoto] = useState<MediaStream | null>(null);
 
   const visao = visaoEstado.chave === chaveContexto ? visaoEstado.valor : null;
+  const fim = fimEstado.chave === chaveContexto ? fimEstado.valor : null;
   const erro = erroEstado.chave === chaveContexto ? erroEstado.valor : null;
   const aviso = avisoEstado.chave === chaveContexto ? avisoEstado.valor : null;
 
   const definirVisao = useCallback(
     (valor: VisaoDaChamada | null) => {
       definirVisaoEstado({ chave: chaveContexto, valor });
+    },
+    [chaveContexto],
+  );
+  const definirFim = useCallback(
+    (valor: FimDaChamada | null) => {
+      definirFimEstado({ chave: chaveContexto, valor });
     },
     [chaveContexto],
   );
@@ -132,30 +171,40 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const visaoRef = useRef<VisaoDaChamada | null>(null);
   const conexaoRef = useRef<ConexaoDeVoz | null>(null);
   const clipeRef = useRef<ClipeDeVozControlavel | null>(null);
-  const negociacaoAtivaRef = useRef<number | null>(null);
-  const chamadaAtivaRef = useRef<string | null>(null);
-  const negociacaoIniciadaRef = useRef<{ chamadaId: string; negociacao: number } | null>(null);
+  /** A negociação em curso; trocar ou anular este objeto invalida os callbacks da anterior. */
+  const tentativaRef = useRef<Tentativa | null>(null);
+  /** A última negociação iniciada: continua aqui depois de falhar, para a mesma visão não a reabrir. */
+  const negociacaoIniciadaRef = useRef<Tentativa | null>(null);
+  /** A chamada que a pessoa desligou aqui: uma resposta atrasada não a traz de volta. */
+  const chamadaDesligadaRef = useRef<string | null>(null);
+  const retomadaPendenteRef = useRef<object | null>(null);
+  const retomadasIniciadasRef = useRef(0);
+  const jaConectouRef = useRef(false);
+  const microfoneLigadoRef = useRef(false);
+  const microfoneCortadoRef = useRef(false);
   const sinaisPendentesRef = useRef<SinalDeVoz[]>([]);
+  /** Sinais de uma negociação que o outro lado já abriu e cuja visão ainda não chegou aqui. */
+  const sinaisAdiantadosRef = useRef<{ negociacao: number; sinais: SinalDeVoz[] } | null>(null);
+  const proximaTentativaRef = useRef<(() => void) | null>(null);
+  const semRedeRef = useRef<{ desde: number; falhas: number } | null>(null);
   const timerNegociacaoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerBackoffRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerQuedaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerEstavelRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerBatimentoRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const outroSilenciadoRef = useRef(false);
 
   const opcoesRef = useRef(opcoes);
   const aleatorioRef = useRef(aleatorio);
-  const tratarFalhaDeTentativaRef = useRef<
-    (genAtivo: number, chamadaId: string, negociacaoAlvo: number, tentativa: number) => void
-  >(() => undefined);
+  const tratarFalhaRef = useRef<(falha: unknown) => void>(() => undefined);
 
   const limparTimersNegociacao = useCallback(() => {
-    if (timerNegociacaoRef.current !== null) {
-      clearTimeout(timerNegociacaoRef.current);
-      timerNegociacaoRef.current = null;
-    }
-    if (timerBackoffRef.current !== null) {
-      clearTimeout(timerBackoffRef.current);
-      timerBackoffRef.current = null;
-    }
+    retomadaPendenteRef.current = null;
+    proximaTentativaRef.current = null;
+    pararTimer(timerNegociacaoRef);
+    pararTimer(timerBackoffRef);
+    pararTimer(timerQuedaRef);
+    pararTimer(timerEstavelRef);
   }, []);
 
   const limparTodosTimers = useCallback(() => {
@@ -177,38 +226,53 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const fecharTransporte = useCallback(() => {
     const anterior = conexaoRef.current;
     conexaoRef.current = null;
-    negociacaoAtivaRef.current = null;
-    chamadaAtivaRef.current = null;
+    tentativaRef.current = null;
     sinaisPendentesRef.current = [];
     anterior?.fechar();
     descartarClipe();
-    definirConectando(false);
-    definirConectada(false);
+    microfoneCortadoRef.current ||= microfoneLigadoRef.current;
+    microfoneLigadoRef.current = false;
+    definirSituacao(null);
     definirMeuMicrofoneLigado(false);
     definirReproducaoBloqueada(false);
     definirFluxoRemoto(null);
     opcoesRef.current.aoMudarFluxoRemoto?.(null);
   }, [descartarClipe]);
 
+  const esquecerQueda = useCallback(() => {
+    retomadasIniciadasRef.current = 0;
+    jaConectouRef.current = false;
+    microfoneCortadoRef.current = false;
+    sinaisAdiantadosRef.current = null;
+    semRedeRef.current = null;
+  }, []);
+
   const encerrarLocalmente = useCallback(
-    (notificar = true) => {
+    (motivo: FimDaChamada | null) => {
       geracaoRef.current += 1;
       controladorRef.current?.abort();
       controladorRef.current = new AbortController();
       limparTodosTimers();
       fecharTransporte();
+      esquecerQueda();
       negociacaoIniciadaRef.current = null;
       const haviaChamada = visaoRef.current !== null;
       visaoRef.current = null;
       definirOcupado(false);
       definirVisao(null);
       definirAviso(null);
-      if (notificar && haviaChamada) {
+      definirFim(haviaChamada ? motivo : null);
+      if (haviaChamada) {
         opcoesRef.current.aoEncerrarOuRevogar?.();
       }
     },
-    [definirAviso, definirVisao, fecharTransporte, limparTodosTimers],
+    [definirAviso, definirFim, definirVisao, esquecerQueda, fecharTransporte, limparTodosTimers],
   );
+
+  /** O servidor não diz por que a chamada sumiu: um toque que some não foi atendido. */
+  const encerrarInexistente = useCallback(() => {
+    encerrarLocalmente(visaoRef.current?.estado === "TOCANDO" ? "nao-atendida" : "encerrada");
+  }, [encerrarLocalmente]);
 
   const ligarClipeAoFluxo = useCallback((fluxo: MediaStream, genAtivo: number) => {
     if (clipeRef.current === null) {
@@ -226,8 +290,12 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     void alvoClipe.ligar(fluxo);
   }, []);
 
+  const mostrarAndamento = useCallback(() => {
+    definirSituacao(jaConectouRef.current ? "reconectando" : "conectando");
+  }, []);
+
   const iniciarNegociacao = useCallback(
-    (alvo: VisaoDaChamada, tentativa: number) => {
+    (alvo: VisaoDaChamada) => {
       if (!temWebRtc()) {
         definirErro(TEXTO_VOZ_INDISPONIVEL);
         return;
@@ -241,35 +309,62 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
 
       definirErro(null);
       definirAviso(null);
-      definirConectando(true);
-      definirConectada(false);
-      chamadaAtivaRef.current = alvo.chamadaId;
-      negociacaoAtivaRef.current = alvo.negociacao;
-      negociacaoIniciadaRef.current = { chamadaId: alvo.chamadaId, negociacao: alvo.negociacao };
+      mostrarAndamento();
 
-      let tentativaFinalizada = false;
-      const falhar = () => {
-        if (tentativaFinalizada) return;
-        tentativaFinalizada = true;
-        tratarFalhaDeTentativaRef.current(genAtivo, alvo.chamadaId, alvo.negociacao, tentativa);
+      const tentativa: Tentativa = { chamadaId: alvo.chamadaId, negociacao: alvo.negociacao };
+      tentativaRef.current = tentativa;
+      negociacaoIniciadaRef.current = tentativa;
+      const adiantados = sinaisAdiantadosRef.current;
+      if (adiantados !== null && adiantados.negociacao <= alvo.negociacao) {
+        sinaisPendentesRef.current = adiantados.negociacao === alvo.negociacao ? adiantados.sinais : [];
+        sinaisAdiantadosRef.current = null;
+      }
+      const vigente = () => tentativaRef.current === tentativa;
+      const falhar = (falha: unknown) => {
+        if (vigente()) tratarFalhaRef.current(falha);
+      };
+
+      let conectou = false;
+      const aoConectar = () => {
+        pararTimer(timerNegociacaoRef);
+        pararTimer(timerQuedaRef);
+        conectou = true;
+        jaConectouRef.current = true;
+        definirSituacao("conectada");
+        definirErro(null);
+        if (microfoneCortadoRef.current) {
+          definirAviso(TEXTO_VOZ_VOLTOU);
+        }
+        timerEstavelRef.current ??= setTimeout(() => {
+          timerEstavelRef.current = null;
+          retomadasIniciadasRef.current = 0;
+        }, CONEXAO_ESTAVEL_MS);
+      };
+      const aoOscilar = () => {
+        pararTimer(timerEstavelRef);
+        definirSituacao("reconectando");
+        timerQuedaRef.current ??= setTimeout(() => {
+          timerQuedaRef.current = null;
+          falhar(null);
+        }, TOLERANCIA_DE_QUEDA_MS);
       };
 
       timerNegociacaoRef.current = setTimeout(() => {
         timerNegociacaoRef.current = null;
-        falhar();
+        falhar(null);
       }, TEMPO_NEGOCIACAO_MS);
 
       void criarConexaoDeVoz(alvo, {
         obterCredenciais: () => obterCredenciaisTurn(alvo.chamadaId, alvo.negociacao, controlador.signal),
         enviarSinal: (sinal) => sinalizarChamada(alvo.chamadaId, alvo.negociacao, sinal, controlador.signal),
         aoMudarAudioRemoto: (fluxo) => {
-          if (geracaoRef.current !== genAtivo) return;
+          if (!vigente()) return;
           definirFluxoRemoto(fluxo);
           ligarClipeAoFluxo(fluxo, genAtivo);
           opcoesRef.current.aoMudarFluxoRemoto?.(fluxo);
         },
         aoBloquearReproducao: (bloqueado) => {
-          if (geracaoRef.current !== genAtivo) return;
+          if (!vigente()) return;
           definirReproducaoBloqueada(bloqueado);
         },
         aoOuvir: async () => {
@@ -279,28 +374,18 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
           ]);
         },
         aoMudarEstadoConexao: (estadoPc) => {
-          if (geracaoRef.current !== genAtivo || tentativaFinalizada) return;
+          if (!vigente()) return;
           if (estadoPc === "connected") {
-            tentativaFinalizada = true;
-            if (timerNegociacaoRef.current !== null) {
-              clearTimeout(timerNegociacaoRef.current);
-              timerNegociacaoRef.current = null;
-            }
-            definirConectando(false);
-            definirConectada(true);
-            definirErro(null);
+            aoConectar();
+          } else if (estadoPc === "disconnected" && conectou) {
+            aoOscilar();
           } else if (estadoPc === "failed") {
-            falhar();
+            falhar(null);
           }
         },
       })
         .then((criada) => {
-          if (
-            geracaoRef.current !== genAtivo ||
-            tentativaFinalizada ||
-            chamadaAtivaRef.current !== alvo.chamadaId ||
-            negociacaoAtivaRef.current !== alvo.negociacao
-          ) {
+          if (!vigente()) {
             criada.fechar();
             return;
           }
@@ -314,122 +399,193 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
             void criada.receberSinal(sinal).catch(() => undefined);
           }
         })
-        .catch(() => {
-          if (geracaoRef.current === genAtivo && !tentativaFinalizada) {
-            falhar();
-          }
-        });
+        .catch(falhar);
     },
-    [definirAviso, definirErro, fecharTransporte, ligarClipeAoFluxo, limparTimersNegociacao],
+    [definirAviso, definirErro, fecharTransporte, ligarClipeAoFluxo, limparTimersNegociacao, mostrarAndamento],
   );
 
-  useEffect(() => {
-    opcoesRef.current = opcoes;
-    aleatorioRef.current = aleatorio;
-    tratarFalhaDeTentativaRef.current = (genAtivo, chamadaId, negociacaoAlvo, tentativa) => {
-      if (geracaoRef.current !== genAtivo) return;
-      limparTimersNegociacao();
-      fecharTransporte();
-
-      if (tentativa >= MAX_TENTATIVAS) {
-        definirConectando(false);
-        definirConectada(false);
-        definirErro(TEXTO_FALHA_CONEXAO);
-        return;
-      }
-
-      const n = tentativa - 1;
-      const espera = Math.floor(aleatorioRef.current() * (BASE_BACKOFF_MS * 2 ** n));
-      definirConectando(true);
-      timerBackoffRef.current = setTimeout(() => {
-        timerBackoffRef.current = null;
-        const controlador = controladorRef.current;
-        const atual = visaoRef.current;
-        if (
-          geracaoRef.current !== genAtivo ||
-          controlador === null ||
-          atual === null ||
-          atual.chamadaId !== chamadaId ||
-          atual.estado !== "ATIVA" ||
-          atual.participacao !== "PROPRIA"
-        ) {
-          return;
-        }
-        void retomarChamada(chamadaId, false, controlador.signal)
-          .then((retomada) => {
-            if (geracaoRef.current !== genAtivo) return;
-            if (estadoTerminal(retomada.estado)) {
-              encerrarLocalmente();
-              return;
-            }
-            visaoRef.current = retomada;
-            definirVisao(retomada);
-            if (retomada.estado === "ATIVA" && retomada.participacao === "PROPRIA") {
-              iniciarNegociacao(retomada, tentativa + 1);
-            } else {
-              fecharTransporte();
-            }
-          })
-          .catch((falha: unknown) => {
-            if (geracaoRef.current !== genAtivo) return;
-            if (falha instanceof ErroHttp && falha.status === 404) {
-              encerrarLocalmente();
-              return;
-            }
-            tratarFalhaDeTentativaRef.current(genAtivo, chamadaId, negociacaoAlvo, tentativa + 1);
-          });
-      }, espera);
-    };
-  });
-
   const aplicarVisao = useCallback(
-    (novaVisao: VisaoDaChamada | null, genAtivo: number) => {
+    (novaVisao: VisaoDaChamada, genAtivo: number) => {
       if (geracaoRef.current !== genAtivo) return;
-      if (novaVisao === null) {
-        if (visaoRef.current !== null) {
-          encerrarLocalmente();
-        }
-        return;
-      }
       if (novaVisao.contexto.tipo !== contexto.tipo || novaVisao.contexto.id !== contexto.id) {
         return;
       }
+      if (novaVisao.chamadaId === chamadaDesligadaRef.current) return;
+      const anterior = visaoRef.current;
+      const daMesmaChamada = anterior?.chamadaId === novaVisao.chamadaId;
       if (estadoTerminal(novaVisao.estado)) {
-        if (visaoRef.current !== null) {
-          encerrarLocalmente();
-        } else {
-          definirVisao(null);
+        if (daMesmaChamada) {
+          encerrarLocalmente(novaVisao.estado === "ENCERRADA" ? "encerrada" : "nao-atendida");
         }
         return;
       }
+      // Respostas chegam fora de ordem quando os dois lados retomam juntos.
+      if (daMesmaChamada && novaVisao.versao < anterior.versao) return;
 
       visaoRef.current = novaVisao;
       definirVisao(novaVisao);
+      definirFim(null);
 
-      if (novaVisao.estado !== "ATIVA" || novaVisao.participacao !== "PROPRIA") {
+      const participo = novaVisao.estado === "ATIVA" && novaVisao.participacao === "PROPRIA";
+      if (!daMesmaChamada || !participo) {
         limparTimersNegociacao();
         fecharTransporte();
+        esquecerQueda();
         negociacaoIniciadaRef.current = null;
-        return;
       }
-
-      const jaIniciadaParaEstaNegociacao =
-        negociacaoIniciadaRef.current?.chamadaId === novaVisao.chamadaId &&
-        negociacaoIniciadaRef.current.negociacao === novaVisao.negociacao;
-
-      if (!jaIniciadaParaEstaNegociacao) {
-        iniciarNegociacao(novaVisao, 1);
+      if (participo && negociacaoIniciadaRef.current?.negociacao !== novaVisao.negociacao) {
+        semRedeRef.current = null;
+        iniciarNegociacao(novaVisao);
       }
     },
     [
       contexto.id,
       contexto.tipo,
+      definirFim,
       definirVisao,
       encerrarLocalmente,
+      esquecerQueda,
       fecharTransporte,
       iniciarNegociacao,
       limparTimersNegociacao,
     ],
+  );
+
+  const pedirRetomada = useCallback(
+    async (chamadaId: string, automatica: boolean) => {
+      const genAtivo = geracaoRef.current;
+      const controlador = controladorRef.current;
+      if (controlador === null) return;
+      const pedido = {};
+      retomadaPendenteRef.current = pedido;
+      const falhar = (falha: unknown) => {
+        // A retomada do outro lado pode ter chegado antes: a falha desta já não importa.
+        if (retomadaPendenteRef.current !== pedido) return;
+        limparTimersNegociacao();
+        if (temStatus(falha, 404)) {
+          encerrarInexistente();
+        } else if (automatica || temStatus(falha, 0) || temStatus(falha, 503) || temStatus(falha, 429)) {
+          // Sem resposta do servidor, nada foi renegociado: a retomada não conta.
+          if (automatica && temStatus(falha, 0)) retomadasIniciadasRef.current -= 1;
+          tratarFalhaRef.current(falha);
+        } else {
+          definirSituacao("falhou");
+          definirErro(TEXTO_FALHA_CONEXAO);
+        }
+      };
+      timerNegociacaoRef.current = setTimeout(() => {
+        timerNegociacaoRef.current = null;
+        falhar(null);
+      }, TEMPO_NEGOCIACAO_MS);
+      try {
+        aplicarVisao(await retomarChamada(chamadaId, false, controlador.signal), genAtivo);
+      } catch (falha: unknown) {
+        falhar(falha);
+      }
+    },
+    [aplicarVisao, definirErro, encerrarInexistente, limparTimersNegociacao],
+  );
+
+  const tratarFalha = useCallback(
+    (falha: unknown) => {
+      limparTimersNegociacao();
+      fecharTransporte();
+      const atual = visaoRef.current;
+      if (atual === null) return;
+
+      if (temStatus(falha, 503)) {
+        definirSituacao("indisponivel");
+        definirErro(TEXTO_VOZ_FORA_DO_AR);
+        return;
+      }
+      if (temStatus(falha, 429)) {
+        definirSituacao("falhou");
+        definirErro(falha.mensagem ?? TEXTO_FALHA_CONEXAO);
+        return;
+      }
+
+      const desistir = () => {
+        definirSituacao("falhou");
+        definirErro(TEXTO_FALHA_CONEXAO);
+      };
+      const agendar = (espera: number) => {
+        const tentar = () => {
+          pararTimer(timerBackoffRef);
+          proximaTentativaRef.current = null;
+          if (retomadasIniciadasRef.current < MAX_RETOMADAS) {
+            retomadasIniciadasRef.current += 1;
+            void pedirRetomada(atual.chamadaId, true);
+          } else {
+            // Só a credencial ficou sem rede: a negociação segue valendo e não pede outra retomada.
+            iniciarNegociacao(atual);
+          }
+        };
+        mostrarAndamento();
+        proximaTentativaRef.current = tentar;
+        timerBackoffRef.current = setTimeout(tentar, espera);
+      };
+      const sortear = (teto: number) => Math.floor(aleatorioRef.current() * teto);
+
+      if (temStatus(falha, 0)) {
+        const semRede = (semRedeRef.current ??= { desde: performance.now(), falhas: 0 });
+        const resta = LIMITE_SEM_REDE_MS - (performance.now() - semRede.desde);
+        if (resta <= 0) {
+          desistir();
+          return;
+        }
+        const { piso, teto } = ESPERA_SEM_REDE_MS;
+        const espera = sortear(Math.min(BASE_BACKOFF_MS * 2 ** semRede.falhas, teto));
+        semRede.falhas += 1;
+        agendar(Math.min(Math.max(espera, piso), resta));
+        return;
+      }
+      semRedeRef.current = null;
+
+      if (retomadasIniciadasRef.current >= MAX_RETOMADAS) {
+        desistir();
+        return;
+      }
+      agendar(
+        sortear(BASE_BACKOFF_MS * 2 ** retomadasIniciadasRef.current) + (atual.educado ? ESPERA_DO_EDUCADO_MS : 0),
+      );
+    },
+    [definirErro, fecharTransporte, iniciarNegociacao, limparTimersNegociacao, mostrarAndamento, pedirRetomada],
+  );
+
+  useEffect(() => {
+    opcoesRef.current = opcoes;
+    aleatorioRef.current = aleatorio;
+    tratarFalhaRef.current = tratarFalha;
+  });
+
+  useEffect(() => {
+    const aoVoltarARede = () => {
+      proximaTentativaRef.current?.();
+    };
+    window.addEventListener("online", aoVoltarARede);
+    return () => {
+      window.removeEventListener("online", aoVoltarARede);
+    };
+  }, []);
+
+  const consultarChamada = useCallback(
+    (chamadaId: string | null) => {
+      const genAtivo = geracaoRef.current;
+      const controlador = controladorRef.current;
+      if (controlador === null || contexto.id === "") return;
+      const promessa =
+        chamadaId !== null ? obterChamadaPorId(chamadaId, controlador.signal) : obterChamadaAtual(controlador.signal);
+      void promessa
+        .then((atual) => {
+          if (atual !== null) {
+            aplicarVisao(atual, genAtivo);
+          } else if (geracaoRef.current === genAtivo && visaoRef.current?.chamadaId === chamadaId) {
+            encerrarInexistente();
+          }
+        })
+        .catch(() => undefined);
+    },
+    [aplicarVisao, contexto.id, encerrarInexistente],
   );
 
   // Heartbeat a cada 10s enquanto este documento detém a posse em TOCANDO ou ATIVA.
@@ -457,9 +613,9 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
           aplicarVisao(atualizada, genAtivo);
         })
         .catch((falha: unknown) => {
-          if (geracaoRef.current !== genAtivo) return;
-          if (falha instanceof ErroHttp && falha.status === 404) {
-            encerrarLocalmente();
+          // 404 também é a resposta a uma negociação que o outro lado já trocou.
+          if (geracaoRef.current === genAtivo && temStatus(falha, 404)) {
+            consultarChamada(chamadaId);
           }
         });
     }, BATIMENTO_MS);
@@ -470,54 +626,52 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         timerBatimentoRef.current = null;
       }
     };
-  }, [aplicarVisao, encerrarLocalmente, visao]);
+  }, [aplicarVisao, consultarChamada, visao]);
 
   // Ciclo de vida por contexto e leitura inicial autorizada (sem mídia).
   useEffect(() => {
-    const genAtivo = ++geracaoRef.current;
+    geracaoRef.current += 1;
     const controlador = new AbortController();
     controladorRef.current = controlador;
     visaoRef.current = null;
-
-    if (contexto.id !== "") {
-      void obterChamadaAtual(controlador.signal)
-        .then((atual) => {
-          aplicarVisao(atual, genAtivo);
-        })
-        .catch(() => undefined);
-    }
+    consultarChamada(null);
 
     const aoSair = () => {
-      encerrarLocalmente();
+      encerrarLocalmente(null);
     };
     window.addEventListener("pagehide", aoSair);
 
     return () => {
       window.removeEventListener("pagehide", aoSair);
       geracaoRef.current += 1;
-      controlador.abort();
+      controladorRef.current?.abort();
       limparTodosTimers();
       fecharTransporte();
+      esquecerQueda();
       negociacaoIniciadaRef.current = null;
       visaoRef.current = null;
+      definirVisao(null);
+      definirFim(null);
     };
-  }, [aplicarVisao, contexto.id, contexto.tipo, encerrarLocalmente, fecharTransporte, limparTodosTimers]);
+  }, [
+    consultarChamada,
+    definirFim,
+    definirVisao,
+    encerrarLocalmente,
+    esquecerQueda,
+    fecharTransporte,
+    limparTodosTimers,
+  ]);
 
-  const consultarChamada = useCallback(
-    (chamadaId: string | null) => {
-      const genAtivo = geracaoRef.current;
-      const controlador = controladorRef.current;
-      if (controlador === null || contexto.id === "") return;
-      const promessa =
-        chamadaId !== null ? obterChamadaPorId(chamadaId, controlador.signal) : obterChamadaAtual(controlador.signal);
-      void promessa
-        .then((atual) => {
-          aplicarVisao(atual, genAtivo);
-        })
-        .catch(() => undefined);
-    },
-    [aplicarVisao, contexto.id],
-  );
+  const guardarAdiantado = (chamadaId: string, negociacao: number, sinal: SinalDeVoz) => {
+    const guardados = sinaisAdiantadosRef.current;
+    if (guardados === null || negociacao > guardados.negociacao) {
+      sinaisAdiantadosRef.current = { negociacao, sinais: [sinal] };
+      consultarChamada(chamadaId);
+    } else if (negociacao === guardados.negociacao && guardados.sinais.length < MAX_SINAIS_GUARDADOS) {
+      guardados.sinais.push(sinal);
+    }
+  };
 
   const podeAssinar = canalEventos !== canal || typeof EventSource !== "undefined";
 
@@ -538,24 +692,22 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       if (!podeAssinar) return;
       const sinal = analisarSinalRecebido(dados);
       if (sinal === null) return;
-      const atual = visaoRef.current;
-      if (
-        atual === null ||
-        atual.chamadaId !== sinal.chamadaId ||
-        atual.negociacao !== sinal.negociacao ||
-        atual.participacao !== "PROPRIA" ||
-        atual.estado !== "ATIVA"
-      ) {
-        return;
-      }
       const conteudo: SinalDeVoz =
         "descricao" in sinal && sinal.descricao !== undefined
           ? { descricao: sinal.descricao }
           : { candidato: sinal.candidato };
 
+      const atual = visaoRef.current;
+      if (atual === null || atual.chamadaId !== sinal.chamadaId) return;
+      if (sinal.negociacao > atual.negociacao) {
+        guardarAdiantado(sinal.chamadaId, sinal.negociacao, conteudo);
+        return;
+      }
+      if (tentativaRef.current?.negociacao !== sinal.negociacao) return;
+
       if (conexaoRef.current !== null) {
         void conexaoRef.current.receberSinal(conteudo).catch(() => undefined);
-      } else if (chamadaAtivaRef.current === sinal.chamadaId && negociacaoAtivaRef.current === sinal.negociacao) {
+      } else {
         sinaisPendentesRef.current.push(conteudo);
       }
     },
@@ -568,7 +720,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   }, canalEventos);
 
   const executarMutacao = useCallback(
-    async (acao: () => Promise<VisaoDaChamada | null>) => {
+    async (acao: () => Promise<VisaoDaChamada>) => {
       const genAtivo = geracaoRef.current;
       definirOcupado(true);
       definirErro(null);
@@ -578,8 +730,13 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         aplicarVisao(resultado, genAtivo);
       } catch (falha: unknown) {
         if (geracaoRef.current !== genAtivo) return;
-        if (falha instanceof ErroHttp && falha.status === 404) {
-          encerrarLocalmente();
+        if (temStatus(falha, 404)) {
+          encerrarInexistente();
+          return;
+        }
+        if (temStatus(falha, 503)) {
+          definirSituacao("indisponivel");
+          definirErro(TEXTO_VOZ_FORA_DO_AR);
           return;
         }
         definirErro(
@@ -591,7 +748,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         }
       }
     },
-    [aplicarVisao, definirErro, encerrarLocalmente],
+    [aplicarVisao, definirErro, encerrarInexistente],
   );
 
   const iniciar = useCallback(async () => {
@@ -601,8 +758,11 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     }
     const controlador = controladorRef.current;
     if (controlador === null) return;
+    chamadaDesligadaRef.current = null;
+    definirFim(null);
+    if (tentativaRef.current === null) definirSituacao(null);
     await executarMutacao(() => abrirChamada(contexto, controlador.signal));
-  }, [contexto, definirErro, executarMutacao]);
+  }, [contexto, definirErro, definirFim, executarMutacao]);
 
   const aceitar = useCallback(async () => {
     const atual = visaoRef.current;
@@ -624,14 +784,15 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
 
   const encerrar = useCallback(async () => {
     const atual = visaoRef.current;
-    encerrarLocalmente();
+    encerrarLocalmente("encerrada");
     if (atual !== null) {
+      chamadaDesligadaRef.current = atual.chamadaId;
       await executarAcaoDaChamada(atual.chamadaId, "encerrar", atual.negociacao).catch(() => undefined);
     }
   }, [encerrarLocalmente]);
 
   const cortarLocalmente = useCallback(() => {
-    encerrarLocalmente();
+    encerrarLocalmente(null);
   }, [encerrarLocalmente]);
 
   const retomarAqui = useCallback(async () => {
@@ -643,36 +804,14 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
 
   const tentarDeNovo = useCallback(async () => {
     const atual = visaoRef.current;
-    const controlador = controladorRef.current;
-    if (atual === null || controlador === null) return;
-    const genAtivo = geracaoRef.current;
-    definirOcupado(true);
+    if (atual === null || tentativaRef.current !== null || retomadaPendenteRef.current !== null) return;
+    limparTimersNegociacao();
+    retomadasIniciadasRef.current = 0;
+    semRedeRef.current = null;
     definirErro(null);
-    try {
-      const retomada = await retomarChamada(atual.chamadaId, false, controlador.signal);
-      if (geracaoRef.current !== genAtivo) return;
-      if (estadoTerminal(retomada.estado)) {
-        encerrarLocalmente();
-        return;
-      }
-      visaoRef.current = retomada;
-      definirVisao(retomada);
-      if (retomada.estado === "ATIVA" && retomada.participacao === "PROPRIA") {
-        iniciarNegociacao(retomada, 1);
-      }
-    } catch (falha: unknown) {
-      if (geracaoRef.current !== genAtivo) return;
-      if (falha instanceof ErroHttp && falha.status === 404) {
-        encerrarLocalmente();
-        return;
-      }
-      definirErro(TEXTO_FALHA_CONEXAO);
-    } finally {
-      if (geracaoRef.current === genAtivo) {
-        definirOcupado(false);
-      }
-    }
-  }, [definirErro, definirVisao, encerrarLocalmente, iniciarNegociacao]);
+    mostrarAndamento();
+    await pedirRetomada(atual.chamadaId, false);
+  }, [definirErro, limparTimersNegociacao, mostrarAndamento, pedirRetomada]);
 
   const ligarMicrofone = useCallback(async () => {
     const conexao = conexaoRef.current;
@@ -680,6 +819,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     if (conexao === null || atual === null) return;
     const genAtivo = geracaoRef.current;
     const negociacaoAlvo = atual.negociacao;
+    microfoneCortadoRef.current = false;
     definirAviso(null);
     try {
       await conexao.ligarMicrofone();
@@ -691,6 +831,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         await conexao.desligarMicrofone();
         return;
       }
+      microfoneLigadoRef.current = true;
       definirMeuMicrofoneLigado(true);
       void atualizarMicrofone(atual.chamadaId, negociacaoAlvo, true).catch(() => undefined);
     } catch {
@@ -703,6 +844,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const desligarMicrofone = useCallback(async () => {
     const conexao = conexaoRef.current;
     const atual = visaoRef.current;
+    microfoneLigadoRef.current = false;
     definirMeuMicrofoneLigado(false);
     if (conexao !== null) {
       await conexao.desligarMicrofone();
@@ -734,8 +876,8 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   return {
     visao,
     suportada,
-    conectando,
-    conectada,
+    situacao,
+    fim,
     ocupado,
     meuMicrofoneLigado,
     outroSilenciado,

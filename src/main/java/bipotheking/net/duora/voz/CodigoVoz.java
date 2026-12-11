@@ -13,7 +13,11 @@ public enum CodigoVoz implements CodigoDeErro {
   CANDIDATO_INVALIDO(
       TipoDeErro.REGRA_DE_NEGOCIO,
       "Candidato ICE inválido",
-      "O candidato de rede informado é inválido.");
+      "O candidato de rede informado é inválido."),
+  VOZ_FORA_DO_AR(
+      TipoDeErro.INDISPONIVEL,
+      "Voz fora do ar",
+      "A voz está fora do ar agora. Vocês podem continuar pelo chat.");
 
   private final TipoDeErro tipo;
   private final String titulo;

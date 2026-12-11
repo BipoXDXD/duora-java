@@ -1,6 +1,6 @@
 # Infraestrutura e Operação (meetduora.com)
 
-A produção do Duora roda em VPS Ubuntu (`ssh stillon`) gerenciada pelo **Coolify** com PostgreSQL 18.7 e volume persistente de imagens, mais **Coturn** público para chamadas de voz WebRTC.
+A produção do Duora roda em VPS Ubuntu (`ssh stillon`) gerenciada pelo **Coolify** com PostgreSQL 18.7 e volume persistente de imagens. O áudio das chamadas de voz passa pelo Cloudflare.
 
 ## Arquitetura no Coolify (`meetduora.com`)
 
@@ -83,22 +83,37 @@ Uma execução interrompida deixa uma trava no repositório. `executar.sh` solta
 
 Em falha, sai com código `!= 0` e envia razão para `${DUORA_HEARTBEAT_URL}/fail`.
 
-## TURN público (Coturn)
+## Segredos de produção
 
-- Modelo endurecido: `infra/coturn/turnserver.prod.conf.modelo` (`3478`, `5349` TLS, `use-auth-secret`, quotas `12/300`, bloqueio de todas as faixas privadas/loopback/link-local/CGNAT e IPv6 privadas).
-- Geração segura (`0600`):
-  ```bash
-  DUORA_DOMINIO=meetduora.com DUORA_TURN_SEGREDO="$(openssl rand -hex 32)" \
-    infra/bin/montar-coturn --saida /opt/duora/coturn/turnserver.conf
-  ```
-- O segredo compartilhado é entregue ao app via configtree (`DUORA_TURN_SEGREDOS_DIR`, arquivo `duora.turn.segredo`), nunca em argumentos de linha de comando.
+O app lê `/run/segredos` (um valor por arquivo), que é o diretório `/etc/duora/segredos` da VPS montado pelo Coolify (Persistent Storage > Directories). O app só lê, pela permissão: `0750 root:10001`, arquivos `0640`.
+
+Um comando prepara tudo, no Mac do dono:
+
+```bash
+infra/bin/preparar-segredos
+```
+
+Ele confere o acesso à VPS, pede o login no Cloudflare pelo navegador (CLI `cf` 1.1.0, só com `calls.write`, `challenge-widgets.read` e `account-settings.read`), cria a chave TURN `duora-producao`, lê o widget Turnstile "Duora" e grava:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `duora.turn.provedor` | `cloudflare` |
+| `duora.turn.cloudflare.chave-id` e `duora.turn.cloudflare.token` | chave TURN |
+| `duora.turnstile.chave-do-site` e `duora.turnstile.segredo` | widget Turnstile |
+
+- Nenhum valor aparece na tela, em argumento de processo ou em arquivo no Mac. O login usa uma configuração temporária, encerrada e apagada no fim.
+- Pode ser repetido: com a voz já pronta, não cria outra chave. Se a gravação falhar, apaga a chave criada.
+- Os valores valem a partir do próximo reinício do app. Para desligar a voz, apague os três `duora.turn.*` e reinicie.
+- `DUORA_SSH` (padrão `stillon`) e `DUORA_CF` (padrão `npx --yes cf@1.1.0`) trocam o servidor e a CLI.
+
+## Voz (Cloudflare Realtime TURN)
+
+Todo o áudio das chamadas passa pelo Cloudflare: a VPS não roda Coturn nem abre porta para voz. O app pede credenciais de curta duração com a chave TURN de `/run/segredos`; sem ela, sobe com a voz fora do ar. O Coturn de `compose.yaml` e `infra/coturn/turnserver.conf` é só para desenvolvimento e testes.
 
 ## Firewall (UFW)
 
 Portas públicas exigidas:
 - `22/tcp` (limitado) — administração SSH (`stillon`)
 - `80/tcp`, `443/tcp`, `443/udp` — HTTP/HTTPS/HTTP3 (Coolify/Traefik)
-- `3478/tcp`, `3478/udp`, `5349/tcp` — Coturn STUN/TURN/TURNS
-- `49160:49359/udp` — portas de relay WebRTC do Coturn
 
-> Portas publicadas diretamente pelo Docker contornam a cadeia `INPUT` do UFW; mantenha o PostgreSQL apenas na rede interna e o Coturn em rede host filtrado pelo UFW.
+> Portas publicadas diretamente pelo Docker contornam a cadeia `INPUT` do UFW; mantenha o PostgreSQL apenas na rede interna.
