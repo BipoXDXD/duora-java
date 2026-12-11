@@ -134,7 +134,7 @@ main() {
   fi
 
   MOTIVO_FALHA="falha ao subir container Postgres descartável"
-  PG_CONTAINER_ID=$(docker run -d --network none --memory 512m --cpus 1 \
+  PG_CONTAINER_ID=$(docker run -d --rm --network none --memory 512m --cpus 1 \
     -e POSTGRES_USER=duora \
     -e POSTGRES_DB=duora \
     -e POSTGRES_HOST_AUTH_METHOD=trust \

@@ -266,6 +266,10 @@ assert "duora-backup.service" in texto and "journalctl -u duora-backup.service" 
 assert "\n" not in texto, texto
 PY
 
+  SLACK_BOT_TOKEN="$TOKEN_FALSO" SLACK_CHANNEL=C0TESTE SLACK_API="${url}/aceita" \
+    python3 "${BACKUP_DIR}/avisar-falha.py" TESTE || falhar "o aviso de teste falhou"
+  grep -q 'Nada falhou' "$registro" || falhar "o aviso de teste deveria dizer que nada falhou"
+
   if avisar "${url}/recusa"; then falhar "avisar-falha.py deveria sair com erro quando o Slack recusa"; fi
   grep -q 'channel_not_found' "${WORKDIR}/aviso.saida" || falhar "o motivo da recusa não apareceu"
   if grep -qF "$TOKEN_FALSO" "${WORKDIR}/aviso.saida"; then falhar "o token apareceu na saída"; fi

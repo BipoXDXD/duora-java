@@ -13,14 +13,13 @@ def main() -> int:
         print(f"Uso: {sys.argv[0]} <unidade>", file=sys.stderr)
         return 2
     unidade = sys.argv[1]
+    if unidade == "TESTE":
+        texto = f"Duora: aviso de teste em {socket.gethostname()}. Nada falhou."
+    else:
+        texto = f"Duora: {unidade} falhou em {socket.gethostname()}. Ver o log: `journalctl -u {unidade} -n 50`"
     pedido = urllib.request.Request(
         os.environ.get("SLACK_API", "https://slack.com/api/chat.postMessage"),
-        data=json.dumps(
-            {
-                "channel": os.environ["SLACK_CHANNEL"],
-                "text": f"Duora: {unidade} falhou em {socket.gethostname()}. Ver o log: `journalctl -u {unidade} -n 50`",
-            }
-        ).encode(),
+        data=json.dumps({"channel": os.environ["SLACK_CHANNEL"], "text": texto}).encode(),
         headers={
             "Authorization": f"Bearer {os.environ['SLACK_BOT_TOKEN']}",
             "Content-Type": "application/json; charset=utf-8",

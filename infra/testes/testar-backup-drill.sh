@@ -379,6 +379,7 @@ sub="$1"
 shift
 case "$sub" in
   run)
+    printf 'run %s\n' "$*" >> "$MOCK_DOCKER_LOG"
     printf 'mock-pg-drill-123\n'
     ;;
   rm)
@@ -584,6 +585,12 @@ PY
   # O volume anônimo do Postgres descartável guarda uma cópia dos dados das pessoas.
   if ! grep -q '^rm .*-v' "$MOCK_DOCKER_LOG"; then
     echo "drill.sh deveria apagar o volume do Postgres descartável" >&2
+    exit 1
+  fi
+
+  # Sem --rm, um reinício da VPS no meio do teste deixaria o contêiner e o volume no disco.
+  if ! grep -q '^run .*--rm' "$MOCK_DOCKER_LOG"; then
+    echo "drill.sh deveria subir o Postgres descartável com --rm" >&2
     exit 1
   fi
 
