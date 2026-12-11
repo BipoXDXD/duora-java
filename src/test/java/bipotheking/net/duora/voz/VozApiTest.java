@@ -8,45 +8,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
-import bipotheking.net.duora.eventos.EntregaEspia;
-import bipotheking.net.duora.pareamento.ParDeContas;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
-import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
-import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
-@Import(EncontrosDeTeste.class)
-class VozApiTest extends BancoDeTeste {
+class VozApiTest extends VozApiBase {
 
-  private static final String SDP_AUDIO =
-      "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
-
-  @Autowired private ContasDeTeste contas;
   @Autowired private EncontrosDeTeste encontros;
-  @Autowired private EntregaEspia espia;
-  @Autowired private JsonMapper json;
-
-  @BeforeEach
-  void preparar() {
-    espia.esquecer();
-  }
 
   @Test
   void todasAsRotasExigemSessaoAutenticada() throws Exception {
@@ -340,6 +318,7 @@ class VozApiTest extends BancoDeTeste {
             .andExpect(status().isOk())
             .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
             .andExpect(jsonPath("$.ttlSegundos").value(600))
+            .andExpect(jsonPath("$.somenteRelay").value(false))
             .andExpect(jsonPath("$.iceServers").isArray())
             .andReturn();
     assertSemContaId(credResult.getResponse().getContentAsString(), ana, bia);
@@ -665,51 +644,5 @@ class VozApiTest extends BancoDeTeste {
                 .content(
                     json.writeValueAsString(Map.of("clienteId", clienteBia, "negociacao", neg))))
         .andExpect(status().isTooManyRequests());
-  }
-
-  private JsonNode abrir(
-      ContaDeTeste conta, String tipo, String id, UUID clienteId, int expectedStatus)
-      throws Exception {
-    String resposta =
-        mvc.perform(
-                post("/api/voz/chamadas")
-                    .header(MesmaOrigem.CABECALHO, "1")
-                    .cookie(cookie(conta))
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(
-                        json.writeValueAsString(
-                            Map.of(
-                                "contexto",
-                                Map.of("tipo", tipo, "id", id),
-                                "clienteId",
-                                clienteId))))
-            .andExpect(status().is(expectedStatus))
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-    return json.readTree(resposta);
-  }
-
-  private UUID conectar(ContaDeTeste a, ContaDeTeste b) {
-    UUID id = UUID.randomUUID();
-    ParDeContas par = ParDeContas.de(a.id(), b.id());
-    jdbc.sql(
-            "insert into conexao (id, conta_menor, conta_maior, criada_em) values (:id, :menor, :maior, :agora)")
-        .param("id", id)
-        .param("menor", par.menor().valor())
-        .param("maior", par.maior().valor())
-        .param("agora", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
-        .update();
-    return id;
-  }
-
-  private static Cookie cookie(ContaDeTeste conta) {
-    return new Cookie("duora_sessao", conta.cookie().substring("duora_sessao=".length()));
-  }
-
-  private static void assertSemContaId(String corpo, ContaDeTeste... contas) {
-    for (ContaDeTeste c : contas) {
-      assertThat(corpo).doesNotContain(c.id().valor().toString());
-    }
   }
 }

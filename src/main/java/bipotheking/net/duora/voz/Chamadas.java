@@ -44,6 +44,7 @@ public class Chamadas {
   private final CanalDeEventos canalDeEventos;
   private final CoordenacaoDeAvisos avisos;
   private final CredenciaisTurn credenciaisTurn;
+  private final ConfiguracaoTurn configuracaoTurn;
   private final AvisoDeConversa avisoDeConversa;
   private final GeradorDeIds ids;
   private final TransactionTemplate transacao;
@@ -57,6 +58,7 @@ public class Chamadas {
       CanalDeEventos canalDeEventos,
       CoordenacaoDeAvisos avisos,
       CredenciaisTurn credenciaisTurn,
+      ConfiguracaoTurn configuracaoTurn,
       AvisoDeConversa avisoDeConversa,
       GeradorDeIds ids,
       TransactionTemplate transacao) {
@@ -68,6 +70,7 @@ public class Chamadas {
     this.canalDeEventos = Objects.requireNonNull(canalDeEventos);
     this.avisos = Objects.requireNonNull(avisos);
     this.credenciaisTurn = Objects.requireNonNull(credenciaisTurn);
+    this.configuracaoTurn = Objects.requireNonNull(configuracaoTurn);
     this.avisoDeConversa = Objects.requireNonNull(avisoDeConversa);
     this.ids = Objects.requireNonNull(ids);
     this.transacao = Objects.requireNonNull(transacao);
@@ -94,6 +97,7 @@ public class Chamadas {
     Objects.requireNonNull(contexto, "contexto");
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
+    exigirVozDisponivel();
 
     AutorizacaoDeVoz autorizador = autorizadorPara(contexto.tipo());
     ParticipantesDaVoz preliminar =
@@ -300,11 +304,16 @@ public class Chamadas {
     });
   }
 
+  /**
+   * A transação autoriza e consome a cota; o emissor só é chamado depois do commit, porque pode ser
+   * um serviço externo e a transação segura as travas das duas contas.
+   */
   public IceServers credenciais(
       UUID chamadaId, SessaoAtiva sessao, UUID clienteId, long negociacao) {
     Objects.requireNonNull(chamadaId, "chamadaId");
     Objects.requireNonNull(sessao, "sessao");
     Objects.requireNonNull(clienteId, "clienteId");
+    exigirVozDisponivel();
 
     Chamada preliminar = exigirChamadaPreliminar(chamadaId, sessao.conta());
     AutorizacaoDeVoz autorizador = autorizadorPara(preliminar.contexto().tipo());
@@ -315,19 +324,21 @@ public class Chamadas {
             .orElseThrow(Recusa.CHAMADA_INEXISTENTE::erro);
     ClienteDeVoz cliente = new ClienteDeVoz(sessao.id(), clienteId);
 
-    return Objects.requireNonNull(
-        transacao.execute(_ -> {
-          guardas.travar(List.of(parPreliminar.par().menor(), parPreliminar.par().maior()));
-          ParticipantesDaVoz confirmado =
-              exigirContextoAtivo(autorizador, preliminar.contexto(), sessao.conta());
-          if (!confirmado.equals(parPreliminar)) {
-            throw Recusa.CHAMADA_INEXISTENTE.erro();
-          }
-          sessoes.conferir(sessao);
-          repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
-          cotas.exigir(sessao.conta(), CotasDeVoz.CREDENCIAIS);
-          return credenciaisTurn.gerar(chamadaId, ids.novo(), repositorio.agora());
-        }));
+    Instant autorizadaEm =
+        Objects.requireNonNull(
+            transacao.execute(_ -> {
+              guardas.travar(List.of(parPreliminar.par().menor(), parPreliminar.par().maior()));
+              ParticipantesDaVoz confirmado =
+                  exigirContextoAtivo(autorizador, preliminar.contexto(), sessao.conta());
+              if (!confirmado.equals(parPreliminar)) {
+                throw Recusa.CHAMADA_INEXISTENTE.erro();
+              }
+              sessoes.conferir(sessao);
+              repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
+              cotas.exigir(sessao.conta(), CotasDeVoz.CREDENCIAIS);
+              return repositorio.agora();
+            }));
+    return credenciaisTurn.gerar(chamadaId, ids.novo(), autorizadaEm);
   }
 
   public Optional<Evento> referenciaAtual(ContaId conta) {
@@ -355,6 +366,12 @@ public class Chamadas {
 
   private record SinalCandidatoJson(
       UUID chamadaId, long negociacao, @Nullable CandidatoIce candidato) {}
+
+  private void exigirVozDisponivel() {
+    if (!configuracaoTurn.vozDisponivel()) {
+      throw CodigoVoz.VOZ_FORA_DO_AR.erro();
+    }
+  }
 
   private Chamada exigirChamadaPreliminar(UUID chamadaId, ContaId conta) {
     Chamada chamada = repositorio.porId(chamadaId).orElseThrow(Recusa.CHAMADA_INEXISTENTE::erro);
