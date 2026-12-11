@@ -147,6 +147,7 @@ function stubarApiAtiva() {
             JSON.stringify({
               iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
               ttlSegundos: 600,
+              somenteRelay: false,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
@@ -320,6 +321,7 @@ describe("PainelDeVoz", () => {
               JSON.stringify({
                 iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
                 ttlSegundos: 600,
+                somenteRelay: false,
               }),
               { status: 200, headers: { "Content-Type": "application/json" } },
             ),

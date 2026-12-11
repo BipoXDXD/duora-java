@@ -49,6 +49,7 @@ export interface ServidorIce {
 export interface CredenciaisTurn {
   iceServers: ServidorIce[];
   ttlSegundos: number;
+  somenteRelay: boolean;
 }
 
 export type AcaoDaChamada = "aceitar" | "recusar" | "encerrar" | "batimento";

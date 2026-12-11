@@ -168,7 +168,11 @@ describe("useChamadaDeVoz", () => {
       if (caminho === "/api/voz/chamadas" && opcoes?.method === "POST") return Promise.resolve(json(atual, 201));
       if (caminho.endsWith("/credenciais")) {
         return Promise.resolve(
-          json({ iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }], ttlSegundos: 600 }),
+          json({
+            iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
+            ttlSegundos: 600,
+            somenteRelay: false,
+          }),
         );
       }
       if (caminho.endsWith("/microfone") || caminho.endsWith("/sinal")) {
@@ -242,6 +246,7 @@ describe("useChamadaDeVoz", () => {
           json({
             iceServers: [{ urls: ["turn:localhost:3478"], username: `u-${String(credencialSeq)}`, credential: "c" }],
             ttlSegundos: 600,
+            somenteRelay: false,
           }),
         );
       }
@@ -318,7 +323,11 @@ describe("useChamadaDeVoz", () => {
         }
         if (caminho.endsWith("/credenciais")) {
           return Promise.resolve(
-            json({ iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }], ttlSegundos: 600 }),
+            json({
+              iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
+              ttlSegundos: 600,
+              somenteRelay: false,
+            }),
           );
         }
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -373,7 +382,11 @@ describe("useChamadaDeVoz", () => {
         }
         if (caminho.endsWith("/credenciais")) {
           return Promise.resolve(
-            json({ iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }], ttlSegundos: 600 }),
+            json({
+              iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
+              ttlSegundos: 600,
+              somenteRelay: false,
+            }),
           );
         }
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -474,7 +487,11 @@ describe("useChamadaDeVoz", () => {
         }
         if (caminho.endsWith("/credenciais")) {
           return Promise.resolve(
-            json({ iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }], ttlSegundos: 600 }),
+            json({
+              iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
+              ttlSegundos: 600,
+              somenteRelay: false,
+            }),
           );
         }
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -557,7 +574,7 @@ describe("useChamadaDeVoz", () => {
           );
         }
         if (caminho.endsWith("/credenciais")) {
-          return Promise.resolve(json({ iceServers: [], ttlSegundos: 600 }));
+          return Promise.resolve(json({ iceServers: [], ttlSegundos: 600, somenteRelay: false }));
         }
         return Promise.resolve(new Response(null, { status: 204 }));
       }),

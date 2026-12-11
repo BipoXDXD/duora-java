@@ -25,6 +25,7 @@ function visaoBase(extra: Partial<VisaoDaChamada> = {}): VisaoDaChamada {
 const CREDENCIAIS: CredenciaisTurn = {
   iceServers: [{ urls: ["turn:localhost:3478"], username: "u", credential: "c" }],
   ttlSegundos: 600,
+  somenteRelay: false,
 };
 
 class TrackFalsa {
@@ -544,6 +545,44 @@ describe("ConexaoDeVoz", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ["somenteRelayVaiParaOPeerConnection", true, "relay"],
+    ["semExigenciaUsaOPadrao", false, "all"],
+  ] as const)("%s", async (_nome, somenteRelay, politica) => {
+    const criarPeerConnection = vi.fn<(config: RTCConfiguration) => RTCPeerConnection>(
+      () => new PeerConnectionFalsa() as unknown as RTCPeerConnection,
+    );
+
+    const conexao = await criarConexaoDeVoz(visaoBase(), {
+      obterCredenciais: () => Promise.resolve({ ...CREDENCIAIS, somenteRelay }),
+      enviarSinal: () => Promise.resolve(),
+      criarPeerConnection,
+      criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+    });
+
+    expect(criarPeerConnection).toHaveBeenCalledExactlyOnceWith({
+      iceServers: CREDENCIAIS.iceServers,
+      iceTransportPolicy: politica,
+    });
+    conexao.fechar();
+  });
+
+  it("somenteRelaySemServidorNaoAbreConexao", async () => {
+    const criarPeerConnection = vi.fn<(config: RTCConfiguration) => RTCPeerConnection>(
+      () => new PeerConnectionFalsa() as unknown as RTCPeerConnection,
+    );
+
+    await expect(
+      criarConexaoDeVoz(visaoBase(), {
+        obterCredenciais: () => Promise.resolve({ iceServers: [], ttlSegundos: 600, somenteRelay: true }),
+        enviarSinal: () => Promise.resolve(),
+        criarPeerConnection,
+        criarElementoAudio: () => criarElementoAudioFalso() as unknown as HTMLAudioElement,
+      }),
+    ).rejects.toThrow("Relay exigido sem servidor TURN.");
+    expect(criarPeerConnection).not.toHaveBeenCalled();
   });
 
   it("analisarSinalRecebidoRejeitaMistoEAceitaCandidatoNulo", () => {
