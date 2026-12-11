@@ -153,6 +153,7 @@ novo_caso() {
 rodar() {
   local esperado="$1" codigo=0
   shift
+  # shellcheck disable=SC2016 # quem expande é o bash de dentro, com o próprio PID.
   env PATH="${MOCK_BIN}:${PATH}" TMPDIR="${CASO}/tmp" DUORA_CF="${MOCK_BIN}/cf" \
     CLOUDFLARE_API_TOKEN=do-dono DEBUG=1 "$@" \
     /bin/bash -c 'echo $$ > "${CASO}/pid"; exec /bin/bash "$0"' "$PREPARAR" > "${CASO}/saida" 2>&1 < "${ENTRADA:-/dev/null}" || codigo=$?
