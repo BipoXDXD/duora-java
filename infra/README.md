@@ -36,7 +36,7 @@ Uma trava (`/run/lock/duora-backup.lock`) impede que os dois rodem juntos. Se um
 
 O destino é o repositório do backup geral com o sufixo `-duora`. As chaves do B2 continuam só em `/etc/vps-backup/restic.env`; `/etc/duora/backup/backup.env` troca repositório, senha e cache, e `/etc/duora/backup/senha` guarda a senha. **Sem essa senha o backup não abre**: mantenha uma cópia fora da VPS.
 
-O restic apaga o que passou de 30 dias, mas o bucket guarda versões: sem a regra de ciclo de vida em `restic-duora/` (apagar 1 dia depois de escondido), o dado continua lá.
+O restic descarta o que passou de 30 dias e o bucket ainda guarda o descartado por 7 dias ("Keep prior versions for 7 days", regra do bucket inteiro no painel do Backblaze). Um dado apagado some das cópias em até 37 dias.
 
 **Instalar ou atualizar**, a partir da raiz do repositório no Mac (rodar de novo não troca a senha):
 

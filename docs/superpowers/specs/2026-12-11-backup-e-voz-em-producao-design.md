@@ -34,7 +34,7 @@ Antes de abrir o cadastro para desconhecidos, o Duora precisa de duas coisas que
 - O manifesto conta linhas **antes** do `pg_dump`, em outra transação. O drill exige contagens iguais: um cadastro entre os dois momentos vira falha falsa.
 - A credencial TURN vem do Coturn (HMAC local) e é gerada **dentro** da transação que trava as contas. Com TURN desligado a resposta é vazia e o navegador liga direto, expondo o IP.
 - `drill.sh` tem mais dois alarmes falsos possíveis: aceita o PostgreSQL temporário da inicialização e junta o último banco com os últimos arquivos, que descasam depois de uma falha parcial. Diretório de imagens ausente é ignorado em silêncio.
-- O bucket do B2 guarda versões: o que o restic apaga vira arquivo escondido e continua lá. Hoje há 7 snapshots assim, e a chave da VPS não lê nem muda a regra de ciclo de vida.
+- O bucket do B2 guarda versões: o que o restic apaga vira arquivo escondido. A regra do bucket inteiro, conferida no painel do Backblaze, apaga de vez depois de 7 dias.
 - O navegador não usa `iceTransportPolicy`. O servidor repassa os candidatos ICE como chegam.
 - Depois que a chamada conecta, `useChamadaDeVoz` ignora qualquer queda (`tentativaFinalizada`): o áudio morre em silêncio. Há backoff e quatro tentativas, só que apenas antes da primeira conexão.
 - O banco tem 11 MB e não há imagens. O contêiner se chama `zmskubp2tem2qbbdwzxgomdx` (`postgres:18-alpine`, usuário `postgres`, banco `duora`).
@@ -63,7 +63,7 @@ As escolhas marcadas **[dono]** foram feitas no questionário de 2026-12-11.
 
 **Consistência.** Cada execução gera **um** snapshot restic, com dump, manifesto e imagens juntos (tag `duora`): ou entra tudo, ou nada. Uma sessão `REPEATABLE READ READ ONLY` exporta o snapshot, conta as linhas e chama `pg_dump --snapshot`. Falha do `pg_dump` ou diretório de imagens ausente falha o backup.
 
-**Retenção.** `--keep-within 48h --keep-within-daily 30d`, agrupada por host e tag, com `--prune`. Para o dado sumir de verdade, o bucket precisa de regra de ciclo de vida, por prefixo: em `restic-duora/`, apagar 1 dia depois de escondido; em `restic/` (backup geral), 7 dias. Ela só alcança o que o restic já descartou.
+**Retenção.** `--keep-within 48h --keep-within-daily 30d`, agrupada por host e tag, com `--prune`. O bucket apaga de vez 7 dias depois, pela regra que já existe: um dado apagado some das cópias do Duora em até 37 dias.
 
 **Teste semanal.** É o `drill.sh` de hoje e mais uma conferência: o manifesto mais novo não pode ter mais de 8 horas. É isso que denuncia um timer parado, que sozinho nunca falharia. O PostgreSQL descartável é conferido por TCP e tem limite próprio de memória e CPU, porque os limites do systemd não alcançam contêineres. Este timer não é `Persistent`: depois de um reinício, rodaria antes do backup e reprovaria à toa.
 
@@ -128,7 +128,7 @@ Referências no Mobbin: [Shopify, "Connecting" discreto e controles parados](htt
 
 1. Instalar o backup na VPS (arquivos, senha, repositório, timers), rodar um backup e um teste de restauração reais.
 2. Provar o aviso do Slack uma vez, com uma mensagem marcada como teste.
-3. Regra de ciclo de vida do bucket, no painel do Backblaze: o login é do dono. Sem ela, os prazos da política de privacidade não são verdade.
+3. Conferir a regra de ciclo de vida do bucket no painel do Backblaze. Feito em 2026-12-11: já apaga em 7 dias, nada a mudar.
 4. Criar `/etc/duora/segredos` e montá-lo em `/run/segredos` no app, pelo Coolify. Reinicia o app (cerca de 50 s fora do ar na última vez).
 5. O dono roda o comando único.
 6. O merge do PR B liga a voz (Q6: com o cadastro fechado) e o Turnstile real.
