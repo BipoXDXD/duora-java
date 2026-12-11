@@ -44,7 +44,6 @@ public class Chamadas {
   private final CanalDeEventos canalDeEventos;
   private final CoordenacaoDeAvisos avisos;
   private final CredenciaisTurn credenciaisTurn;
-  private final ConfiguracaoTurn configuracaoTurn;
   private final AvisoDeConversa avisoDeConversa;
   private final GeradorDeIds ids;
   private final TransactionTemplate transacao;
@@ -58,7 +57,6 @@ public class Chamadas {
       CanalDeEventos canalDeEventos,
       CoordenacaoDeAvisos avisos,
       CredenciaisTurn credenciaisTurn,
-      ConfiguracaoTurn configuracaoTurn,
       AvisoDeConversa avisoDeConversa,
       GeradorDeIds ids,
       TransactionTemplate transacao) {
@@ -70,7 +68,6 @@ public class Chamadas {
     this.canalDeEventos = Objects.requireNonNull(canalDeEventos);
     this.avisos = Objects.requireNonNull(avisos);
     this.credenciaisTurn = Objects.requireNonNull(credenciaisTurn);
-    this.configuracaoTurn = Objects.requireNonNull(configuracaoTurn);
     this.avisoDeConversa = Objects.requireNonNull(avisoDeConversa);
     this.ids = Objects.requireNonNull(ids);
     this.transacao = Objects.requireNonNull(transacao);
@@ -329,9 +326,6 @@ public class Chamadas {
           sessoes.conferir(sessao);
           repositorio.exigirDonoParaSinal(chamadaId, sessao.conta(), cliente, negociacao);
           cotas.exigir(sessao.conta(), CotasDeVoz.CREDENCIAIS);
-          if (!configuracaoTurn.habilitado()) {
-            return new IceServers(List.of(), "", "", 600);
-          }
           return credenciaisTurn.gerar(chamadaId, ids.novo(), repositorio.agora());
         }));
   }

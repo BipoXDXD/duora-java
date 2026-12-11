@@ -38,7 +38,7 @@ class VozTurnIT extends ContaE2eBase {
   @DynamicPropertySource
   static void registrarTurn(DynamicPropertyRegistry registry) throws Exception {
     CoturnRelayLocal ativo = garantirCoturn();
-    registry.add("duora.turn.habilitado", () -> true);
+    registry.add("duora.turn.provedor", () -> "coturn");
     registry.add("duora.turn.urls", () -> "turn:127.0.0.1:3478?transport=udp");
     registry.add("duora.turn.segredo", ativo::segredo);
   }
