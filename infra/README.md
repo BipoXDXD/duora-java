@@ -14,7 +14,7 @@ O Cloudflare fica na frente do Traefik, então o `X-Forwarded-For` só traz a bo
 
 **Pré-requisito:** a rota do app no Traefik só pode aceitar os [IPs do Cloudflare](https://www.cloudflare.com/ips/) (middleware `ipallowlist` por label, só neste app). Sem isso, quem acessa a origem direto forja o cabeçalho e escolhe o próprio IP. Contêineres na mesma rede Docker do app também são aceitos como proxy, então mantenha nela só o que for confiável. Aplique a allowlist **antes** do deploy e revise a lista quando o Cloudflare mudar as faixas.
 
-A porta gravada em `registro_acesso` continua sendo a da conexão do Traefik com o app, não a do visitante.
+A porta do visitante vem de `X-Visitor-Port` (`duora.origem.cabecalho-da-porta`). Quem preenche o cabeçalho é uma Transform Rule do Cloudflare na zona `meetduora.com` (`http.host eq "meetduora.com"`, operação `set`, valor `to_string(cf.edge.client_port)`), que também sobrescreve o que o visitante mandar. Sem a regra, `registro_acesso.porta` fica `0` (desconhecida).
 
 ## Backup cifrado (Restic) e Drill
 
