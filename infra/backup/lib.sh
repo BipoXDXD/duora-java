@@ -66,6 +66,21 @@ duora_validar_credenciais_restic() {
   fi
 }
 
+duora_aguardar_postgres() {
+  local container="$1"
+  local usuario="$2"
+  local banco="$3"
+  local tentativa
+  for ((tentativa = 0; tentativa < 60; tentativa++)); do
+    # Por TCP: o servidor temporário da inicialização da imagem só atende por socket.
+    if docker exec "$container" pg_isready -h 127.0.0.1 -U "$usuario" -d "$banco" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 DUORA_SQL_RESUMO="SELECT concat_ws(';',
   coalesce((SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1), ''),
   (SELECT count(*) FROM conta),

@@ -25,6 +25,7 @@ cleanup() {
     rm -rf "$WORKDIR"
   fi
   if [[ "$status" -ne 0 || "$BACKUP_CONCLUIDO" -ne 1 ]]; then
+    duora_log "ERRO" "$ULTIMO_ERRO"
     duora_registrar_log_backup "$DUORA_BACKUP_LOG" "fail" "$ULTIMO_ERRO" || true
     duora_ping_heartbeat "$DUORA_HEARTBEAT_URL" "/fail" "$ULTIMO_ERRO"
   fi
@@ -131,9 +132,11 @@ main() {
 
   if [[ ! -d "$DUORA_IMAGENS_DIR" ]]; then
     ULTIMO_ERRO="diretório das imagens ausente: ${DUORA_IMAGENS_DIR}"
-    duora_log "ERRO" "$ULTIMO_ERRO"
     exit 1
   fi
+
+  ULTIMO_ERRO="PostgreSQL não respondeu"
+  duora_aguardar_postgres "$pg_container" "$DUORA_PG_USER" "$DUORA_PG_DB"
 
   # Dump em arquivo antes do restic: num pipe, um pg_dump interrompido ainda viraria snapshot.
   ULTIMO_ERRO="falha ao exportar o banco"

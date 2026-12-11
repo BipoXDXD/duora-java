@@ -1,0 +1,20 @@
+[Unit]
+Description=Aviso no Slack: %i falhou
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=1h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+ExecStart=/opt/duora/backup/avisar-falha.py %i
+Environment=SLACK_CHANNEL=C0CA7JAAT61
+EnvironmentFile=/etc/kvm8-watchdog/slack.env
+# O backup costuma falhar por falta de rede, e aí o primeiro aviso também não sai.
+Restart=on-failure
+RestartSec=5min
+DynamicUser=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

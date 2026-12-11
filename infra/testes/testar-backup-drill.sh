@@ -395,6 +395,10 @@ case "$sub" in
         if [[ -n "${MOCK_PG_SO_SOCKET:-}" && " $* " == *" -h "* ]]; then
           exit 1
         fi
+        if [[ -n "${MOCK_PG_SUBINDO:-}" && ! -e "$MOCK_PG_SUBINDO" ]]; then
+          : > "$MOCK_PG_SUBINDO"
+          exit 1
+        fi
         ;;
       pg_restore)
         printf 'pg_restore\n' >> "$MOCK_DOCKER_LOG"
@@ -407,6 +411,10 @@ case "$sub" in
           exit 0
         fi
         cat >/dev/null
+        if [[ -n "${MOCK_PG_SUBINDO:-}" && ! -e "$MOCK_PG_SUBINDO" ]]; then
+          printf 'FATAL:  the database system is starting up\n' >&2
+          exit 2
+        fi
         printf 'PGDMP_MOCK_DUMP_DATA\n'
         if [[ -n "${MOCK_PG_DUMP_FALHA:-}" ]]; then
           exit 3
@@ -532,6 +540,17 @@ EOF
     exit 1
   fi
 
+  # Depois de um reinício da VPS, o timer atrasado dispara com o Postgres ainda subindo.
+  if ! PATH="${mock_bin}:${PATH}" MOCK_PG_SUBINDO="${WORKDIR}/pg-subiu" \
+    DUORA_PG_CONTAINER="mock-pg-prod" \
+    DUORA_IMAGENS_DIR="$imagens_dir" \
+    RESTIC_REPOSITORY="${WORKDIR}/repo-reinicio" \
+    DUORA_BACKUP_LOG="$backup_log" \
+    "$BACKUP_SH" 2>/dev/null; then
+    echo "backup.sh deveria esperar o Postgres terminar de subir" >&2
+    exit 1
+  fi
+
   local repo_sem_imagens="${WORKDIR}/repo-sem-imagens"
   if PATH="${mock_bin}:${PATH}" \
     DUORA_PG_CONTAINER="mock-pg-prod" \
@@ -575,10 +594,11 @@ PY
   : > "$registro"
   if PATH="${mock_bin}:${PATH}" DUORA_IMAGENS_DIR="$imagens_dir" \
     RESTIC_REPOSITORY="$repo_local" DUORA_HEARTBEAT_URL="$hb_url" \
-    "$DRILL_SH" 2>/dev/null; then
+    "$DRILL_SH" 2> "${WORKDIR}/drill.err"; then
     echo "drill.sh deveria reprovar um backup de 9 horas atrás" >&2
     exit 1
   fi
+  grep -q 'ERRO.*backup mais novo tem 9 h' "${WORKDIR}/drill.err"
   grep -q '^POST /hb/bkp/fail backup mais novo tem ' "$registro"
   envelhecer_manifesto "$store_dir" 0
 

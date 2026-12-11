@@ -25,6 +25,54 @@ Scripts em `infra/backup/`:
 Variáveis principais:
 `DUORA_PG_CONTAINER`, `DUORA_PG_USER`, `DUORA_PG_DB`, `DUORA_IMAGENS_DIR`, `RESTIC_REPOSITORY`, `RESTIC_REPOSITORY_EXTERNO`, `RESTIC_PASSWORD` ou `RESTIC_PASSWORD_FILE`, `DUORA_DRILL_IMAGEM_PG`, `DUORA_DRILL_IDADE_MAXIMA_HORAS`, `DUORA_BACKUP_LOG` (`/var/log/duora-backup.log`), `DUORA_HEARTBEAT_URL`.
 
+### Agenda e aviso na VPS
+
+| Unidade | Quando (America/Sao_Paulo) | O que faz |
+|---|---|---|
+| `duora-backup.timer` | 02:10, 08:10, 14:10 e 20:10 | `executar.sh backup` |
+| `duora-teste-restauracao.timer` | domingo, 04:30 | `executar.sh teste` |
+
+Uma trava (`/run/lock/duora-backup.lock`) impede que os dois rodem juntos. Se um falhar, `duora-aviso-de-falha@.service` publica uma linha no Slack da VPS, com o token de `/etc/kvm8-watchdog/slack.env`.
+
+O destino é o repositório do backup geral com o sufixo `-duora`. As chaves do B2 continuam só em `/etc/vps-backup/restic.env`; `/etc/duora/backup/backup.env` troca repositório, senha e cache, e `/etc/duora/backup/senha` guarda a senha. **Sem essa senha o backup não abre**: mantenha uma cópia fora da VPS.
+
+O restic apaga o que passou de 30 dias, mas o bucket guarda versões: sem a regra de ciclo de vida em `restic-duora/` (apagar 1 dia depois de escondido), o dado continua lá.
+
+**Instalar ou atualizar**, a partir da raiz do repositório no Mac (rodar de novo não troca a senha):
+
+```bash
+COPYFILE_DISABLE=1 tar --no-xattrs -C infra -cf - backup | ssh stillon \
+  'd=$(mktemp -d) && tar -xf - -C "$d" && sudo "$d/backup/instalar.sh"; s=$?; rm -rf "$d"; exit $s'
+```
+
+**Rodar à mão**, na VPS, como root:
+
+```bash
+systemctl start duora-backup.service            # espera terminar
+systemctl start duora-teste-restauracao.service
+journalctl -u duora-teste-restauracao.service -n 20 -o cat
+systemctl start duora-aviso-de-falha@TESTE.service   # aviso de teste no Slack
+systemctl list-timers 'duora-*'
+```
+
+**Restaurar**, na VPS, como root. Restaure primeiro num banco novo, confira e só então troque o do app:
+
+```bash
+set -a; . /etc/vps-backup/restic.env; . /etc/duora/backup/backup.env; set +a
+restic snapshots --tag duora
+d=$(mktemp -d)
+restic restore latest --tag duora --target "$d"    # ou o id de um snapshot
+docker exec "$DUORA_PG_CONTAINER" createdb -U "$DUORA_PG_USER" duora_restaurado
+find "$d" -name duora.dump -exec cat {} + | docker exec -i "$DUORA_PG_CONTAINER" \
+  pg_restore --no-owner --no-acl --exit-on-error -U "$DUORA_PG_USER" -d duora_restaurado
+```
+
+As imagens ficam em `$d$DUORA_IMAGENS_DIR`. Apague `$d` no fim: ele contém dados pessoais.
+
+**Se aparecer `repository is already locked`** e nenhum backup estiver rodando, uma execução foi interrompida: `restic unlock` remove só as travas velhas.
+
+**Voltar atrás**: `systemctl disable --now duora-backup.timer duora-teste-restauracao.timer`. As cópias e a senha ficam.
+
 ## Verificação do host (`verificar-host.sh`)
 
 `infra/host/verificar-host.sh` verifica:

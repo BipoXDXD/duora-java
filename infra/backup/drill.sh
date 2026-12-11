@@ -53,24 +53,11 @@ cleanup() {
     rm -rf "$WORKDIR"
   fi
   if [[ "$status" -ne 0 || "$DRILL_OK" -ne 1 ]]; then
+    duora_log "ERRO" "$MOTIVO_FALHA"
     duora_ping_heartbeat "$DUORA_HEARTBEAT_URL" "/fail" "$MOTIVO_FALHA"
   fi
 }
 trap cleanup EXIT
-
-aguardar_postgres() {
-  local cid="$1"
-  local tentativa=0
-  while [[ "$tentativa" -lt 60 ]]; do
-    # Por TCP: o servidor temporário da inicialização da imagem só atende por socket.
-    if docker exec "$cid" pg_isready -h 127.0.0.1 -U duora -d duora >/dev/null 2>&1; then
-      return 0
-    fi
-    tentativa=$((tentativa + 1))
-    sleep 1
-  done
-  return 1
-}
 
 idade_do_manifesto_em_minutos() {
   python3 - "$1" <<'PY'
@@ -102,14 +89,12 @@ main() {
     externo)
       if [[ -z "$RESTIC_REPOSITORY_EXTERNO" ]]; then
         MOTIVO_FALHA="RESTIC_REPOSITORY_EXTERNO não definido"
-        duora_log "ERRO" "$MOTIVO_FALHA"
         exit 1
       fi
       repo_url="$RESTIC_REPOSITORY_EXTERNO"
       ;;
     *)
       MOTIVO_FALHA="repositório inválido: $REPOSITORIO_ALVO"
-      duora_log "ERRO" "$MOTIVO_FALHA"
       exit 2
       ;;
   esac
@@ -129,7 +114,6 @@ main() {
   dump_file=$(find "$restaurado" -type f -name 'duora.dump' | head -n 1 || true)
   if [[ -z "$dump_file" || ! -s "$dump_file" ]]; then
     MOTIVO_FALHA="duora.dump ausente ou vazio no snapshot"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
@@ -137,7 +121,6 @@ main() {
   manifesto_file=$(find "$restaurado" -type f -name 'manifesto.json' | head -n 1 || true)
   if [[ -z "$manifesto_file" || ! -s "$manifesto_file" ]]; then
     MOTIVO_FALHA="manifesto.json ausente no snapshot"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
@@ -147,7 +130,6 @@ main() {
   idade_min=$(idade_do_manifesto_em_minutos "$manifesto_file")
   if [[ "$idade_min" -gt $((DUORA_DRILL_IDADE_MAXIMA_HORAS * 60)) ]]; then
     MOTIVO_FALHA="backup mais novo tem $((idade_min / 60)) h (máximo ${DUORA_DRILL_IDADE_MAXIMA_HORAS} h)"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
@@ -158,9 +140,8 @@ main() {
     -e POSTGRES_HOST_AUTH_METHOD=trust \
     "$DUORA_DRILL_IMAGEM_PG")
 
-  if ! aguardar_postgres "$PG_CONTAINER_ID"; then
+  if ! duora_aguardar_postgres "$PG_CONTAINER_ID" duora duora; then
     MOTIVO_FALHA="Postgres descartável não ficou pronto"
-    duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
 
