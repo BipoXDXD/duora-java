@@ -51,11 +51,17 @@ class ConteudoLegalTest {
 
   @Test
   void privacidadeTrazOObrigatorio() {
-    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-11");
+    assertThat(DOCUMENTOS.atual(DocumentoLegal.PRIVACIDADE).versao()).isEqualTo("2026-12-12");
     assertThat(texto(DocumentoLegal.PRIVACIDADE))
         .contains(
             "cerca de 5 km",
             "30 dias após o fim do encontro",
+            "Backblaze",
+            "Cópias de segurança",
+            "cerca de 30 dias",
+            "cerca de 6 meses",
+            "a outra pessoa não vê seu IP",
+            "sem gravar",
             "Resend",
             "Cloudflare",
             "proxy",
