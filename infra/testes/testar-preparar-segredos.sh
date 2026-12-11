@@ -66,6 +66,10 @@ case "$*" in
     ;;
   "realtime turn keys create --name duora-producao")
     [[ -z "${CRIAR_FALHA:-}" ]] || exit 1
+    if [[ -n "${CTRL_C_NA_CRIACAO:-}" ]]; then
+      kill -INT "$(cat "${CASO}/pid")"
+      exit 130
+    fi
     echo "$CLOUDFLARE_ACCOUNT_ID" > "${CASO}/conta-usada"
     case "${CRIAR:-secret}" in
       secret) printf '{"uid":"%s","name":"duora-producao","secret":"%s"}\n' "$CHAVE_ID" "$CHAVE_TOKEN" ;;
@@ -328,6 +332,12 @@ main() {
   conferir_ausentes "${TURN[@]}"
   cf_chamou "realtime turn keys delete ${CHAVE_ID} --force"
   [[ "$(tail -1 "${CASO}/cf.log")" == "auth logout" ]] || erro "não saiu da conta no fim"
+
+  novo_caso "Ctrl+C durante a criação: manda conferir no painel"
+  rodar 130 CTRL_C_NA_CRIACAO=1
+  conferir_ausentes "${TURN[@]}"
+  cf_nao_chamou "keys delete"
+  diz "Se \"duora-producao\" aparecer em Realtime"
 
   novo_caso "Turnstile negado: grava o TURN e termina bem"
   rodar 0 TURNSTILE_NEGADO=1

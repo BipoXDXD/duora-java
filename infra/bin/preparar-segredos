@@ -11,6 +11,7 @@ NOME_DO_WIDGET=Duora
 
 TRABALHO=""
 ENTROU=""
+CRIANDO_CHAVE=""
 CHAVE_SEM_USO=""
 CHAVE_DO_SITE=""
 SEGREDO_DO_SITE=""
@@ -72,6 +73,9 @@ encerrar() {
   local codigo=$?
   trap - EXIT
   trap '' INT TERM HUP
+  if [[ -n "$CRIANDO_CHAVE" ]]; then
+    dizer "Voz: parei durante a criação da chave. Se \"${NOME_DA_CHAVE}\" aparecer em Realtime no painel do Cloudflare, pode apagar." >&2
+  fi
   if [[ -n "$CHAVE_SEM_USO" ]]; then
     if cf realtime turn keys delete "$CHAVE_SEM_USO" --force < /dev/null > /dev/null 2>&1; then
       dizer "Apaguei a chave que tinha criado no Cloudflare." >&2
@@ -163,12 +167,18 @@ preparar_voz() {
     return
   fi
 
-  resposta=$(cf realtime turn keys create --name "$NOME_DA_CHAVE" < /dev/null 2> /dev/null) ||
+  CRIANDO_CHAVE=1
+  resposta=$(cf realtime turn keys create --name "$NOME_DA_CHAVE" < /dev/null 2> /dev/null) || {
+    CRIANDO_CHAVE=""
     falhar "Voz: o Cloudflare não confirmou a criação da chave, e nada foi gravado. Se \"${NOME_DA_CHAVE}\" aparecer em Realtime no painel, pode apagar. Depois, rode de novo."
+  }
   id=$(printf '%s' "$resposta" | campo '.uid')
-  [[ "$id" =~ ^[A-Za-z0-9-]{20,}$ ]] ||
+  [[ "$id" =~ ^[A-Za-z0-9-]{20,}$ ]] || {
+    CRIANDO_CHAVE=""
     falhar "Voz: o Cloudflare respondeu num formato inesperado, e nada foi gravado. No painel, em Realtime, apague \"${NOME_DA_CHAVE}\"."
+  }
   CHAVE_SEM_USO="$id"
+  CRIANDO_CHAVE=""
   # A documentação já usou os dois nomes para o mesmo campo.
   token=$(printf '%s' "$resposta" | campo '.secret // .key')
   [[ "$token" =~ ^[A-Za-z0-9_-]{40,}$ ]] ||
