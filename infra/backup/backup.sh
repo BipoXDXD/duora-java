@@ -110,9 +110,8 @@ enviar_para_repo() {
     --prune \
     --tag duora \
     --group-by host,tags \
-    --keep-hourly 8 \
-    --keep-daily 14 \
-    --keep-weekly 8
+    --keep-within 48h \
+    --keep-within-daily 30d
 }
 
 main() {

@@ -130,19 +130,40 @@ validar_sintaxe_e_erros_env() {
   fi
 }
 
-exigir_retencao_so_do_duora() {
+criar_snapshot_em() {
   local repo="$1"
-  local rodadas="$2"
+  local tag="$2"
+  local quando="$3"
+  printf '%s' "$quando" | RESTIC_REPOSITORY="$repo" restic backup --quiet --tag "$tag" \
+    --time "$quando" --stdin --stdin-filename "${quando//[ :]/-}"
+}
+
+# Imprime "ha_horas|AAAA-MM-DD HH:MM:SS" na hora local, a mesma que o restic usa em --time.
+datas_da_retencao() {
+  python3 - <<'PY'
+import datetime
+agora = datetime.datetime.now().replace(microsecond=0)
+casos = [(f"ha {h} h", agora - datetime.timedelta(hours=h)) for h in (0, 1, 13, 47)]
+decimo = agora - datetime.timedelta(days=10)
+casos += [("decimo dia cedo", decimo.replace(hour=10, minute=0)), ("decimo dia tarde", decimo.replace(hour=15, minute=0))]
+casos += [(f"ha {d} dias", agora - datetime.timedelta(days=d)) for d in (29, 31)]
+for nome, quando in casos:
+    print(f"{nome}|{quando}")
+PY
+}
+
+exigir_retencao_de_30_dias() {
+  local repo="$1"
+  shift
   local snapshots
   snapshots=$(RESTIC_REPOSITORY="$repo" restic snapshots --json)
-  python3 - "$snapshots" "$rodadas" <<'PY'
-import collections, json, sys
-rodadas = int(sys.argv[2])
-total = collections.Counter(s["tags"][0] for s in json.loads(sys.argv[1]))
-assert total.pop("outro-projeto") == rodadas, "a retenção apagou snapshots de outro projeto"
-assert set(total) == {"duora"}, total
-for tag, quantidade in total.items():
-    assert quantidade < rodadas, f"snapshots de {tag} não expiram: {quantidade} de {rodadas}"
+  python3 - "$snapshots" "$@" <<'PY'
+import json, sys
+restantes = {s["paths"][0].lstrip("/") for s in json.loads(sys.argv[1]) if len(s["paths"]) == 1}
+datas = dict(caso.split("|", 1) for caso in sys.argv[2:])
+guardados = {nome for nome, quando in datas.items() if quando.translate(str.maketrans(" :", "--")) in restantes}
+esperados = {"ha 0 h", "ha 1 h", "ha 13 h", "ha 47 h", "decimo dia tarde", "ha 29 dias", "outro projeto"}
+assert guardados == esperados, f"retenção errada: sobrou {sorted(guardados - esperados)}, faltou {sorted(esperados - guardados)}"
 PY
 }
 
@@ -271,31 +292,28 @@ SQL
   RESTIC_REPOSITORY="$repo_ext" restic init >/dev/null
 
   : > "$registro"
-  # O repositório pode ser compartilhado: snapshots alheios não entram na retenção do Duora.
-  local rodadas=4
-  local repo _copia
+  local datas=()
+  mapfile -t datas < <(datas_da_retencao)
+  local repo caso
   for repo in "$repo_local" "$repo_ext"; do
-    for ((_copia = 0; _copia < rodadas; _copia++)); do
-      printf 'alheio' | RESTIC_REPOSITORY="$repo" restic backup --quiet --tag outro-projeto --stdin
+    for caso in "${datas[@]}"; do
+      criar_snapshot_em "$repo" duora "${caso#*|}"
     done
+    criar_snapshot_em "$repo" outro-projeto "2020-01-01 00:00:00"
   done
 
-  # O restic guarda o último de cada hora e também o mais antigo enquanto a cota não enche. Com
-  # quatro backups seguidos, ao menos um do meio expira, mesmo que a hora vire no caminho.
-  local _rodada
-  for ((_rodada = 0; _rodada < rodadas; _rodada++)); do
-    DUORA_PG_CONTAINER="$PG_REAL_CID" \
-      DUORA_PG_USER="duora" \
-      DUORA_PG_DB="duora" \
-      DUORA_IMAGENS_DIR="$imagens_dir" \
-      RESTIC_REPOSITORY="$repo_local" \
-      RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
-      DUORA_BACKUP_LOG="$backup_log" \
-      DUORA_HEARTBEAT_URL="$hb_url" \
-      "$BACKUP_SH"
+  DUORA_PG_CONTAINER="$PG_REAL_CID" \
+    DUORA_PG_USER="duora" \
+    DUORA_PG_DB="duora" \
+    DUORA_IMAGENS_DIR="$imagens_dir" \
+    RESTIC_REPOSITORY="$repo_local" \
+    RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
+    DUORA_BACKUP_LOG="$backup_log" \
+    DUORA_HEARTBEAT_URL="$hb_url" \
+    "$BACKUP_SH"
+  for repo in "$repo_local" "$repo_ext"; do
+    exigir_retencao_de_30_dias "$repo" "${datas[@]}" "outro projeto|2020-01-01 00:00:00"
   done
-  exigir_retencao_so_do_duora "$repo_local" "$rodadas"
-  exigir_retencao_so_do_duora "$repo_ext" "$rodadas"
 
   grep -q '^GET /hb/bkp/start$' "$registro"
   grep -q '^GET /hb/bkp$' "$registro"
@@ -327,6 +345,17 @@ PY
   executar_real_com_escrita_concorrente "$imagens_dir" "$backup_log"
 
   echo "testar-backup-drill.sh: backup + drill reais com restic e ${IMAGEM_PG} passaram"
+}
+
+envelhecer_manifesto() {
+  python3 - "$1" "$2" <<'PY'
+import datetime, json, pathlib, sys
+quando = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=int(sys.argv[2]))
+for arquivo in pathlib.Path(sys.argv[1]).glob("*/duora/manifesto.json"):
+    manifesto = json.loads(arquivo.read_text())
+    manifesto["gerado_em"] = quando.strftime("%Y-%m-%dT%H:%M:%SZ")
+    arquivo.write_text(json.dumps(manifesto))
+PY
 }
 
 executar_com_mock() {
@@ -538,6 +567,20 @@ PY
     echo "drill.sh deveria apagar o volume do Postgres descartável" >&2
     exit 1
   fi
+
+  envelhecer_manifesto "$store_dir" 7
+  PATH="${mock_bin}:${PATH}" DUORA_IMAGENS_DIR="$imagens_dir" \
+    RESTIC_REPOSITORY="$repo_local" "$DRILL_SH" >/dev/null
+  envelhecer_manifesto "$store_dir" 9
+  : > "$registro"
+  if PATH="${mock_bin}:${PATH}" DUORA_IMAGENS_DIR="$imagens_dir" \
+    RESTIC_REPOSITORY="$repo_local" DUORA_HEARTBEAT_URL="$hb_url" \
+    "$DRILL_SH" 2>/dev/null; then
+    echo "drill.sh deveria reprovar um backup de 9 horas atrás" >&2
+    exit 1
+  fi
+  grep -q '^POST /hb/bkp/fail backup mais novo tem ' "$registro"
+  envelhecer_manifesto "$store_dir" 0
 
   # O servidor temporário da inicialização da imagem só atende por socket.
   local sem_espera="${WORKDIR}/sem-espera"

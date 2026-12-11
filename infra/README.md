@@ -19,11 +19,11 @@ A porta gravada em `registro_acesso` continua sendo a da conexão do Traefik com
 ## Backup cifrado (Restic) e Drill
 
 Scripts em `infra/backup/`:
-- `backup.sh`: gera `manifesto.json` (última versão aplicada em `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`), grava o `pg_dump -Fc` num diretório temporário `0700` e o envia com `restic backup --stdin --stdin-filename duora.dump` (compatível com o restic 0.16.4 do Ubuntu 24.04), salva `DUORA_IMAGENS_DIR` + `manifesto.json`, replica para `RESTIC_REPOSITORY_EXTERNO` se definido e aplica retenção só das tags do Duora `--group-by host,tags --keep-hourly 8 --keep-daily 14 --keep-weekly 8`.
-- `drill.sh [--repositorio local|externo]`: restaura o último snapshot em diretório temporário, sobe `postgres:18` descartável com `--network none`, executa `pg_restore --exit-on-error`, confere `manifesto.json` e integridade (`restic check --read-data-subset=5%`), emite JSON `{"ok":true,...}` e limpa tudo no `trap EXIT`.
+- `backup.sh`: conta e exporta o banco na mesma transação (`pg_dump --snapshot`), gera `manifesto.json` (última versão de `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`) e envia dump, manifesto e `DUORA_IMAGENS_DIR` num snapshot só, com a tag `duora`. Se o dump falhar ou o diretório das imagens não existir, nada é enviado. Replica para `RESTIC_REPOSITORY_EXTERNO`, se definido. Retenção: tudo das últimas 48 h e 1 por dia até 30 dias (`--keep-within 48h --keep-within-daily 30d`), só nos snapshots do Duora.
+- `drill.sh [--repositorio local|externo]`: restaura o último snapshot em diretório temporário, reprova se ele tiver mais de `DUORA_DRILL_IDADE_MAXIMA_HORAS` (padrão `8`), sobe um PostgreSQL 18 descartável sem rede e com limite de memória e CPU, executa `pg_restore --exit-on-error`, confere o manifesto e a integridade do repositório (`restic check --read-data-subset=5%`), emite JSON `{"ok":true,...}` e limpa tudo no `trap EXIT`.
 
 Variáveis principais:
-`DUORA_PG_CONTAINER`, `DUORA_PG_USER`, `DUORA_PG_DB`, `DUORA_IMAGENS_DIR`, `RESTIC_REPOSITORY`, `RESTIC_REPOSITORY_EXTERNO`, `RESTIC_PASSWORD`, `DUORA_BACKUP_LOG` (`/var/log/duora-backup.log`), `DUORA_HEARTBEAT_URL`.
+`DUORA_PG_CONTAINER`, `DUORA_PG_USER`, `DUORA_PG_DB`, `DUORA_IMAGENS_DIR`, `RESTIC_REPOSITORY`, `RESTIC_REPOSITORY_EXTERNO`, `RESTIC_PASSWORD` ou `RESTIC_PASSWORD_FILE`, `DUORA_DRILL_IMAGEM_PG`, `DUORA_DRILL_IDADE_MAXIMA_HORAS`, `DUORA_BACKUP_LOG` (`/var/log/duora-backup.log`), `DUORA_HEARTBEAT_URL`.
 
 ## Verificação do host (`verificar-host.sh`)
 

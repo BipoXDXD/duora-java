@@ -10,6 +10,7 @@ RESTIC_REPOSITORY="${RESTIC_REPOSITORY:-/var/backups/duora/restic}"
 RESTIC_REPOSITORY_EXTERNO="${RESTIC_REPOSITORY_EXTERNO:-}"
 DUORA_IMAGENS_DIR="${DUORA_IMAGENS_DIR:-/var/lib/duora/imagens}"
 DUORA_DRILL_IMAGEM_PG="${DUORA_DRILL_IMAGEM_PG:-postgres:18}"
+DUORA_DRILL_IDADE_MAXIMA_HORAS="${DUORA_DRILL_IDADE_MAXIMA_HORAS:-8}"
 DUORA_HEARTBEAT_URL="${DUORA_DRILL_HEARTBEAT_URL:-${DUORA_HEARTBEAT_URL:-}}"
 
 REPOSITORIO_ALVO="local"
@@ -71,6 +72,19 @@ aguardar_postgres() {
   return 1
 }
 
+idade_do_manifesto_em_minutos() {
+  python3 - "$1" <<'PY'
+import datetime
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as fh:
+    gerado_em = json.load(fh)["gerado_em"]
+quando = datetime.datetime.strptime(gerado_em, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+print(int((datetime.datetime.now(datetime.timezone.utc) - quando).total_seconds() // 60))
+PY
+}
+
 main() {
   local inicio_seg
   inicio_seg=$(date +%s)
@@ -123,6 +137,16 @@ main() {
   manifesto_file=$(find "$restaurado" -type f -name 'manifesto.json' | head -n 1 || true)
   if [[ -z "$manifesto_file" || ! -s "$manifesto_file" ]]; then
     MOTIVO_FALHA="manifesto.json ausente no snapshot"
+    duora_log "ERRO" "$MOTIVO_FALHA"
+    exit 1
+  fi
+
+  # Um timer de backup parado não falha sozinho: é a idade da última cópia que o denuncia.
+  MOTIVO_FALHA="manifesto.json sem data válida"
+  local idade_min
+  idade_min=$(idade_do_manifesto_em_minutos "$manifesto_file")
+  if [[ "$idade_min" -gt $((DUORA_DRILL_IDADE_MAXIMA_HORAS * 60)) ]]; then
+    MOTIVO_FALHA="backup mais novo tem $((idade_min / 60)) h (máximo ${DUORA_DRILL_IDADE_MAXIMA_HORAS} h)"
     duora_log "ERRO" "$MOTIVO_FALHA"
     exit 1
   fi
