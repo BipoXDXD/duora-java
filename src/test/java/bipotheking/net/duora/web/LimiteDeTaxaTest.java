@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class LimiteDeTaxaTest {
 
@@ -57,6 +59,29 @@ class LimiteDeTaxaTest {
 
     assertThatCode(() -> consumirVezes(limite, "entrar-email", "chave-a", 3))
         .doesNotThrowAnyException();
+  }
+
+  /** Um cliente IPv6 costuma ter um /64 inteiro: trocar de endereço nele não rende outro balde. */
+  @Test
+  void ipv6DoMesmoPrefixo64DivideOBalde() {
+    LimiteDeTaxa limite = limite(Map.of("entrar-ip", TRES_EM_QUINZE_MINUTOS), 1);
+    limite.consumirPorIp("entrar-ip", "2001:db8:1:2::1");
+    limite.consumirPorIp("entrar-ip", "2001:db8:1:2::2");
+    limite.consumirPorIp("entrar-ip", "2001:db8:1:2:ffff::3");
+
+    assertThatThrownBy(() -> limite.consumirPorIp("entrar-ip", "2001:db8:1:2::4"))
+        .isInstanceOf(LimiteExcedido.class);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"203.0.113.7,203.0.113.8", "2001:db8:1:2::1,2001:db8:1:3::1"})
+  void redesDiferentesTemBaldesSeparados(String primeira, String segunda) {
+    LimiteDeTaxa limite = limite(Map.of("entrar-ip", TRES_EM_QUINZE_MINUTOS), 1);
+    for (int i = 0; i < 3; i++) {
+      limite.consumirPorIp("entrar-ip", primeira);
+    }
+
+    assertThatCode(() -> limite.consumirPorIp("entrar-ip", segunda)).doesNotThrowAnyException();
   }
 
   @Test

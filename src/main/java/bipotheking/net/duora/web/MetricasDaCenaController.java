@@ -56,7 +56,7 @@ class MetricasDaCenaController {
   @PostMapping("/api/metricas/cena")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void registrar(@RequestBody MetricaDaCenaJson corpo, HttpServletRequest request) {
-    limiteDeTaxa.consumir(LIMITE_POR_IP, origem.de(request).ip());
+    limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, origem.de(request).ip());
     Cenario cenario =
         Optional.ofNullable(corpo.cenario())
             .flatMap(catalogo::porId)

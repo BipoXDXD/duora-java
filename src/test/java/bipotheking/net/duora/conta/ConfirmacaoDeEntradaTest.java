@@ -71,7 +71,7 @@ class ConfirmacaoDeEntradaTest {
     assertThatThrownBy(() -> confirmacao.confirmar("a".repeat(65), ORIGEM, Optional.empty()))
         .isInstanceOf(ErroDeNegocio.class);
 
-    verify(limiteDeTaxa).consumir("confirmar-ip", "10.0.0.1");
+    verify(limiteDeTaxa).consumirPorIp("confirmar-ip", "10.0.0.1");
   }
 
   /** Nenhum link existe; só conta quantas vezes alguém tentou consumir um. */

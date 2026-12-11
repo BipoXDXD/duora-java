@@ -192,6 +192,9 @@ boot exige). A CI a constrói e confere no job `imagem` (`scripts/ci/checar-imag
   domínio e exatamente essa origem no `Origin`, além do loopback. Não use labels do Traefik que
   reescrevam `Host` ou `Origin` (por exemplo, para `127.0.0.1:8080`): elas não são necessárias e
   anulam a checagem de mesma origem. Se existirem de deploys anteriores, remova-as.
+- **IP do visitante:** em produção o app confia em `CF-Connecting-IP`. A rota do app no Traefik
+  precisa aceitar só os IPs do Cloudflare, aplicado antes do deploy (`infra/README.md`, "IP real do
+  visitante"); sem isso, o IP pode ser forjado.
 - **Tempo real:** `GET /api/eventos` é um stream SSE (ADR 0002). O servidor envia
   `X-Accel-Buffering: no` e um `stream.batimento` a cada 25 s. Bufferização e timeout devem ser
   conferidos no proxy efetivo; a configuração e a estratégia de rollout do Coolify não foram

@@ -85,7 +85,7 @@ public class DenunciasPublicas {
       @Nullable String emailContato,
       @Nullable String tokenVerificacao,
       String ip) {
-    limiteDeTaxa.consumir(LIMITE_POR_IP, ip);
+    limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, ip);
     DenunciaPublica denuncia = DenunciaPublica.de(motivo, descricao, referencia, emailContato);
     if (!verificacaoHumana.verificar(tokenVerificacao, ip)) {
       throw new ErroDeNegocio(

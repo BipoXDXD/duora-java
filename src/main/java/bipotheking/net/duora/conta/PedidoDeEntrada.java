@@ -107,7 +107,7 @@ public class PedidoDeEntrada {
       @Nullable String tokenVerificacao,
       String ip,
       Optional<String> chaveDeIdempotencia) {
-    limiteDeTaxa.consumir(LIMITE_POR_IP, ip);
+    limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, ip);
     Email email = Email.de(emailBruto);
     if (chaveDeIdempotencia.isEmpty()) {
       return efetuar(email, tokenVerificacao, ip, null);
