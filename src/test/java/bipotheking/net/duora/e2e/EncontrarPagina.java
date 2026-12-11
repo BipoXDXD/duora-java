@@ -47,6 +47,14 @@ final class EncontrarPagina {
     assertThat(titulo("Na fila")).isVisible();
   }
 
+  /**
+   * "Entrar na fila" de quem já tem par esperando. O ciclo pode levar ao encontro antes de a tela
+   * Na fila ser vista, então ela não é exigida.
+   */
+  void entrarNaFilaComParEsperando() {
+    botaoEntrarNaFila().click();
+  }
+
   /** A região viva com o estado da fila. */
   Locator estado() {
     return page()
