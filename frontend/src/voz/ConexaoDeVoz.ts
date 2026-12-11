@@ -69,7 +69,14 @@ export async function criarConexaoDeVoz(visao: VisaoDaChamada, opcoes: OpcoesCon
     throw new Error("Conexão encerrada antes de abrir transporte.");
   }
 
-  const pc = fabricaPc({ iceServers: credenciais.iceServers });
+  if (credenciais.somenteRelay && credenciais.iceServers.length === 0) {
+    throw new Error("Relay exigido sem servidor TURN.");
+  }
+
+  const pc = fabricaPc({
+    iceServers: credenciais.iceServers,
+    iceTransportPolicy: credenciais.somenteRelay ? "relay" : "all",
+  });
   const fluxoRemoto = criarFluxoVazio();
   const audio = opcoes.criarElementoAudio ? opcoes.criarElementoAudio() : criarAudioPadrao();
   if (audio !== null) {
