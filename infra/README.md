@@ -35,6 +35,29 @@ Variáveis principais:
 
 Em falha, sai com código `!= 0` e envia razão para `${DUORA_HEARTBEAT_URL}/fail`.
 
+## Segredos de produção
+
+O app lê `/run/segredos` (um valor por arquivo), que é o diretório `/etc/duora/segredos` da VPS montado só para leitura: `0750 root:10001`, arquivos `0640`.
+
+Um comando prepara tudo, no Mac do dono:
+
+```bash
+infra/bin/preparar-segredos
+```
+
+Ele confere o acesso à VPS, pede o login no Cloudflare pelo navegador (CLI `cf` 1.1.0, só com `calls.write`, `challenge-widgets.read` e `account-settings.read`), cria a chave TURN `duora-producao`, lê o widget Turnstile "Duora" e grava:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `duora.turn.provedor` | `cloudflare` |
+| `duora.turn.cloudflare.chave-id` e `duora.turn.cloudflare.token` | chave TURN |
+| `duora.turnstile.chave-do-site` e `duora.turnstile.segredo` | widget Turnstile |
+
+- Nenhum valor aparece na tela, em argumento de processo ou em arquivo no Mac. O login usa uma configuração temporária, encerrada e apagada no fim.
+- Pode ser repetido: com a voz já pronta, não cria outra chave. Se a gravação falhar, apaga a chave criada.
+- Os valores valem a partir do próximo reinício do app. Para desligar a voz, apague os três `duora.turn.*` e reinicie.
+- `DUORA_SSH` (padrão `stillon`) e `DUORA_CF` (padrão `npx --yes cf@1.1.0`) trocam o servidor e a CLI.
+
 ## TURN público (Coturn)
 
 - Modelo endurecido: `infra/coturn/turnserver.prod.conf.modelo` (`3478`, `5349` TLS, `use-auth-secret`, quotas `12/300`, bloqueio de todas as faixas privadas/loopback/link-local/CGNAT e IPv6 privadas).
