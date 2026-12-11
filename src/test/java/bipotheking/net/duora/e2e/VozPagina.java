@@ -184,11 +184,15 @@ final class VozPagina {
     return secaoVoz().getByText(texto, new Locator.GetByTextOptions().setExact(true));
   }
 
+  /**
+   * Espera o áudio ter por onde passar, e não só a troca de descrições: se a primeira tentativa
+   * cai, a retomada desliga o microfone, e quem o ligou antes da conexão ficaria mudo.
+   */
   void aguardarTransporte() {
     page.waitForFunction(
-        "() => (window.__duoraVozSonda?.pcs ?? []).some((p) => p.connectionState !== 'closed' && p.signalingState === 'stable' && (p.currentRemoteDescription !== null || p.remoteDescription !== null))",
+        "() => (window.__duoraVozSonda?.pcs ?? []).some((p) => p.connectionState === 'connected')",
         null,
-        new Page.WaitForFunctionOptions().setTimeout(10_000));
+        new Page.WaitForFunctionOptions().setTimeout(30_000));
   }
 
   EstatisticasDeVoz estatisticas() {

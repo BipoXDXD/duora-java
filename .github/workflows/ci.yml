@@ -365,7 +365,7 @@ jobs:
       - name: Preparar saída de áudio virtual (PulseAudio null sink) para o Firefox
         if: matrix.navegador == 'firefox'
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio xvfb libgl1-mesa-dri libegl-mesa0 libglx-mesa0
+          sudo apt-get install -y --no-install-recommends pulseaudio xvfb xcompmgr libgl1-mesa-dri libegl-mesa0 libglx-mesa0
           echo "LIBGL_ALWAYS_SOFTWARE=1" >> "$GITHUB_ENV"
           Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
           for _ in $(seq 1 50); do
@@ -376,6 +376,13 @@ jobs:
           done
           if [ ! -S /tmp/.X11-unix/X99 ]; then
             cat /tmp/xvfb.log >&2 || true
+            exit 1
+          fi
+          # Sem compositor, o Firefox para de desenhar a janela coberta por outra, e o clique nela estoura.
+          DISPLAY=:99 xcompmgr -n >/tmp/xcompmgr.log 2>&1 &
+          sleep 1
+          if ! pgrep -x xcompmgr >/dev/null; then
+            cat /tmp/xcompmgr.log >&2 || true
             exit 1
           fi
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
