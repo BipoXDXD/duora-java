@@ -368,9 +368,10 @@ case "$sub" in
       esac
     done
     cp -R "${dest}/${tag}/." "$target/"
+    printf 'restoring snapshot\n'
     ;;
   check)
-    exit 0
+    printf 'using temporary cache\n'
     ;;
 esac
 EOF

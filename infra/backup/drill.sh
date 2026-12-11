@@ -107,8 +107,9 @@ main() {
   local restore_arq="${WORKDIR}/arquivos"
   mkdir -p "$restore_db" "$restore_arq"
 
+  # O stdout é só o JSON do resultado; o restic 0.16 escreve nele mesmo com --quiet.
   MOTIVO_FALHA="falha ao restaurar snapshot duora-db"
-  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-db --target "$restore_db"
+  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-db --target "$restore_db" >&2
 
   local dump_file
   dump_file=$(find "$restore_db" -type f -name 'duora.dump' | head -n 1 || true)
@@ -119,7 +120,7 @@ main() {
   fi
 
   MOTIVO_FALHA="falha ao restaurar snapshot duora-arquivos"
-  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-arquivos --target "$restore_arq"
+  RESTIC_REPOSITORY="$repo_url" restic restore latest --quiet --tag duora-arquivos --target "$restore_arq" >&2
 
   local manifesto_file
   manifesto_file=$(find "$restore_arq" -type f -name 'manifesto.json' | head -n 1 || true)
@@ -223,7 +224,7 @@ PY
 )
 
   MOTIVO_FALHA="falha no restic check"
-  RESTIC_REPOSITORY="$repo_url" restic check --quiet --read-data-subset=5%
+  RESTIC_REPOSITORY="$repo_url" restic check --quiet --read-data-subset=5% >&2
 
   local fim_seg duracao
   fim_seg=$(date +%s)
