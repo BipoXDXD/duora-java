@@ -3,8 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { criarCanal, type Canal, type FonteDeEventos } from "../eventos/canal";
 import { clienteDoDocumento } from "../eventos/clienteDoDocumento";
 import { urlDoPedido } from "../teste/conexao";
-import { useChamadaDeVoz } from "./useChamadaDeVoz";
-import type { VisaoDaChamada } from "./tipos";
+import type { EstadoDaChamada, VisaoDaChamada } from "./tipos";
+import {
+  TEXTO_FALHA_CONEXAO,
+  TEXTO_MIC_NEGADO,
+  TEXTO_VOZ_FORA_DO_AR,
+  TEXTO_VOZ_VOLTOU,
+  useChamadaDeVoz,
+} from "./useChamadaDeVoz";
 
 const CHAMADA_ID = "11111111-1111-4111-8111-111111111111";
 const CONEXAO_ID = "22222222-2222-4222-8222-222222222222";
@@ -126,8 +132,14 @@ class PeerFalsa {
   readonly close = vi.fn(() => {
     this.connectionState = "closed";
   });
-  constructor() {
+  readonly config: RTCConfiguration | undefined;
+  constructor(config?: RTCConfiguration) {
+    this.config = config;
     pcsCriadas.push(this);
+  }
+  mudar(estado: RTCPeerConnectionState): void {
+    this.connectionState = estado;
+    this.onconnectionstatechange?.();
   }
 }
 
@@ -608,5 +620,723 @@ describe("useChamadaDeVoz", () => {
     });
     expect(result.current.visao?.estado).toBe("ATIVA");
     expect(result.current.ocupado).toBe(false);
+  });
+});
+
+type Lado = "ana" | "bia";
+
+const ENDERECOS: Record<Lado, { chamadaId: string; contexto: VisaoDaChamada["contexto"]; educado: boolean }> = {
+  ana: { chamadaId: CHAMADA_ID, contexto: CONTEXTO, educado: false },
+  bia: {
+    chamadaId: "55555555-5555-4555-8555-555555555555",
+    contexto: { tipo: "CONEXAO", id: "66666666-6666-4666-8666-666666666666" },
+    educado: true,
+  },
+};
+
+function problema(status: number, codigo: string, mensagem: string): Response {
+  return new Response(JSON.stringify({ codigo, mensagem }), {
+    status,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+}
+
+/**
+ * Uma chamada só, vista por dois lados. Os dois hooks dividem o mesmo `fetch` e o mesmo clienteId,
+ * então cada lado conhece a chamada por um id próprio: é assim que o servidor sabe quem pediu.
+ */
+function criarServidorFalso(latenciaMs: Partial<Record<Lado, number>> = {}) {
+  const canais = { ana: criarCanalFalso(), bia: criarCanalFalso() };
+  const servidor = {
+    canais,
+    estado: "ATIVA" as EstadoDaChamada,
+    versao: 1,
+    negociacao: 1,
+    credenciais: { ana: 0, bia: 0 },
+    retomadas: { ana: 0, bia: 0 },
+    existe: true,
+    responderCredenciais: null as (() => Response) | null,
+    responderRetomar: null as (() => Promise<Response>) | null,
+    responderAbrir: null as (() => Response) | null,
+    visaoDe: (lado: Lado): VisaoDaChamada =>
+      visao({
+        ...ENDERECOS[lado],
+        estado: servidor.estado,
+        versao: servidor.versao,
+        negociacao: servidor.negociacao,
+      }),
+    avisar: (lado: Lado) => {
+      canais[lado].emitir("voz.chamada", { chamadaId: ENDERECOS[lado].chamadaId, versao: servidor.versao });
+    },
+    renegociar: () => {
+      servidor.versao += 1;
+      servidor.negociacao += 1;
+      servidor.avisar("ana");
+      servidor.avisar("bia");
+    },
+    terminar: (estado: EstadoDaChamada) => {
+      servidor.estado = estado;
+      servidor.versao += 1;
+      servidor.avisar("ana");
+      servidor.avisar("bia");
+    },
+  };
+
+  const inexistente = () => problema(404, "CHAMADA_INEXISTENTE", "Esta chamada não está disponível.");
+
+  const atender = (caminho: string, corpo: { contexto?: { id: string }; negociacao?: number }): Promise<Response> => {
+    const lado: Lado =
+      caminho.includes(ENDERECOS.bia.chamadaId) || corpo.contexto?.id === ENDERECOS.bia.contexto.id ? "bia" : "ana";
+    if (caminho.startsWith("/api/voz/chamadas/atual")) return Promise.resolve(inexistente());
+    if (caminho === "/api/voz/chamadas") {
+      return Promise.resolve(servidor.responderAbrir?.() ?? json(servidor.visaoDe(lado), 201));
+    }
+    if (!servidor.existe) return Promise.resolve(inexistente());
+    if (caminho.endsWith("/retomar")) {
+      servidor.retomadas[lado] += 1;
+      if (servidor.responderRetomar !== null) return servidor.responderRetomar();
+      servidor.renegociar();
+      return Promise.resolve(json(servidor.visaoDe(lado)));
+    }
+    if (caminho.includes("?clienteId=")) return Promise.resolve(json(servidor.visaoDe(lado)));
+    if (corpo.negociacao !== servidor.negociacao) return Promise.resolve(inexistente());
+    if (caminho.endsWith("/credenciais")) {
+      servidor.credenciais[lado] += 1;
+      return Promise.resolve(
+        servidor.responderCredenciais?.() ??
+          json({
+            iceServers: [{ urls: ["turn:localhost:3478"], username: lado, credential: "c" }],
+            ttlSegundos: 600,
+            somenteRelay: true,
+          }),
+      );
+    }
+    if (caminho.endsWith("/batimento") || caminho.endsWith("/encerrar")) {
+      return Promise.resolve(json(servidor.visaoDe(lado)));
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async (url, opcoes) => {
+      const caminho = urlDoPedido(url);
+      const corpo = JSON.parse(typeof opcoes?.body === "string" ? opcoes.body : "{}") as { contexto?: { id: string } };
+      const resposta = await atender(caminho, corpo);
+      const espera = caminho.includes(ENDERECOS.bia.chamadaId) ? latenciaMs.bia : latenciaMs.ana;
+      if (espera !== undefined) {
+        await new Promise((resolver) => setTimeout(resolver, espera));
+      }
+      return resposta;
+    }),
+  );
+  return servidor;
+}
+
+type ServidorFalso = ReturnType<typeof criarServidorFalso>;
+
+function montar(servidor: ServidorFalso, lado: Lado = "ana", aleatorio: () => number = () => 0) {
+  return renderHook(() =>
+    useChamadaDeVoz(ENDERECOS[lado].contexto, { canalEventos: servidor.canais[lado].canal, aleatorio }),
+  );
+}
+
+function pcsDe(lado: Lado): PeerFalsa[] {
+  return pcsCriadas.filter((pc) => pc.config?.iceServers?.[0]?.username === lado);
+}
+
+function pcAtual(lado: Lado = "ana"): PeerFalsa {
+  const pc = pcsDe(lado).at(-1);
+  if (pc === undefined) throw new Error(`Nenhuma conexão de ${lado}.`);
+  return pc;
+}
+
+async function avancar(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+async function mudarPc(estado: RTCPeerConnectionState, lado: Lado = "ana"): Promise<void> {
+  act(() => {
+    pcAtual(lado).mudar(estado);
+  });
+  await avancar(0);
+}
+
+/** Janela de recuperação de 1,5 s da ConexaoDeVoz, mais 1 ms para a espera sem sorteio vencer. */
+async function derrubar(lado: Lado = "ana"): Promise<void> {
+  await mudarPc("failed", lado);
+  await avancar(1_500);
+  await avancar(1);
+}
+
+async function abrirEConectar(servidor: ServidorFalso, lado: Lado = "ana", aleatorio?: () => number) {
+  const montado = montar(servidor, lado, aleatorio);
+  await act(async () => {
+    await montado.result.current.iniciar();
+  });
+  await avancar(0);
+  await mudarPc("connected", lado);
+  expect(montado.result.current.situacao).toBe("conectada");
+  return montado;
+}
+
+function stubarMicrofone(
+  pedir: () => Promise<unknown> = () => Promise.resolve(new MediaStreamFalso([new TrackFalsa()])),
+) {
+  const getUserMedia = vi.fn(pedir);
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+  return getUserMedia;
+}
+
+describe("queda e reconexão", () => {
+  it("primeiraConexaoPassaDeConectandoAConectada", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = montar(servidor);
+    expect(result.current.situacao).toBeNull();
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    expect(result.current.situacao).toBe("conectando");
+    await avancar(0);
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("quedaDeCincoSegundosReconecta", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+
+    await mudarPc("disconnected");
+    await avancar(4_999);
+    expect(result.current.situacao).toBe("reconectando");
+    expect(pcAtual().close).not.toHaveBeenCalled();
+    expect(servidor.retomadas.ana).toBe(0);
+
+    await avancar(1);
+    expect(pcsCriadas[0]?.close).toHaveBeenCalledOnce();
+    await avancar(1);
+    expect(servidor.retomadas.ana).toBe(1);
+    expect(result.current.situacao).toBe("reconectando");
+
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("quedaDepoisDeConectadaReconecta", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+
+    await derrubar();
+    expect(servidor.retomadas.ana).toBe(1);
+    expect(pcsCriadas).toHaveLength(2);
+    expect(result.current.situacao).toBe("reconectando");
+
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+    expect(result.current.erro).toBeNull();
+  });
+
+  it("oscilacaoMostraReconectandoSemFecharTransporte", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+
+    await mudarPc("disconnected");
+    expect(result.current.situacao).toBe("reconectando");
+    await avancar(3_000);
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+
+    await avancar(5_000);
+    expect(result.current.situacao).toBe("conectada");
+    expect(pcAtual().close).not.toHaveBeenCalled();
+    expect(servidor.retomadas.ana).toBe(0);
+  });
+
+  it("iniciaNoMaximoTresRetomadasPorQueda", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+
+    await derrubar();
+    await avancar(90_000);
+
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(servidor.credenciais.ana).toBe(4);
+    expect(result.current.situacao).toBe("falhou");
+    expect(result.current.erro).toBe(TEXTO_FALHA_CONEXAO);
+  });
+
+  it("responderARetomadaDoOutroNaoGastaNemZera", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+
+    await derrubar();
+    expect(servidor.retomadas.ana).toBe(1);
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    expect(pcsCriadas).toHaveLength(3);
+
+    await avancar(90_000);
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(result.current.situacao).toBe("falhou");
+
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    expect(result.current.situacao).toBe("reconectando");
+    expect(result.current.erro).toBeNull();
+
+    await avancar(90_000);
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(result.current.situacao).toBe("falhou");
+  });
+
+  it.each([
+    ["conexaoEstavelPor10sZeraAConta", 10_000, 4],
+    ["conexaoDeMenosDe10sNaoZeraAConta", 9_999, 3],
+  ])("%s", async (_nome, tempoConectada, retomadas) => {
+    const servidor = criarServidorFalso();
+    await abrirEConectar(servidor);
+    await derrubar();
+    expect(servidor.retomadas.ana).toBe(1);
+
+    await mudarPc("connected");
+    await avancar(tempoConectada);
+    await mudarPc("disconnected");
+    await derrubar();
+    await avancar(90_000);
+
+    expect(servidor.retomadas.ana).toBe(retomadas);
+  });
+
+  it("tentarDeNovoZeraAConta", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    await derrubar();
+    await avancar(90_000);
+    expect(result.current.situacao).toBe("falhou");
+
+    await act(async () => {
+      await result.current.tentarDeNovo();
+    });
+    expect(servidor.retomadas.ana).toBe(4);
+    expect(result.current.situacao).toBe("reconectando");
+    expect(result.current.erro).toBeNull();
+
+    await avancar(90_000);
+    expect(servidor.retomadas.ana).toBe(7);
+    expect(result.current.situacao).toBe("falhou");
+  });
+
+  it("educadoEsperaMais3s", async () => {
+    const servidor = criarServidorFalso();
+    await abrirEConectar(servidor, "bia");
+    await derrubar("bia");
+
+    await avancar(2_998);
+    expect(servidor.retomadas.bia).toBe(0);
+    await avancar(1);
+    expect(servidor.retomadas.bia).toBe(1);
+  });
+
+  it("educadoDesisteSeOOutroRetomar", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor, "bia");
+    await derrubar("bia");
+    await avancar(1_000);
+
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    await mudarPc("connected", "bia");
+    await avancar(9_000);
+
+    expect(servidor.retomadas.bia).toBe(0);
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it.each([
+    ["sem sorteio", 0, 0, {}],
+    ["sorteio no teto", 0.999, 0.999, {}],
+    ["os dois pedem no mesmo instante", 0.999, 0, { ana: 1_500, bia: 1_500 }],
+    ["um lado lento", 0, 0.5, { bia: 4_000 }],
+  ])("doisLadosCaindoJuntosPassamDeNoMaximoSeteCredenciais: %s", async (_caso, sorteAna, sorteBia, latencia) => {
+    const servidor = criarServidorFalso(latencia);
+    const ana = montar(servidor, "ana", () => sorteAna);
+    const bia = montar(servidor, "bia", () => sorteBia);
+    const abertura = act(async () => {
+      const pedidos = [ana.result.current.iniciar(), bia.result.current.iniciar()];
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.all(pedidos);
+    });
+    await abertura;
+
+    await derrubar("ana");
+    await derrubar("bia");
+    await avancar(300_000);
+
+    for (const lado of ["ana", "bia"] as const) {
+      expect(servidor.retomadas[lado]).toBeLessThanOrEqual(3);
+      expect(servidor.credenciais[lado]).toBeLessThanOrEqual(7);
+    }
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(ana.result.current.situacao).toBe("falhou");
+    expect(bia.result.current.situacao).toBe("falhou");
+  });
+
+  it("doisLadosCaindoJuntosVoltamComUmaRetomadaSo", async () => {
+    const servidor = criarServidorFalso();
+    const ana = await abrirEConectar(servidor, "ana");
+    const bia = await abrirEConectar(servidor, "bia");
+
+    act(() => {
+      pcAtual("ana").mudar("failed");
+      pcAtual("bia").mudar("failed");
+    });
+    await avancar(1_500);
+    await avancar(1);
+    await mudarPc("connected", "ana");
+    await mudarPc("connected", "bia");
+    await avancar(20_000);
+
+    expect(servidor.retomadas).toEqual({ ana: 1, bia: 0 });
+    expect(servidor.credenciais).toEqual({ ana: 2, bia: 2 });
+    expect(ana.result.current.situacao).toBe("conectada");
+    expect(bia.result.current.situacao).toBe("conectada");
+  });
+
+  it("voltaComMicrofoneDesligadoEAvisa", async () => {
+    const getUserMedia = stubarMicrofone();
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    await act(async () => {
+      await result.current.ligarMicrofone();
+    });
+    expect(result.current.meuMicrofoneLigado).toBe(true);
+
+    await derrubar();
+    expect(result.current.meuMicrofoneLigado).toBe(false);
+    expect(result.current.aviso).toBeNull();
+
+    await mudarPc("connected");
+    expect(result.current.aviso).toBe(TEXTO_VOZ_VOLTOU);
+    expect(result.current.meuMicrofoneLigado).toBe(false);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    await mudarPc("connected");
+    expect(result.current.aviso).toBe(TEXTO_VOZ_VOLTOU);
+
+    await act(async () => {
+      await result.current.ligarMicrofone();
+    });
+    expect(result.current.aviso).toBeNull();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("voltaSemAvisoQuandoOMicrofoneEstavaDesligado", async () => {
+    stubarMicrofone();
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    await act(async () => {
+      await result.current.ligarMicrofone();
+      await result.current.desligarMicrofone();
+    });
+
+    await derrubar();
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+    expect(result.current.aviso).toBeNull();
+  });
+
+  it("oscilacaoNaoDesligaOMicrofoneNemApagaOutroAviso", async () => {
+    stubarMicrofone(() => Promise.reject(new DOMException("Negado", "NotAllowedError")));
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    await act(async () => {
+      await result.current.ligarMicrofone();
+    });
+    expect(result.current.aviso).toBe(TEXTO_MIC_NEGADO);
+
+    await mudarPc("disconnected");
+    await mudarPc("connected");
+    expect(result.current.aviso).toBe(TEXTO_MIC_NEGADO);
+  });
+
+  it("foraDoArNaoTentaDeNovoSozinho", async () => {
+    const servidor = criarServidorFalso();
+    servidor.responderCredenciais = () => problema(503, "VOZ_FORA_DO_AR", TEXTO_VOZ_FORA_DO_AR);
+    const { result } = montar(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    await avancar(90_000);
+
+    expect(servidor.credenciais.ana).toBe(1);
+    expect(servidor.retomadas.ana).toBe(0);
+    expect(result.current.situacao).toBe("indisponivel");
+    expect(result.current.erro).toBe(TEXTO_VOZ_FORA_DO_AR);
+    expect(result.current.visao?.estado).toBe("ATIVA");
+
+    servidor.responderCredenciais = null;
+    await act(async () => {
+      await result.current.tentarDeNovo();
+    });
+    await avancar(0);
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("limiteDeCredenciaisNaoTentaDeNovoSozinho", async () => {
+    const mensagem = "Muitas tentativas de voz. Espere um pouco.";
+    const servidor = criarServidorFalso();
+    servidor.responderCredenciais = () => problema(429, "LIMITE_DE_TAXA", mensagem);
+    const { result } = montar(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    await avancar(90_000);
+
+    expect(servidor.credenciais.ana).toBe(1);
+    expect(servidor.retomadas.ana).toBe(0);
+    expect(result.current.situacao).toBe("falhou");
+    expect(result.current.erro).toBe(mensagem);
+  });
+
+  it("abrirForaDoArMostraOTexto", async () => {
+    const servidor = criarServidorFalso();
+    servidor.responderAbrir = () => problema(503, "VOZ_FORA_DO_AR", TEXTO_VOZ_FORA_DO_AR);
+    const { result } = montar(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+
+    expect(result.current.visao).toBeNull();
+    expect(result.current.situacao).toBe("indisponivel");
+    expect(result.current.erro).toBe(TEXTO_VOZ_FORA_DO_AR);
+    expect(result.current.ocupado).toBe(false);
+  });
+
+  it("batimentoComNegociacaoVelhaReleAChamadaEmVezDeEncerrar", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.versao = 2;
+    servidor.negociacao = 2;
+
+    await avancar(10_000);
+    await avancar(0);
+
+    expect(result.current.visao?.negociacao).toBe(2);
+    expect(result.current.situacao).toBe("reconectando");
+    expect(result.current.fim).toBeNull();
+  });
+
+  it("retomadaSemRespostaContaComoFalha", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.responderRetomar = () => new Promise<Response>(() => undefined);
+
+    await derrubar();
+    await avancar(90_000);
+
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(result.current.situacao).toBe("falhou");
+  });
+
+  it("falhaAtrasadaDaRetomadaNaoDerrubaANegociacaoDoOutro", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    let falhar!: (erro: Error) => void;
+    servidor.responderRetomar = () =>
+      new Promise<Response>((_resolver, rejeitar) => {
+        falhar = rejeitar;
+      });
+    await derrubar();
+    expect(servidor.retomadas.ana).toBe(1);
+
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(0);
+    await mudarPc("connected");
+    act(() => {
+      falhar(new TypeError("rede"));
+    });
+    await avancar(5_000);
+
+    expect(result.current.situacao).toBe("conectada");
+    expect(servidor.retomadas.ana).toBe(1);
+  });
+
+  it("visaoAtrasadaNaoDesfazANegociacaoNova", async () => {
+    const servidor = criarServidorFalso({ ana: 100 });
+    const { result } = montar(servidor);
+    const abertura = act(async () => {
+      const pedido = result.current.iniciar();
+      await vi.advanceTimersByTimeAsync(200);
+      await pedido;
+    });
+    await abertura;
+    await mudarPc("connected");
+
+    const velha = json(servidor.visaoDe("ana"));
+    act(() => {
+      servidor.renegociar();
+    });
+    await avancar(200);
+    expect(result.current.visao?.negociacao).toBe(2);
+    const abertas = pcsCriadas.length;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(velha)),
+    );
+    act(() => {
+      servidor.avisar("ana");
+    });
+    await avancar(0);
+    expect(result.current.visao?.negociacao).toBe(2);
+    expect(pcsCriadas).toHaveLength(abertas);
+  });
+
+  it("desmontarDuranteAQuedaCancelaAReconexao", async () => {
+    const servidor = criarServidorFalso();
+    const { unmount } = await abrirEConectar(servidor);
+    await mudarPc("disconnected");
+    unmount();
+    await avancar(60_000);
+    expect(servidor.retomadas.ana).toBe(0);
+    expect(pcsCriadas[0]?.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("fim da chamada", () => {
+  it("fimRemotoMostraEncerrada", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    act(() => {
+      servidor.terminar("ENCERRADA");
+    });
+    await avancar(0);
+
+    expect(result.current.visao).toBeNull();
+    expect(result.current.situacao).toBeNull();
+    expect(result.current.fim).toBe("encerrada");
+  });
+
+  it("chamadaQueSumiuDepoisDeAtivaMostraEncerrada", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.existe = false;
+    await avancar(10_000);
+    await avancar(0);
+    expect(result.current.visao).toBeNull();
+    expect(result.current.fim).toBe("encerrada");
+  });
+
+  it("encerrarMostraEncerrada", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    await act(async () => {
+      await result.current.encerrar();
+    });
+    expect(result.current.fim).toBe("encerrada");
+  });
+
+  it.each(["RECUSADA", "EXPIRADA"] as const)("recusadaEExpiradaSaoNaoAtendida: %s", async (estado) => {
+    const servidor = criarServidorFalso();
+    servidor.estado = "TOCANDO";
+    const { result } = montar(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    expect(result.current.situacao).toBeNull();
+    act(() => {
+      servidor.terminar(estado);
+    });
+    await avancar(0);
+    expect(result.current.visao).toBeNull();
+    expect(result.current.fim).toBe("nao-atendida");
+  });
+
+  it("toqueQueSumiuEhNaoAtendida", async () => {
+    const servidor = criarServidorFalso();
+    servidor.estado = "TOCANDO";
+    const { result } = montar(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    servidor.existe = false;
+    act(() => {
+      servidor.avisar("ana");
+    });
+    await avancar(0);
+    expect(result.current.fim).toBe("nao-atendida");
+  });
+
+  it("corteLocalNaoDeixaFim", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    act(() => {
+      result.current.cortarLocalmente();
+    });
+    act(() => {
+      servidor.terminar("ENCERRADA");
+    });
+    await avancar(0);
+    expect(result.current.visao).toBeNull();
+    expect(result.current.fim).toBeNull();
+  });
+
+  it("fimDeOutraChamadaNaoEncerraAAtual", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    const outra = "77777777-7777-4777-8777-777777777777";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(() => Promise.resolve(json(visao({ chamadaId: outra, estado: "RECUSADA", versao: 9 })))),
+    );
+    act(() => {
+      servidor.canais.ana.emitir("voz.chamada", { chamadaId: outra, versao: 9 });
+    });
+    await avancar(0);
+    expect(result.current.visao?.chamadaId).toBe(CHAMADA_ID);
+    expect(result.current.fim).toBeNull();
+  });
+
+  it("novaChamadaETrocaDeContextoLimpamOFim", async () => {
+    const servidor = criarServidorFalso();
+    const { result, rerender } = renderHook(
+      ({ lado }: { lado: Lado }) =>
+        useChamadaDeVoz(ENDERECOS[lado].contexto, { canalEventos: servidor.canais.ana.canal, aleatorio: () => 0 }),
+      { initialProps: { lado: "ana" } },
+    );
+    const ligarEEncerrar = async () => {
+      await act(async () => {
+        await result.current.iniciar();
+      });
+      expect(result.current.fim).toBeNull();
+      await act(async () => {
+        await result.current.encerrar();
+      });
+      expect(result.current.fim).toBe("encerrada");
+    };
+    await ligarEEncerrar();
+    await ligarEEncerrar();
+
+    rerender({ lado: "bia" });
+    await avancar(0);
+    expect(result.current.fim).toBeNull();
+    rerender({ lado: "ana" });
+    await avancar(0);
+    expect(result.current.fim).toBeNull();
   });
 });
