@@ -19,11 +19,59 @@ A porta do visitante vem de `X-Visitor-Port` (`duora.origem.cabecalho-da-porta`)
 ## Backup cifrado (Restic) e Drill
 
 Scripts em `infra/backup/`:
-- `backup.sh`: gera `manifesto.json` (última versão aplicada em `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`), grava o `pg_dump -Fc` num diretório temporário `0700` e o envia com `restic backup --stdin --stdin-filename duora.dump` (compatível com o restic 0.16.4 do Ubuntu 24.04), salva `DUORA_IMAGENS_DIR` + `manifesto.json`, replica para `RESTIC_REPOSITORY_EXTERNO` se definido e aplica retenção só das tags do Duora `--group-by host,tags --keep-hourly 8 --keep-daily 14 --keep-weekly 8`.
-- `drill.sh [--repositorio local|externo]`: restaura o último snapshot em diretório temporário, sobe `postgres:18` descartável com `--network none`, executa `pg_restore --exit-on-error`, confere `manifesto.json` e integridade (`restic check --read-data-subset=5%`), emite JSON `{"ok":true,...}` e limpa tudo no `trap EXIT`.
+- `backup.sh`: conta e exporta o banco na mesma transação (`pg_dump --snapshot`), gera `manifesto.json` (última versão de `flyway_schema_history`, contagens de `conta`, `encontro`, `conexao`, `denuncia` e SHA-256 de até 20 `.webp`) e envia dump, manifesto e `DUORA_IMAGENS_DIR` num snapshot só, com a tag `duora`. Se o dump falhar ou o diretório das imagens não existir, nada é enviado. Replica para `RESTIC_REPOSITORY_EXTERNO`, se definido. Retenção: tudo das últimas 48 h e 1 por dia até 30 dias (`--keep-within 48h --keep-within-daily 30d`), só nos snapshots do Duora.
+- `drill.sh [--repositorio local|externo]`: restaura o último snapshot em diretório temporário, reprova se ele tiver mais de `DUORA_DRILL_IDADE_MAXIMA_HORAS` (padrão `8`), sobe um PostgreSQL 18 descartável sem rede e com limite de memória e CPU, executa `pg_restore --exit-on-error`, confere o manifesto e a integridade do repositório (`restic check --read-data-subset=5%`), emite JSON `{"ok":true,...}` e limpa tudo no `trap EXIT`.
 
 Variáveis principais:
-`DUORA_PG_CONTAINER`, `DUORA_PG_USER`, `DUORA_PG_DB`, `DUORA_IMAGENS_DIR`, `RESTIC_REPOSITORY`, `RESTIC_REPOSITORY_EXTERNO`, `RESTIC_PASSWORD`, `DUORA_BACKUP_LOG` (`/var/log/duora-backup.log`), `DUORA_HEARTBEAT_URL`.
+`DUORA_PG_CONTAINER`, `DUORA_PG_USER`, `DUORA_PG_DB`, `DUORA_IMAGENS_DIR`, `RESTIC_REPOSITORY`, `RESTIC_REPOSITORY_EXTERNO`, `RESTIC_PASSWORD` ou `RESTIC_PASSWORD_FILE`, `DUORA_DRILL_IMAGEM_PG`, `DUORA_DRILL_IDADE_MAXIMA_HORAS`, `DUORA_BACKUP_LOG` (`/var/log/duora-backup.log`), `DUORA_HEARTBEAT_URL`.
+
+### Agenda e aviso na VPS
+
+| Unidade | Quando (America/Sao_Paulo) | O que faz |
+|---|---|---|
+| `duora-backup.timer` | 02:10, 08:10, 14:10 e 20:10 | `executar.sh backup` |
+| `duora-teste-restauracao.timer` | domingo, 04:30 | `executar.sh teste` |
+
+Uma trava (`/run/lock/duora-backup.lock`) impede que os dois rodem juntos. Se um falhar, `duora-aviso-de-falha@.service` publica uma linha no Slack da VPS, com o token de `/etc/kvm8-watchdog/slack.env`.
+
+O destino é o repositório do backup geral com o sufixo `-duora`. As chaves do B2 continuam só em `/etc/vps-backup/restic.env`; `/etc/duora/backup/backup.env` troca repositório, senha e cache, e `/etc/duora/backup/senha` guarda a senha. **Sem essa senha o backup não abre**: mantenha uma cópia fora da VPS.
+
+O restic descarta o que passou de 30 dias e o bucket ainda guarda o descartado por 7 dias ("Keep prior versions for 7 days", regra do bucket inteiro no painel do Backblaze). Um dado apagado some das cópias em até 37 dias.
+
+**Instalar ou atualizar**, a partir da raiz do repositório no Mac (rodar de novo não troca a senha):
+
+```bash
+COPYFILE_DISABLE=1 tar --no-xattrs -C infra -cf - backup | ssh stillon \
+  'd=$(mktemp -d) && tar -xf - -C "$d" && sudo "$d/backup/instalar.sh"; s=$?; rm -rf "$d"; exit $s'
+```
+
+**Rodar à mão**, na VPS, como root:
+
+```bash
+systemctl start duora-backup.service            # espera terminar
+systemctl start duora-teste-restauracao.service
+journalctl -u duora-teste-restauracao.service -n 20 -o cat
+systemctl start duora-aviso-de-falha@TESTE.service   # aviso de teste no Slack
+systemctl list-timers 'duora-*'
+```
+
+**Restaurar**, na VPS, como root. Restaure primeiro num banco novo, confira e só então troque o do app:
+
+```bash
+set -a; . /etc/vps-backup/restic.env; . /etc/duora/backup/backup.env; set +a
+restic snapshots --tag duora
+d=$(mktemp -d)
+restic restore latest --tag duora --target "$d"    # ou o id de um snapshot
+docker exec "$DUORA_PG_CONTAINER" createdb -U "$DUORA_PG_USER" duora_restaurado
+find "$d" -name duora.dump -exec cat {} + | docker exec -i "$DUORA_PG_CONTAINER" \
+  pg_restore --no-owner --no-acl --exit-on-error -U "$DUORA_PG_USER" -d duora_restaurado
+```
+
+As imagens ficam em `$d$DUORA_IMAGENS_DIR`. Apague `$d` no fim: ele contém dados pessoais.
+
+Uma execução interrompida deixa uma trava no repositório. `executar.sh` solta as velhas sozinho; se `repository is already locked` aparecer ao rodar o restic à mão, use `restic unlock`.
+
+**Voltar atrás**: `systemctl disable --now duora-backup.timer duora-teste-restauracao.timer`. As cópias e a senha ficam.
 
 ## Verificação do host (`verificar-host.sh`)
 

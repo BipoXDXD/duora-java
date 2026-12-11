@@ -64,6 +64,8 @@ jobs:
           restic version | tee /dev/stderr | grep -q '^restic 0\.16\.'
       - name: Testar backup e drill de restauração
         run: infra/testes/testar-backup-drill.sh
+      - name: Testar a instalação, o aviso e as unidades do systemd
+        run: infra/testes/testar-backup-instalacao.sh
 
   verify:
     name: Build e testes

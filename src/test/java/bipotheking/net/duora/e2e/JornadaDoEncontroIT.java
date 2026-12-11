@@ -66,7 +66,7 @@ class JornadaDoEncontroIT extends ContaE2eBase {
     TerracoPagina terracoBruno = comConta(participantes, contaBruno);
 
     EncontrarPagina.de(terracoAna).abrir(raiz()).entrarNaFilaPublica();
-    EncontrarPagina.de(terracoBruno).abrir(raiz()).entrarNaFilaPublica();
+    EncontrarPagina.de(terracoBruno).abrir(raiz()).entrarNaFilaComParEsperando();
 
     assertThat(terracoAna.parceiro("Bruno")).isVisible();
     assertThat(terracoBruno.parceiro("Ana")).isVisible();
@@ -167,7 +167,7 @@ class JornadaDoEncontroIT extends ContaE2eBase {
     assertThat(bruno.respostaRegistrada("Ana")).isVisible();
 
     EncontrarPagina.de(terracoAna).abrir(raiz()).entrarNaFilaPublica();
-    EncontrarPagina.de(terracoBruno).abrir(raiz()).entrarNaFilaPublica();
+    EncontrarPagina.de(terracoBruno).abrir(raiz()).entrarNaFilaComParEsperando();
 
     assertThat(terracoAna.parceiro("Bruno")).isVisible();
     assertThat(terracoBruno.parceiro("Ana")).isVisible();

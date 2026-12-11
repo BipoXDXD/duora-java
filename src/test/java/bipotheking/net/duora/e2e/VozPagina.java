@@ -219,7 +219,8 @@ final class VozPagina {
         page.evaluate(
             """
             () => {
-              const audios = window.__duoraVozSonda ? window.__duoraVozSonda.audios : [];
+              // A retomada cria outro elemento; o da conexão que caiu fica sem fluxo.
+              const audios = (window.__duoraVozSonda?.audios ?? []).filter((a) => a.srcObject !== null);
               return audios.length > 0 && audios.every((a) => a.muted === true);
             }
             """);

@@ -1,0 +1,24 @@
+[Unit]
+Description=Teste de restauração do backup do Duora
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=duora-aviso-de-falha@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/duora/backup/executar.sh teste
+# A ordem importa: o segundo arquivo troca repositório, senha e cache do backup geral pelos do Duora.
+EnvironmentFile=/etc/vps-backup/restic.env
+EnvironmentFile=/etc/duora/backup/backup.env
+TimeoutStartSec=45min
+Slice=production.slice
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=512M
+CPUQuota=100%
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/var/log /var/cache/duora-restic /run/lock
