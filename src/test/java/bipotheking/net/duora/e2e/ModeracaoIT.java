@@ -9,8 +9,6 @@ import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
-import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
-import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.perfil.PerfisDeTeste;
 import bipotheking.net.duora.sala.Fila;
 import com.microsoft.playwright.Locator;
@@ -45,8 +43,6 @@ class ModeracaoIT extends ContaE2eBase {
   @Autowired private PerfisDeTeste perfis;
   @Autowired private Fila fila;
   @Autowired private CanalDeEventos canalDeEventos;
-  @Autowired private DespachanteDaOutbox despachante;
-  @Autowired private EmailNoLog emailNoLog;
 
   private final List<ContaId> criadas = new ArrayList<>();
 
@@ -133,9 +129,8 @@ class ModeracaoIT extends ContaE2eBase {
     assertThat(painel.page().getByRole(AriaRole.STATUS))
         .containsText("Denúncia confirmada. Bruno teve a conta banida.");
 
-    despachante.despacharAgora();
     String emailBruno = contaBruno.id().valor() + "@teste.duora.invalid";
-    MensagemDeEmail aviso = emailNoLog.ultimaPara(emailBruno).orElseThrow();
+    MensagemDeEmail aviso = emailRecebido(emailBruno);
     assertThat(aviso.texto()).contains("/recurso#t=");
     assertThat(aviso.texto()).doesNotContain(NOTA_INTERNA_SECRETA);
     assertThat(aviso.html()).doesNotContain(NOTA_INTERNA_SECRETA);

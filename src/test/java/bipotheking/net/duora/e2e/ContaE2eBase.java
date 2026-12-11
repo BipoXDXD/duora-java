@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -79,20 +80,32 @@ abstract class ContaE2eBase {
    * devolvido: um segundo pedido para o mesmo e-mail traz o link do segundo pedido.
    */
   protected String linkRecebido(String email) {
-    despachante.despacharAgora();
     String chave = email.toLowerCase(Locale.ROOT);
     String anterior = tokensDevolvidos.get(chave);
-    Instant limite = Instant.now().plus(ESPERA_DO_EMAIL);
-    Optional<String> token = tokenNovo(email, anterior);
-    while (token.isEmpty() && Instant.now().isBefore(limite)) {
-      pausar();
-      token = tokenNovo(email, anterior);
-    }
-    String novo =
-        token.orElseThrow(
-            () -> new AssertionError("nenhum link novo para " + email + " em " + ESPERA_DO_EMAIL));
+    String novo = despacharEEsperar("link novo para " + email, () -> tokenNovo(email, anterior));
     tokensDevolvidos.put(chave, novo);
     return raiz() + "entrar/confirmar#t=" + novo;
+  }
+
+  /**
+   * O último e-mail para o endereço, esperando até 5 s por ele: se o agendador reservar a mensagem
+   * antes deste teste, {@code despacharAgora()} volta sem enviar nada e a entrega ainda está em
+   * curso na outra thread.
+   */
+  protected MensagemDeEmail emailRecebido(String email) {
+    return despacharEEsperar("e-mail para " + email, () -> emails.ultimaPara(email));
+  }
+
+  private <T> T despacharEEsperar(String oQue, Supplier<Optional<T>> consulta) {
+    despachante.despacharAgora();
+    Instant limite = Instant.now().plus(ESPERA_DO_EMAIL);
+    Optional<T> achado = consulta.get();
+    while (achado.isEmpty() && Instant.now().isBefore(limite)) {
+      pausar();
+      achado = consulta.get();
+    }
+    return achado.orElseThrow(
+        () -> new AssertionError("nenhum " + oQue + " em " + ESPERA_DO_EMAIL));
   }
 
   private Optional<String> tokenNovo(String email, @Nullable String anterior) {

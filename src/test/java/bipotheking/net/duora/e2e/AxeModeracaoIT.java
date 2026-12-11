@@ -12,8 +12,6 @@ import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.moderacao.Moderacao;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
-import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
-import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.perfil.FotosDeTeste;
 import bipotheking.net.duora.web.ArmazemDeImagens;
 import bipotheking.net.duora.web.ImagemProcessada;
@@ -54,8 +52,6 @@ class AxeModeracaoIT extends ContaE2eBase {
   @Autowired private JdbcClient jdbc;
   @Autowired private Moderacao moderacao;
   @Autowired private CanalDeEventos canalDeEventos;
-  @Autowired private DespachanteDaOutbox despachante;
-  @Autowired private EmailNoLog emailNoLog;
   @Autowired private ArmazemDeImagens armazem;
   @Autowired private ProcessadorDeImagem processador;
 
@@ -109,10 +105,8 @@ class AxeModeracaoIT extends ContaE2eBase {
     UUID denunciaId = inserirDenuncia(ana.id(), banida.id(), "SPAM_OU_GOLPE");
     aguardarStreamConectado(banida.id());
     moderacao.confirmarDenuncia(admin.id(), denunciaId, "Banimento para Axe");
-    despachante.despacharAgora();
 
-    MensagemDeEmail aviso =
-        emailNoLog.ultimaPara(banida.id().valor() + "@teste.duora.invalid").orElseThrow();
+    MensagemDeEmail aviso = emailRecebido(banida.id().valor() + "@teste.duora.invalid");
     Matcher matcher = LINK_RECURSO.matcher(aviso.texto());
     assertThat(matcher.find()).isTrue();
 

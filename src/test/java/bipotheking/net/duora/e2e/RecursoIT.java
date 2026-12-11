@@ -9,8 +9,6 @@ import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import bipotheking.net.duora.moderacao.Moderacao;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
-import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
-import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
@@ -40,8 +38,6 @@ class RecursoIT extends ContaE2eBase {
   @Autowired private ContasDeTeste contas;
   @Autowired private Moderacao moderacao;
   @Autowired private JdbcClient jdbc;
-  @Autowired private DespachanteDaOutbox despachante;
-  @Autowired private EmailNoLog emailNoLog;
 
   @Test
   void pessoaBanidaPedeRevisaoEAdminReverteAposCarenciaDe24Horas(Participantes participantes) {
@@ -51,10 +47,9 @@ class RecursoIT extends ContaE2eBase {
     UUID denunciaId = inserirDenunciaPendente(denunciante.id(), banida.id());
 
     moderacao.confirmarDenuncia(admin.id(), denunciaId, "Banimento para teste de recurso");
-    despachante.despacharAgora();
 
     String emailBanida = banida.id().valor() + "@teste.duora.invalid";
-    MensagemDeEmail aviso = emailNoLog.ultimaPara(emailBanida).orElseThrow();
+    MensagemDeEmail aviso = emailRecebido(emailBanida);
     Matcher matcher = LINK_RECURSO.matcher(aviso.texto());
     assertThat(matcher.find()).as("link de recurso presente no e-mail").isTrue();
     String urlRecurso = raiz() + "recurso#t=" + matcher.group(1);

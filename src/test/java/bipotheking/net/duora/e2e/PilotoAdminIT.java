@@ -9,8 +9,10 @@ import bipotheking.net.duora.e2e.NavegadorExtension.Participantes;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
+import java.net.URI;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -52,6 +54,7 @@ class PilotoAdminIT extends ContaE2eBase {
     ContaDeTeste admin = contas.criarAdmin("mod1@real.example", "Admin Piloto");
     AdminPagina painel = AdminPagina.de(Contas.comConta(participantes.novo(), admin, raiz()));
     List<String> errosConsole = observarErros(painel.page());
+    List<String> consultas = observarConsultas(painel.page());
 
     painel.abrir(raiz() + "admin/piloto");
     assertThat(painel.page().locator("h1")).isVisible();
@@ -70,6 +73,7 @@ class PilotoAdminIT extends ContaE2eBase {
                     && resposta.status() == 204,
             () -> painel.botao("Salvar").click());
 
+    aguardarConsultasDoPiloto(painel.page(), consultas, 2);
     painel.page().reload();
     assertThat(campoCapacidade(painel.page())).hasValue("5");
 
@@ -85,6 +89,7 @@ class PilotoAdminIT extends ContaE2eBase {
             () -> confirmarCadastro(painel.page()));
     assertThat(painel.botao("Fechar cadastro")).isVisible();
 
+    aguardarConsultasDoPiloto(painel.page(), consultas, 4);
     painel.page().reload();
     assertThat(painel.botao("Fechar cadastro")).isVisible();
     assertThat(campoCapacidade(painel.page())).hasValue("5");
@@ -180,6 +185,27 @@ class PilotoAdminIT extends ContaE2eBase {
             new Locator.GetByRoleOptions().setName(Pattern.compile("^(?!Cancelar$).+")))
         .first()
         .click();
+  }
+
+  /** Caminho de cada GET que terminou, na ordem em que terminaram. */
+  private static List<String> observarConsultas(Page page) {
+    List<String> consultas = new ArrayList<>();
+    page.onRequestFinished(pedido -> {
+      if ("GET".equals(pedido.method())) {
+        consultas.add(URI.create(pedido.url()).getPath());
+      }
+    });
+    return consultas;
+  }
+
+  /**
+   * A tela consulta o estado e as métricas ao abrir e de novo depois de salvar. Recarregar a página
+   * antes do fim aborta a consulta, e o WebKit relata o aborto como {@code pageerror}.
+   */
+  private static void aguardarConsultasDoPiloto(Page page, List<String> consultas, int vezes) {
+    page.waitForCondition(() ->
+        Collections.frequency(consultas, "/api/admin/piloto") >= vezes
+            && Collections.frequency(consultas, "/api/admin/metricas") >= vezes);
   }
 
   private static List<String> observarErros(Page page) {
