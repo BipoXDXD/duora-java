@@ -157,14 +157,15 @@ class VozIT extends ContaE2eBase {
     assertThat(vozBia.botao("Ouvir áudio")).hasCount(0);
 
     // 3) Permissão negada mantém escuta e permite tentar novamente ao liberar (Chromium/Firefox).
-    vozAna.aguardarTransporte();
-    vozAna.botao("Ligar microfone").click();
-    assertThat(vozAna.status("O navegador não liberou o microfone. Você continua ouvindo."))
-        .isVisible();
-    assertThat(vozAna.botao("Ligar microfone")).isVisible();
-    assertThat(vozAna.botao("Encerrar")).isVisible();
-
+    // Sem microfone liberado e sem relay, o WebKit não chega a conectar.
     if (!webkit) {
+      vozAna.aguardarTransporte();
+      vozAna.botao("Ligar microfone").click();
+      assertThat(vozAna.status("O navegador não liberou o microfone. Você continua ouvindo."))
+          .isVisible();
+      assertThat(vozAna.botao("Ligar microfone")).isVisible();
+      assertThat(vozAna.botao("Encerrar")).isVisible();
+
       participantes.permitirMicrofone(tabAna);
       vozAna.botao("Ligar microfone").click();
       assertThat(vozAna.botao("Desligar microfone")).isVisible();
