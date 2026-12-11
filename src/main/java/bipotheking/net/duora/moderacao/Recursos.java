@@ -45,7 +45,7 @@ public class Recursos {
   @Transactional
   public void enviarPedido(String tokenBruto, String textoBruto, String ip) {
     Objects.requireNonNull(ip, "ip");
-    limiteDeTaxa.consumir(REGRA_LIMITE, ip);
+    limiteDeTaxa.consumirPorIp(REGRA_LIMITE, ip);
     String texto = validarTexto(textoBruto);
     byte[] hash = resumoDoToken(tokenBruto);
     Instant agora = relogio.instant();

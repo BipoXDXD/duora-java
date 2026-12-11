@@ -107,7 +107,7 @@ public class EntradaDeTeste {
       @Nullable String emailBruto,
       @Nullable LocalDate nascimento,
       Origem origem) {
-    limiteDeTaxa.consumir(LIMITE_POR_IP, origem.ip());
+    limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, origem.ip());
     if (!autorizado(cabecalhoAutorizacao)) {
       throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
     }

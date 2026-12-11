@@ -108,7 +108,7 @@ public class ConfirmacaoDeEntrada {
    */
   public ResultadoDaConfirmacao confirmar(
       @Nullable String token, Origem origem, Optional<String> tokenDaSessaoAnterior) {
-    limiteDeTaxa.consumir(LIMITE_POR_IP, origem.ip());
+    limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, origem.ip());
     if (token == null || token.isEmpty() || token.length() > TAMANHO_MAXIMO_DO_TOKEN) {
       throw linkInvalido();
     }
