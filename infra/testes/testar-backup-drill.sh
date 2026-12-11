@@ -129,6 +129,21 @@ validar_sintaxe_e_erros_env() {
   fi
 }
 
+exigir_um_snapshot_por_hora() {
+  local repo="$1"
+  local snapshots
+  snapshots=$(RESTIC_REPOSITORY="$repo" restic snapshots --json)
+  python3 - "$snapshots" <<'PY'
+import collections, json, sys
+horas = collections.defaultdict(list)
+for snapshot in json.loads(sys.argv[1]):
+    horas[snapshot["tags"][0]].append(snapshot["time"][:13])
+assert set(horas) == {"duora-db", "duora-arquivos"}, dict(horas)
+for tag, lista in horas.items():
+    assert len(lista) == len(set(lista)), f"snapshots de {tag} não expiram: {lista}"
+PY
+}
+
 executar_real_restic_docker() {
   local hb_url="$1"
   local registro="$2"
@@ -176,15 +191,21 @@ SQL
   RESTIC_REPOSITORY="$repo_ext" restic init >/dev/null
 
   : > "$registro"
-  DUORA_PG_CONTAINER="$PG_REAL_CID" \
-    DUORA_PG_USER="duora" \
-    DUORA_PG_DB="duora" \
-    DUORA_IMAGENS_DIR="$imagens_dir" \
-    RESTIC_REPOSITORY="$repo_local" \
-    RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
-    DUORA_BACKUP_LOG="$backup_log" \
-    DUORA_HEARTBEAT_URL="$hb_url" \
-    "$BACKUP_SH"
+  # Dois backups na mesma hora: a retenção por hora precisa expirar o primeiro de cada tag.
+  local _rodada
+  for _rodada in 1 2; do
+    DUORA_PG_CONTAINER="$PG_REAL_CID" \
+      DUORA_PG_USER="duora" \
+      DUORA_PG_DB="duora" \
+      DUORA_IMAGENS_DIR="$imagens_dir" \
+      RESTIC_REPOSITORY="$repo_local" \
+      RESTIC_REPOSITORY_EXTERNO="$repo_ext" \
+      DUORA_BACKUP_LOG="$backup_log" \
+      DUORA_HEARTBEAT_URL="$hb_url" \
+      "$BACKUP_SH"
+  done
+  exigir_um_snapshot_por_hora "$repo_local"
+  exigir_um_snapshot_por_hora "$repo_ext"
 
   grep -q '^GET /hb/bkp/start$' "$registro"
   grep -q '^GET /hb/bkp$' "$registro"
@@ -253,6 +274,9 @@ case "$sub" in
         ;;
       pg_dump)
         printf 'PGDMP_MOCK_DUMP_DATA\n'
+        if [[ -n "${MOCK_PG_DUMP_FALHA:-}" ]]; then
+          exit 1
+        fi
         ;;
       pg_restore)
         cat >/dev/null
@@ -277,6 +301,7 @@ case "$sub" in
 esac
 EOF
 
+  # Imita a CLI do restic 0.16.4, a do Ubuntu 24.04 da VPS: recusa as flags que não conhece.
   cat > "${mock_bin}/restic" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -290,22 +315,22 @@ mkdir -p "$dest"
 case "$sub" in
   backup)
     tag=""
-    stdin_cmd=0
+    do_stdin=0
     stdin_name=""
     args=()
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --quiet) shift ;;
         --tag) tag="$2"; shift 2 ;;
-        --stdin-from-command) stdin_cmd=1; shift ;;
+        --stdin) do_stdin=1; shift ;;
         --stdin-filename) stdin_name="$2"; shift 2 ;;
-        --) shift; args=("$@"); break ;;
+        -*) printf 'unknown flag: %s\n' "$1" >&2; exit 1 ;;
         *) args+=("$1"); shift ;;
       esac
     done
     mkdir -p "${dest}/${tag}"
-    if [[ "$stdin_cmd" -eq 1 ]]; then
-      "${args[@]}" > "${dest}/${tag}/${stdin_name}"
+    if [[ "$do_stdin" -eq 1 ]]; then
+      cat > "${dest}/${tag}/${stdin_name}"
     else
       for p in "${args[@]}"; do
         if [[ -d "$p" ]]; then
@@ -318,7 +343,7 @@ case "$sub" in
     fi
     ;;
   forget)
-    exit 0
+    printf '%s\n' "$*" >> "${dest}/forget.args"
     ;;
   restore)
     tag=""
@@ -357,6 +382,35 @@ EOF
   grep -q '^GET /hb/bkp/start$' "$registro"
   grep -q '^GET /hb/bkp$' "$registro"
   grep -q ' ok flyway=142 conta=4 encontro=2 conexao=1 denuncia=0' "$backup_log"
+
+  # O manifesto muda de caminho a cada execução: sem agrupar só por host e tag, cada snapshot vira
+  # um grupo próprio e nunca expira.
+  local args_forget
+  for args_forget in "$store_dir"/*/forget.args; do
+    if ! grep -q -- '--group-by host,tags' "$args_forget"; then
+      echo "backup.sh deveria agrupar a retenção por host e tags" >&2
+      exit 1
+    fi
+  done
+
+  # pg_dump que morre no meio não pode virar snapshot
+  local repo_falha="${WORKDIR}/repo-falha"
+  if PATH="${mock_bin}:${PATH}" MOCK_PG_DUMP_FALHA=1 \
+    DUORA_PG_CONTAINER="mock-pg-prod" \
+    DUORA_IMAGENS_DIR="$imagens_dir" \
+    RESTIC_REPOSITORY="$repo_falha" \
+    DUORA_BACKUP_LOG="$backup_log" \
+    DUORA_HEARTBEAT_URL="$hb_url" \
+    "$BACKUP_SH" 2>/dev/null; then
+    echo "backup.sh deveria falhar quando o pg_dump falha" >&2
+    exit 1
+  fi
+  local key_falha
+  key_falha=$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:12])' "$repo_falha")
+  if [[ -e "${store_dir}/${key_falha}/duora-db/duora.dump" ]]; then
+    echo "backup.sh gravou snapshot de um dump incompleto" >&2
+    exit 1
+  fi
 
   local drill_json
   drill_json=$(PATH="${mock_bin}:${PATH}" \
