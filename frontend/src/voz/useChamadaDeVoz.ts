@@ -24,6 +24,9 @@ const MAX_RETOMADAS = 3;
 const ESPERA_DO_EDUCADO_MS = 3_000;
 const TOLERANCIA_DE_QUEDA_MS = 5_000;
 const CONEXAO_ESTAVEL_MS = 10_000;
+const ESPERA_SEM_REDE_MS = { piso: 500, teto: 4_000 };
+const LIMITE_SEM_REDE_MS = 60_000;
+const MAX_SINAIS_GUARDADOS = 64;
 const BATIMENTO_MS = 10_000;
 
 export const TEXTO_MIC_DESLIGADO = "Seu microfone está desligado.";
@@ -178,6 +181,10 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
   const microfoneLigadoRef = useRef(false);
   const microfoneCortadoRef = useRef(false);
   const sinaisPendentesRef = useRef<SinalDeVoz[]>([]);
+  /** Sinais de uma negociação que o outro lado já abriu e cuja visão ainda não chegou aqui. */
+  const sinaisAdiantadosRef = useRef<{ negociacao: number; sinais: SinalDeVoz[] } | null>(null);
+  const proximaTentativaRef = useRef<(() => void) | null>(null);
+  const semRedeRef = useRef<{ desde: number; falhas: number } | null>(null);
   const timerNegociacaoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerBackoffRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerQuedaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,6 +198,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
 
   const limparTimersNegociacao = useCallback(() => {
     retomadaPendenteRef.current = null;
+    proximaTentativaRef.current = null;
     pararTimer(timerNegociacaoRef);
     pararTimer(timerBackoffRef);
     pararTimer(timerQuedaRef);
@@ -233,6 +241,8 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     retomadasIniciadasRef.current = 0;
     jaConectouRef.current = false;
     microfoneCortadoRef.current = false;
+    sinaisAdiantadosRef.current = null;
+    semRedeRef.current = null;
   }, []);
 
   const encerrarLocalmente = useCallback(
@@ -242,6 +252,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       controladorRef.current = new AbortController();
       limparTodosTimers();
       fecharTransporte();
+      esquecerQueda();
       negociacaoIniciadaRef.current = null;
       const haviaChamada = visaoRef.current !== null;
       visaoRef.current = null;
@@ -253,7 +264,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         opcoesRef.current.aoEncerrarOuRevogar?.();
       }
     },
-    [definirAviso, definirFim, definirVisao, fecharTransporte, limparTodosTimers],
+    [definirAviso, definirFim, definirVisao, esquecerQueda, fecharTransporte, limparTodosTimers],
   );
 
   /** O servidor não diz por que a chamada sumiu: um toque que some não foi atendido. */
@@ -301,6 +312,11 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       const tentativa: Tentativa = { chamadaId: alvo.chamadaId, negociacao: alvo.negociacao };
       tentativaRef.current = tentativa;
       negociacaoIniciadaRef.current = tentativa;
+      const adiantados = sinaisAdiantadosRef.current;
+      if (adiantados !== null && adiantados.negociacao <= alvo.negociacao) {
+        sinaisPendentesRef.current = adiantados.negociacao === alvo.negociacao ? adiantados.sinais : [];
+        sinaisAdiantadosRef.current = null;
+      }
       const vigente = () => tentativaRef.current === tentativa;
       const falhar = (falha: unknown) => {
         if (vigente()) tratarFalhaRef.current(falha);
@@ -415,6 +431,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         negociacaoIniciadaRef.current = null;
       }
       if (participo && negociacaoIniciadaRef.current?.negociacao !== novaVisao.negociacao) {
+        semRedeRef.current = null;
         iniciarNegociacao(novaVisao);
       }
     },
@@ -444,7 +461,9 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         limparTimersNegociacao();
         if (temStatus(falha, 404)) {
           encerrarInexistente();
-        } else if (automatica || temStatus(falha, 503) || temStatus(falha, 429)) {
+        } else if (automatica || temStatus(falha, 0) || temStatus(falha, 503) || temStatus(falha, 429)) {
+          // Sem resposta do servidor, nada foi renegociado: a retomada não conta.
+          if (automatica && temStatus(falha, 0)) retomadasIniciadasRef.current -= 1;
           tratarFalhaRef.current(falha);
         } else {
           definirSituacao("falhou");
@@ -481,24 +500,53 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
         definirErro(falha.mensagem ?? TEXTO_FALHA_CONEXAO);
         return;
       }
-      if (retomadasIniciadasRef.current >= MAX_RETOMADAS) {
+
+      const desistir = () => {
         definirSituacao("falhou");
         definirErro(TEXTO_FALHA_CONEXAO);
+      };
+      const agendar = (espera: number) => {
+        const tentar = () => {
+          pararTimer(timerBackoffRef);
+          proximaTentativaRef.current = null;
+          if (retomadasIniciadasRef.current < MAX_RETOMADAS) {
+            retomadasIniciadasRef.current += 1;
+            void pedirRetomada(atual.chamadaId, true);
+          } else {
+            // Só a credencial ficou sem rede: a negociação segue valendo e não pede outra retomada.
+            iniciarNegociacao(atual);
+          }
+        };
+        mostrarAndamento();
+        proximaTentativaRef.current = tentar;
+        timerBackoffRef.current = setTimeout(tentar, espera);
+      };
+      const sortear = (teto: number) => Math.floor(aleatorioRef.current() * teto);
+
+      if (temStatus(falha, 0)) {
+        const semRede = (semRedeRef.current ??= { desde: performance.now(), falhas: 0 });
+        const resta = LIMITE_SEM_REDE_MS - (performance.now() - semRede.desde);
+        if (resta <= 0) {
+          desistir();
+          return;
+        }
+        const { piso, teto } = ESPERA_SEM_REDE_MS;
+        const espera = sortear(Math.min(BASE_BACKOFF_MS * 2 ** semRede.falhas, teto));
+        semRede.falhas += 1;
+        agendar(Math.min(Math.max(espera, piso), resta));
         return;
       }
+      semRedeRef.current = null;
 
-      mostrarAndamento();
-      const sorteio = Math.floor(aleatorioRef.current() * (BASE_BACKOFF_MS * 2 ** retomadasIniciadasRef.current));
-      timerBackoffRef.current = setTimeout(
-        () => {
-          timerBackoffRef.current = null;
-          retomadasIniciadasRef.current += 1;
-          void pedirRetomada(atual.chamadaId, true);
-        },
-        sorteio + (atual.educado ? ESPERA_DO_EDUCADO_MS : 0),
+      if (retomadasIniciadasRef.current >= MAX_RETOMADAS) {
+        desistir();
+        return;
+      }
+      agendar(
+        sortear(BASE_BACKOFF_MS * 2 ** retomadasIniciadasRef.current) + (atual.educado ? ESPERA_DO_EDUCADO_MS : 0),
       );
     },
-    [definirErro, fecharTransporte, limparTimersNegociacao, mostrarAndamento, pedirRetomada],
+    [definirErro, fecharTransporte, iniciarNegociacao, limparTimersNegociacao, mostrarAndamento, pedirRetomada],
   );
 
   useEffect(() => {
@@ -506,6 +554,16 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     aleatorioRef.current = aleatorio;
     tratarFalhaRef.current = tratarFalha;
   });
+
+  useEffect(() => {
+    const aoVoltarARede = () => {
+      proximaTentativaRef.current?.();
+    };
+    window.addEventListener("online", aoVoltarARede);
+    return () => {
+      window.removeEventListener("online", aoVoltarARede);
+    };
+  }, []);
 
   const consultarChamada = useCallback(
     (chamadaId: string | null) => {
@@ -586,12 +644,31 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       controladorRef.current?.abort();
       limparTodosTimers();
       fecharTransporte();
+      esquecerQueda();
       negociacaoIniciadaRef.current = null;
       visaoRef.current = null;
       definirVisao(null);
       definirFim(null);
     };
-  }, [consultarChamada, definirFim, definirVisao, encerrarLocalmente, fecharTransporte, limparTodosTimers]);
+  }, [
+    consultarChamada,
+    definirFim,
+    definirVisao,
+    encerrarLocalmente,
+    esquecerQueda,
+    fecharTransporte,
+    limparTodosTimers,
+  ]);
+
+  const guardarAdiantado = (chamadaId: string, negociacao: number, sinal: SinalDeVoz) => {
+    const guardados = sinaisAdiantadosRef.current;
+    if (guardados === null || negociacao > guardados.negociacao) {
+      sinaisAdiantadosRef.current = { negociacao, sinais: [sinal] };
+      consultarChamada(chamadaId);
+    } else if (negociacao === guardados.negociacao && guardados.sinais.length < MAX_SINAIS_GUARDADOS) {
+      guardados.sinais.push(sinal);
+    }
+  };
 
   const podeAssinar = canalEventos !== canal || typeof EventSource !== "undefined";
 
@@ -612,14 +689,18 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
       if (!podeAssinar) return;
       const sinal = analisarSinalRecebido(dados);
       if (sinal === null) return;
-      const tentativa = tentativaRef.current;
-      if (tentativa === null || tentativa.chamadaId !== sinal.chamadaId || tentativa.negociacao !== sinal.negociacao) {
-        return;
-      }
       const conteudo: SinalDeVoz =
         "descricao" in sinal && sinal.descricao !== undefined
           ? { descricao: sinal.descricao }
           : { candidato: sinal.candidato };
+
+      const atual = visaoRef.current;
+      if (atual === null || atual.chamadaId !== sinal.chamadaId) return;
+      if (sinal.negociacao > atual.negociacao) {
+        guardarAdiantado(sinal.chamadaId, sinal.negociacao, conteudo);
+        return;
+      }
+      if (tentativaRef.current?.negociacao !== sinal.negociacao) return;
 
       if (conexaoRef.current !== null) {
         void conexaoRef.current.receberSinal(conteudo).catch(() => undefined);
@@ -721,6 +802,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
     if (atual === null || tentativaRef.current !== null || retomadaPendenteRef.current !== null) return;
     limparTimersNegociacao();
     retomadasIniciadasRef.current = 0;
+    semRedeRef.current = null;
     definirErro(null);
     mostrarAndamento();
     await pedirRetomada(atual.chamadaId, false);

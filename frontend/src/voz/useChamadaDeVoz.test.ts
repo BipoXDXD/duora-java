@@ -655,6 +655,8 @@ function criarServidorFalso(latenciaMs: Partial<Record<Lado, number>> = {}) {
     credenciais: { ana: 0, bia: 0 },
     retomadas: { ana: 0, bia: 0 },
     existe: true,
+    semRede: (_caminho: string): boolean => false,
+    consultas: 0,
     responderCredenciais: null as (() => Response) | null,
     responderRetomar: null as (() => Promise<Response>) | null,
     responderAbrir: null as (() => Response) | null,
@@ -698,7 +700,10 @@ function criarServidorFalso(latenciaMs: Partial<Record<Lado, number>> = {}) {
       servidor.renegociar();
       return Promise.resolve(json(servidor.visaoDe(lado)));
     }
-    if (caminho.includes("?clienteId=")) return Promise.resolve(json(servidor.visaoDe(lado)));
+    if (caminho.includes("?clienteId=")) {
+      servidor.consultas += 1;
+      return Promise.resolve(json(servidor.visaoDe(lado)));
+    }
     if (corpo.negociacao !== servidor.negociacao) return Promise.resolve(inexistente());
     if (caminho.endsWith("/credenciais")) {
       servidor.credenciais[lado] += 1;
@@ -721,6 +726,7 @@ function criarServidorFalso(latenciaMs: Partial<Record<Lado, number>> = {}) {
     "fetch",
     vi.fn<typeof fetch>(async (url, opcoes) => {
       const caminho = urlDoPedido(url);
+      if (servidor.semRede(caminho)) throw new TypeError("Failed to fetch");
       const corpo = JSON.parse(typeof opcoes?.body === "string" ? opcoes.body : "{}") as { contexto?: { id: string } };
       const resposta = await atender(caminho, corpo);
       const espera = caminho.includes(ENDERECOS.bia.chamadaId) ? latenciaMs.bia : latenciaMs.ana;
@@ -1215,6 +1221,284 @@ describe("queda e reconexão", () => {
     await avancar(60_000);
     expect(servidor.retomadas.ana).toBe(0);
     expect(pcsCriadas[0]?.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("queda sem rede", () => {
+  it("quedaDe20sSemRedeVoltaEConecta", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor, "ana", () => 0.5);
+    servidor.semRede = () => true;
+    await derrubar();
+    await avancar(20_000);
+    expect(result.current.situacao).toBe("reconectando");
+    expect(result.current.erro).toBeNull();
+
+    servidor.semRede = () => false;
+    await avancar(4_000);
+    expect(servidor.retomadas.ana).toBe(1);
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it.each([
+    ["sem sorteio", 0],
+    ["sorteio no teto", 0.999],
+  ])("sessentaSegundosSemRedeTerminaEmFalha: %s", async (_caso, sorteio) => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor, "ana", () => sorteio);
+    const pedidos = vi.fn((caminho: string) => caminho.endsWith("/retomar"));
+    servidor.semRede = pedidos;
+    await derrubar();
+    await avancar(2_000);
+    await avancar(57_000);
+    expect(result.current.situacao).toBe("reconectando");
+
+    await avancar(3_000);
+    expect(result.current.situacao).toBe("falhou");
+    expect(result.current.erro).toBe(TEXTO_FALHA_CONEXAO);
+    const tentativas = pedidos.mock.results.filter((r) => r.value === true).length;
+    expect(tentativas).toBeGreaterThanOrEqual(60_000 / 4_000);
+    expect(tentativas).toBeLessThanOrEqual(60_000 / 500 + 2);
+
+    await avancar(60_000);
+    expect(pedidos.mock.results.filter((r) => r.value === true)).toHaveLength(tentativas);
+  });
+
+  it("onlineAdiantaATentativa", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor, "bia", () => 0.999);
+    servidor.semRede = () => true;
+    await derrubar("bia");
+    await avancar(10_000);
+    expect(servidor.retomadas.bia).toBe(0);
+
+    servidor.semRede = () => false;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await avancar(0);
+    expect(servidor.retomadas.bia).toBe(1);
+    await mudarPc("connected", "bia");
+    await avancar(20_000);
+    expect(servidor.retomadas.bia).toBe(1);
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("onlineSemTentativaMarcadaNaoPedeNada", async () => {
+    const servidor = criarServidorFalso();
+    const { unmount } = await abrirEConectar(servidor);
+    window.dispatchEvent(new Event("online"));
+    await derrubar();
+    await mudarPc("connected");
+    await derrubar();
+    unmount();
+    const antes = servidor.retomadas.ana;
+    window.dispatchEvent(new Event("online"));
+    await avancar(10_000);
+    expect(servidor.retomadas.ana).toBe(antes);
+  });
+
+  it("quedaSemRedeNaoGastaAsTresRetomadas", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.semRede = () => true;
+    await derrubar();
+    await avancar(30_000);
+    servidor.semRede = () => false;
+    await avancar(120_000);
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(servidor.credenciais.ana).toBe(4);
+    expect(result.current.situacao).toBe("falhou");
+  });
+
+  it("credencialSemRedeNaoPassaDoLimiteNemDesiste", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.semRede = (caminho) => caminho.endsWith("/credenciais");
+    await derrubar();
+    await avancar(20_000);
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(servidor.credenciais.ana).toBe(1);
+    expect(result.current.situacao).toBe("reconectando");
+
+    servidor.semRede = () => false;
+    await avancar(4_000);
+    await mudarPc("connected");
+    expect(servidor.retomadas.ana).toBe(3);
+    expect(servidor.credenciais.ana).toBe(2);
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("chamadaQueOServidorEncerrouDuranteAQuedaTerminaAoVoltarARede", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.semRede = () => true;
+    await derrubar();
+    await avancar(35_000);
+    servidor.existe = false;
+    servidor.semRede = () => false;
+    await avancar(4_000);
+    expect(result.current.visao).toBeNull();
+    expect(result.current.fim).toBe("encerrada");
+  });
+
+  it("tentarDeNovoSemRedeEsperaARede", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor);
+    servidor.semRede = () => true;
+    await derrubar();
+    await avancar(62_000);
+    expect(result.current.situacao).toBe("falhou");
+
+    await act(async () => {
+      await result.current.tentarDeNovo();
+    });
+    await avancar(10_000);
+    expect(result.current.situacao).toBe("reconectando");
+    servidor.semRede = () => false;
+    await avancar(4_000);
+    await mudarPc("connected");
+    expect(result.current.situacao).toBe("conectada");
+  });
+
+  it("doisLadosSemRedeFicamDentroDosLimites", async () => {
+    const servidor = criarServidorFalso();
+    const ana = await abrirEConectar(servidor, "ana", () => 0.3);
+    const bia = await abrirEConectar(servidor, "bia", () => 0.7);
+    servidor.semRede = () => true;
+    await derrubar("ana");
+    await derrubar("bia");
+    await avancar(25_000);
+    servidor.semRede = () => false;
+    await avancar(300_000);
+
+    for (const lado of ["ana", "bia"] as const) {
+      expect(servidor.retomadas[lado]).toBeLessThanOrEqual(3);
+      expect(servidor.credenciais[lado]).toBeLessThanOrEqual(7);
+    }
+    expect(ana.result.current.situacao).toBe("falhou");
+    expect(bia.result.current.situacao).toBe("falhou");
+  });
+});
+
+describe("sinal que chega antes da visão", () => {
+  const OFERTA = { type: "offer", sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n" } as const;
+
+  function sinalizar(servidor: ServidorFalso, negociacao: number, conteudo: object, lado: Lado = "bia"): void {
+    act(() => {
+      servidor.canais[lado].emitir("voz.sinal", { chamadaId: ENDERECOS[lado].chamadaId, negociacao, ...conteudo });
+    });
+  }
+
+  function candidato(n: number) {
+    return {
+      candidato: { candidate: `candidate:${String(n)}`, sdpMid: "0", sdpMLineIndex: 0, usernameFragment: null },
+    };
+  }
+
+  /** O servidor já renegociou, mas o aviso `voz.chamada` ainda não chegou a este lado. */
+  function renegociarSemAviso(servidor: ServidorFalso): void {
+    servidor.versao += 1;
+    servidor.negociacao += 1;
+  }
+
+  it("ofertaAdiantadaConectaSemEsperarOs15s", async () => {
+    const servidor = criarServidorFalso();
+    const { result } = await abrirEConectar(servidor, "bia");
+    const consultasAntes = servidor.consultas;
+    renegociarSemAviso(servidor);
+
+    sinalizar(servidor, 2, { descricao: OFERTA });
+    sinalizar(servidor, 2, candidato(1));
+    await avancar(10);
+
+    expect(servidor.consultas).toBe(consultasAntes + 1);
+    expect(pcsDe("bia")).toHaveLength(2);
+    expect(pcAtual("bia").setRemoteDescription).toHaveBeenCalledExactlyOnceWith(OFERTA);
+    expect(pcAtual("bia").addIceCandidate).toHaveBeenCalledOnce();
+    await mudarPc("connected", "bia");
+    expect(result.current.situacao).toBe("conectada");
+    expect(servidor.retomadas.bia).toBe(0);
+  });
+
+  it("guardaSoAMaiorNegociacaoVista", async () => {
+    const servidor = criarServidorFalso();
+    await abrirEConectar(servidor, "bia");
+    servidor.semRede = (caminho) => caminho.includes("?clienteId=");
+    sinalizar(servidor, 2, candidato(2));
+    sinalizar(servidor, 3, candidato(3));
+    sinalizar(servidor, 2, candidato(22));
+    await avancar(0);
+
+    servidor.semRede = () => false;
+    renegociarSemAviso(servidor);
+    renegociarSemAviso(servidor);
+    act(() => {
+      servidor.avisar("bia");
+    });
+    await avancar(10);
+    expect(pcAtual("bia").addIceCandidate).toHaveBeenCalledExactlyOnceWith(candidato(3).candidato);
+  });
+
+  it("guardaNoMaximo64Sinais", async () => {
+    const servidor = criarServidorFalso();
+    await abrirEConectar(servidor, "bia");
+    renegociarSemAviso(servidor);
+    for (let n = 0; n < 70; n += 1) sinalizar(servidor, 2, candidato(n));
+    await avancar(50);
+    expect(pcAtual("bia").addIceCandidate).toHaveBeenCalledTimes(64);
+  });
+
+  it.each(["encerrar", "trocar de contexto"])("sinaisGuardadosSomemAo: %s", async (saida) => {
+    const servidor = criarServidorFalso();
+    const { result, rerender } = renderHook(
+      ({ lado }: { lado: Lado }) =>
+        useChamadaDeVoz(ENDERECOS[lado].contexto, { canalEventos: servidor.canais.ana.canal, aleatorio: () => 0 }),
+      { initialProps: { lado: "ana" } },
+    );
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    await avancar(0);
+    servidor.semRede = (caminho) => caminho.includes("?clienteId=");
+    sinalizar(servidor, 2, { descricao: OFERTA }, "ana");
+    await avancar(0);
+
+    if (saida === "encerrar") {
+      await act(async () => {
+        await result.current.encerrar();
+      });
+    } else {
+      rerender({ lado: "bia" });
+      await avancar(0);
+      rerender({ lado: "ana" });
+      await avancar(0);
+    }
+    renegociarSemAviso(servidor);
+    await act(async () => {
+      await result.current.iniciar();
+    });
+    await avancar(10);
+    expect(pcsCriadas).toHaveLength(2);
+    expect(pcAtual().setRemoteDescription).not.toHaveBeenCalled();
+  });
+
+  it("sinaisGuardadosSomemAoDesmontar", async () => {
+    const servidor = criarServidorFalso({ bia: 100 });
+    const { result, unmount } = montar(servidor, "bia");
+    const abertura = act(async () => {
+      const pedido = result.current.iniciar();
+      await vi.advanceTimersByTimeAsync(300);
+      await pedido;
+    });
+    await abertura;
+    renegociarSemAviso(servidor);
+    sinalizar(servidor, 2, { descricao: OFERTA });
+    unmount();
+    await avancar(1_000);
+    expect(pcsCriadas).toHaveLength(1);
+    expect(pcsCriadas[0]?.setRemoteDescription).not.toHaveBeenCalled();
   });
 });
 
