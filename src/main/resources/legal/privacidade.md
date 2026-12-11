@@ -74,7 +74,7 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 | Denúncias feitas sem conta | 6 meses após resolução |
 | Contagens diárias de conta nova | 8 dias após cada dia, mesmo após exclusão |
 | Código de e-mail recusado por idade | sem prazo |
-| Cópias de segurança cifradas | cerca de 30 dias nas cópias do Duora; cerca de 6 meses na cópia geral do servidor |
+| Cópias de segurança cifradas | até 40 dias nas cópias do Duora; cerca de 6 meses na cópia geral do servidor |
 
 Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes da resolução. O que você apaga sai das cópias de segurança nesses prazos.
 

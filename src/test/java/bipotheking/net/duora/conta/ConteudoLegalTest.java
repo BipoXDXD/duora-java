@@ -58,7 +58,7 @@ class ConteudoLegalTest {
             "30 dias após o fim do encontro",
             "Backblaze",
             "Cópias de segurança",
-            "cerca de 30 dias",
+            "até 40 dias",
             "cerca de 6 meses",
             "a outra pessoa não vê seu IP",
             "sem gravar",
