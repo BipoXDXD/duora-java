@@ -81,7 +81,7 @@ Coleta diária às 03:30 (São Paulo). Pendentes de denúncia não expiram antes
 
 - **Clipe de voz:** o aparelho mantém apenas os últimos 60 segundos do áudio recebido em RAM e só envia o trecho com denúncia e consentimento marcado (até 10 minutos). O áudio fica em área restrita à moderação (sem acesso a participantes) por até 30 dias depois de resolvida a denúncia.
 - **Evidência de denúncia:** mensagens, contexto e fotos denunciadas são copiadas para análise restrita e removidas até 30 dias depois de resolvida a denúncia.
-- **Abuso infantil:** material suspeito de exploração ou abuso infantil, identificado por denúncia ou pela revisão humana, é isolado imediatamente e preservado apenas até confirmação e reporte às autoridades competentes, sendo apagado logo após o protocolo.
+- **Abuso infantil:** material suspeito de exploração ou abuso infantil é identificado por denúncia ou pela revisão humana e isolado imediatamente. Fica preservado só até a confirmação e o reporte às autoridades competentes e é apagado logo após o protocolo.
 
 ## Registros de acesso e limites
 
