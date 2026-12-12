@@ -52,9 +52,9 @@
 
 **Files:** criar `frontend/src/idioma/idioma.ts` e `idioma.test.ts`; alterar `frontend/src/main.tsx`.
 
-**Produces:** `type Idioma = "pt" | "en"`; `lerIdioma(cookie: string): Idioma`; `idiomaDaPagina: Idioma`; `escolherTextos(idioma, { pt, en })`; `emIdioma({ pt, en })`; `plural(n, { one, other }, idioma?)`; `LOCALE_DA_PAGINA` (`pt-BR` ou `en-US`).
+**Produces:** `type Idioma = "pt" | "en"`; `lerIdioma(cookie: string): Idioma`; `idiomaDaPagina: Idioma`; `escolherTextos(idioma, { pt, en })`; `emIdioma({ pt, en })`; `localeDe(idioma)` (`pt-BR` ou `en-US`). Sem função de plural: nos dois idiomas só o 1 é singular nos textos do Duora, e as funções do catálogo já tratam disso.
 
-- [ ] Testes: leitura do cookie como no servidor; `escolherTextos` com textos e funções; plural de 0, 1 e 2 nos dois idiomas (em português, 0 é singular na regra do `Intl`: conferir o texto escolhido); teste de tipo (`@ts-expect-error`) para chave faltando em inglês.
+- [ ] Testes: leitura do cookie como no servidor; `escolherTextos` com textos e funções; teste de tipo (`@ts-expect-error`) para chave faltando em inglês.
 - [ ] `main.tsx` põe `document.documentElement.lang` antes de montar.
 - [ ] Commit: `feat(idioma): resolver o idioma da pagina no site`.
 

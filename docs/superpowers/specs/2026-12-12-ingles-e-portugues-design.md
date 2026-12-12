@@ -30,7 +30,7 @@ Trocar de idioma recarrega a página. Por isso o seletor não aparece na fila ne
 
 ## Site
 
-- `frontend/src/idioma/`: `idiomaDaPagina` (resolvido uma vez, na carga), `emIdioma({ pt, en })`, `plural(n, formas)` sobre `Intl.PluralRules` e os formatos de data. `emIdioma` exige que os dois idiomas tenham as mesmas chaves e assinaturas.
+- `frontend/src/idioma/`: `idiomaDaPagina` (resolvido uma vez, na carga), `emIdioma({ pt, en })`, `localeDe` para datas e números. `emIdioma` exige que os dois idiomas tenham as mesmas chaves e assinaturas.
 - Textos soltos nos componentes vão para o `textos.ts` da tela. Nomes de campos, leitores de tela e títulos de aba também são traduzidos.
 - `<html lang>` acompanha o idioma. Datas usam `Intl` com o idioma da página.
 - O detector da prova de vida (Amplify) e o Turnstile recebem o mesmo idioma.

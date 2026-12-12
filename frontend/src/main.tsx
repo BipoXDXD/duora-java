@@ -1,7 +1,10 @@
 import "./estilos/app.css";
 import { despachar } from "./despachar";
+import { idiomaDaPagina, localeDe } from "./idioma/idioma";
 import { iniciarApp } from "./inicio";
 import { registrarServiceWorker } from "./pwa";
+
+document.documentElement.lang = localeDe(idiomaDaPagina);
 
 const raiz = document.getElementById("raiz");
 if (raiz === null) {
