@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class RecursosTest extends BancoDeTeste {
@@ -146,6 +148,39 @@ class RecursosTest extends BancoDeTeste {
     assertThat(outbox.despacharAgora()).isEqualTo(1);
     assertThat(emailNoLog.ultimaPara(emailDe(mantido)).orElseThrow().texto())
         .contains("A decisão foi mantida. Este pedido não tem nova revisão.");
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      textBlock =
+          """
+          true  | Your account was reactivated.
+          false | The decision stands. This appeal can't be reviewed again.
+          """,
+      quoteCharacter = '"')
+  void respostaDoPedidoSaiNoIdiomaDaConta(boolean reverter, String corpo) {
+    ContaDeTeste admin = contas.criar("Mod", NASCIMENTO);
+    ContaDeTeste alvo = contas.criar("Alvo", NASCIMENTO);
+    contas.usarIngles(alvo.id());
+    banimentos.banir(alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id());
+    outbox.despacharAgora();
+    String token = extrairToken(emailNoLog.ultimaPara(emailDe(alvo)).orElseThrow().texto());
+    recursos.enviarPedido(token, "It was a mistake.", "127.0.0.1");
+    UUID id = recursos.pendentes(0).getFirst().id();
+    relogio.avancar(Duration.ofHours(24));
+
+    moderacao.executar(
+        admin.id(),
+        reverter
+            ? new ReverterBanimento(id, Optional.empty())
+            : new ManterBanimento(id, Optional.empty()));
+    outbox.despacharAgora();
+
+    assertThat(emailNoLog.ultimaPara(emailDe(alvo)))
+        .contains(
+            new MensagemDeEmail(
+                emailDe(alvo), "Duora: reply to your appeal", corpo, "<p>" + corpo + "</p>"));
   }
 
   @Test

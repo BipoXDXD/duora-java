@@ -4,9 +4,11 @@ import bipotheking.net.duora.conta.ContaBanida;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaSuspensa;
 import bipotheking.net.duora.conta.EstadoConta;
+import bipotheking.net.duora.conta.IdiomaDaConta;
 import bipotheking.net.duora.conta.MotivoDeIndisponibilidade;
 import bipotheking.net.duora.eventos.CanalDeEventos;
 import bipotheking.net.duora.eventos.Evento;
+import bipotheking.net.duora.web.MensagensEmIngles;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
@@ -28,11 +30,18 @@ class AvisoDeBanimento {
 
   private final CanalDeEventos canalDeEventos;
   private final MotivoDeIndisponibilidade motivoDeIndisponibilidade;
+  private final IdiomaDaConta idiomas;
+  private final MensagensEmIngles ingles;
 
   AvisoDeBanimento(
-      CanalDeEventos canalDeEventos, MotivoDeIndisponibilidade motivoDeIndisponibilidade) {
+      CanalDeEventos canalDeEventos,
+      MotivoDeIndisponibilidade motivoDeIndisponibilidade,
+      IdiomaDaConta idiomas,
+      MensagensEmIngles ingles) {
     this.canalDeEventos = Objects.requireNonNull(canalDeEventos);
     this.motivoDeIndisponibilidade = Objects.requireNonNull(motivoDeIndisponibilidade);
+    this.idiomas = Objects.requireNonNull(idiomas);
+    this.ingles = Objects.requireNonNull(ingles);
   }
 
   record AvisoDeSituacao(String situacao, String motivo) {}
@@ -63,7 +72,8 @@ class AvisoDeBanimento {
   private Evento criarEvento(ContaId conta, EstadoConta estado) {
     String fallback = estado == EstadoConta.SUSPENSA ? FALLBACK_SUSPENSA : FALLBACK_BANIDA;
     String motivo = motivoDeIndisponibilidade.motivo(conta, estado).orElse(fallback);
-    return new Evento(EVENTO_CONTA, new AvisoDeSituacao(estado.name(), motivo));
+    return new Evento(
+        EVENTO_CONTA, new AvisoDeSituacao(estado.name(), ingles.no(idiomas.de(conta), motivo)));
   }
 
   private final class PublicacaoAntesDoCommit implements TransactionSynchronization {

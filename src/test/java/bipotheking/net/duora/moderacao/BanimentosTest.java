@@ -219,6 +219,24 @@ class BanimentosTest extends BancoDeTeste {
         .isEqualTo("Foto de perfil com conteúdo proibido.");
   }
 
+  /** A tela mostra o motivo do aviso a quem foi banido. */
+  @Test
+  void avisoDeBanimentoTrazOMotivoNoIdiomaDaConta() {
+    ContaDeTeste admin = contas.criarAdmin("mod@real.example", "Mod");
+    ContaDeTeste alvo = conta("Alvo");
+    contas.usarIngles(alvo.id());
+
+    banimentos.banir(alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id());
+
+    assertThat(eventos(alvo.id(), "moderacao.conta"))
+        .singleElement()
+        .satisfies(evento -> {
+          assertThat(evento.get("situacao").asString()).isEqualTo("BANIDA");
+          assertThat(evento.get("motivo").asString())
+              .isEqualTo("Profile photo with content that isn't allowed.");
+        });
+  }
+
   @Test
   void banirDuasVezesNaoDuplica() {
     ContaDeTeste admin = contas.criarAdmin("mod@real.example", "Mod");
