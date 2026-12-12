@@ -1,0 +1,62 @@
+{
+  "nome": "The Red Sunset",
+  "textos": {
+    "noLocal": "On the beach",
+    "retirar": "Remove from the beach",
+    "tituloCena": "Beach",
+    "acaoAbertura": "Light your torch",
+    "pronto": "Ready to watch the sunset"
+  },
+  "zonas": {
+    "centro": {
+      "descricao": "Goes at the water's edge, in the center",
+      "instrucao": "at the water's edge, in the center",
+      "checklist": "{nome} in the center"
+    },
+    "lateral": {
+      "descricao": "Goes in one of the spots on the sand",
+      "instrucao": "in one of the spots on the sand",
+      "checklist": ""
+    }
+  },
+  "lugares": {
+    "C1": { "nome": "center left" },
+    "C2": { "nome": "center right" },
+    "L1": { "nome": "back left" },
+    "L2": { "nome": "front left" },
+    "R1": { "nome": "back right" },
+    "R2": { "nome": "front right" }
+  },
+  "pecas": {
+    "cadeira": { "nome": "Beach chair", "artigo": "the beach chair" },
+    "guarda-sol": { "nome": "Beach umbrella", "artigo": "the beach umbrella" },
+    "violao": { "nome": "Guitar", "artigo": "the guitar" },
+    "fogueira": { "nome": "Bonfire", "artigo": "the bonfire" },
+    "cesta": { "nome": "Picnic basket", "artigo": "the picnic basket" },
+    "tocha": { "nome": "Bamboo torch", "artigo": "the bamboo torch" }
+  },
+  "legenda": {
+    "titulo": "One sunset, a {secundariaA.nomeMinusculo}, and a {secundariaB.nomeMinusculo}",
+    "texto": "{nomeA}'s chair faces the sea on the {ladoCadeira} side, where the waves break on the sand. {nomeA} brought {secundariaA.artigo}; {nomeB} brought the bonfire and {secundariaB.artigo}."
+  },
+  "relacoes": [
+    {
+      "perto": "The umbrella stands near the bonfire, holding the last shade of the day."
+    },
+    {
+      "perto": "The guitar rests by the bonfire, in the warmth of the embers."
+    },
+    { "perto": "The picnic basket is within reach of the chair." },
+    { "perto": "The torch lights the chair, facing the sea." },
+    { "perto": "The umbrella makes a shelter right beside the chair." },
+    { "perto": "The guitar plays for whoever is resting in the chair." },
+    { "perto": "The basket sits near the bonfire, ready to share." },
+    { "perto": "Torch and bonfire: two warm flames on the sand." },
+    { "perto": "Umbrella and basket together make a place to rest." },
+    { "perto": "Umbrella and torch mark the path across the sand." },
+    {
+      "perto": "Guitar and picnic basket, side by side: music and something fresh."
+    },
+    { "perto": "The guitar and the torch bring golden hour to life." }
+  ]
+}

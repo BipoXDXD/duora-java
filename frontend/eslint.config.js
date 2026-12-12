@@ -54,7 +54,6 @@ const TEXTO_SOLTO = [
 const PENDENTES = [
   "src/api/**",
   "src/cena/**",
-  "src/cenario/**",
   "src/componentes/**",
   "src/conexao/**",
   "src/conta/**",

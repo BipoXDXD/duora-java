@@ -33,6 +33,8 @@ describe("carregarCenario", () => {
     expect(c.id).toBe("terraco");
     expect(buscar).toHaveBeenCalledWith("/assets/cenarios/terraco/cenario.json");
     expect(buscar).toHaveBeenCalledWith("/assets/cenarios/terraco/cena/cena3d.json");
+    // Em português os textos já estão no cenario.json: o arquivo em inglês não é pedido.
+    expect(buscar).toHaveBeenCalledTimes(2);
   });
 
   it("404 vira ErroCenario com id e status", async () => {
