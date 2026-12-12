@@ -7,7 +7,6 @@ import java.io.IOException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,9 +102,6 @@ class RodadaContraServidorLocalIT {
   }
 
   @Test
-  @Disabled(
-      "Defeito conhecido: a exclusão apaga o e-mail, único sinal de conta de teste, e a conta"
-          + " excluída volta a contar nas métricas")
   void metricasReais() {
     rodada.metricasReaisNaoMudam();
   }

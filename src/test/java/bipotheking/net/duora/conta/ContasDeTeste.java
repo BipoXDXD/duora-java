@@ -70,11 +70,13 @@ public class ContasDeTeste {
     jdbc.sql(
             """
             insert into conta
-                (id, email, estado, data_nascimento, criada_em, ativada_em, excluida_em)
-            values (:id, :email, :estado, :nascimento, :agora, :ativadaEm, :excluidaEm)
+                (id, email, estado, data_nascimento, criada_em, ativada_em, excluida_em, de_teste)
+            values
+                (:id, :email, :estado, :nascimento, :agora, :ativadaEm, :excluidaEm, :deTeste)
             """)
         .param("id", id)
         .param("email", excluida ? null : id + depoisDoId)
+        .param("deTeste", ContasDeTesteDoAmbiente.eDeTeste(depoisDoId))
         .param("estado", estado.name())
         .param("nascimento", nascimento)
         .param("agora", agora)
@@ -118,11 +120,13 @@ public class ContasDeTeste {
     jdbc.sql(
             """
             insert into conta
-                (id, email, estado, data_nascimento, criada_em, ativada_em, excluida_em)
-            values (:id, :email, :estado, :nascimento, :agora, :ativadaEm, :excluidaEm)
+                (id, email, estado, data_nascimento, criada_em, ativada_em, excluida_em, de_teste)
+            values
+                (:id, :email, :estado, :nascimento, :agora, :ativadaEm, :excluidaEm, :deTeste)
             """)
         .param("id", id)
         .param("email", excluida ? null : email.strip().toLowerCase())
+        .param("deTeste", ContasDeTesteDoAmbiente.eDeTeste(email))
         .param("estado", estado.name())
         .param("nascimento", nascimento)
         .param("agora", agora)
