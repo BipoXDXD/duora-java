@@ -51,6 +51,7 @@ class RodadaContraServidorLocalIT {
 
   @BeforeEach
   void apontarParaOServidorLocal() {
+    voltarACapacidadeDaPropriedade();
     if (cookieDoAdmin == null) {
       cookieDoAdmin = contas.criarAdmin(EMAIL_DO_ADMIN, "Moderador").cookie();
     }
@@ -71,6 +72,7 @@ class RodadaContraServidorLocalIT {
       System.clearProperty(URL);
       System.clearProperty(SEGREDO_DA_RODADA);
       System.clearProperty(COOKIE_DO_ADMIN);
+      voltarACapacidadeDaPropriedade();
     }
     assertThat(contasDaRodadaVivas()).isZero();
   }
@@ -106,6 +108,11 @@ class RodadaContraServidorLocalIT {
           + " excluída volta a contar nas métricas")
   void metricasReais() {
     rodada.metricasReaisNaoMudam();
+  }
+
+  /** O banco é um só para toda a JVM: a linha gravada pela rodada valeria nos outros testes. */
+  private void voltarACapacidadeDaPropriedade() {
+    jdbc.sql("delete from configuracao_piloto").update();
   }
 
   private long contasDaRodadaVivas() {

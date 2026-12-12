@@ -578,6 +578,19 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void voltarAFilaDepoisDeOParNaoAparecerMantemOLugarDeQuemChegou() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    assertThat(fila.entrar(ana.id(), Optional.empty()))
+        .isEqualTo(EstadoNaFila.aguardandoCompativel(INICIO));
+    assertThat(linha(bia)).isEmpty();
+  }
+
+  @Test
   void voltarAFilaComOParceiroTravadoNaoFicaPresoAoEncontroEncerrado() throws Exception {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
