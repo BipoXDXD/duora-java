@@ -1,5 +1,5 @@
 ---
-versao: 2026-12-06
+versao: 2026-12-12
 ---
 
 # Termos de uso
@@ -70,6 +70,8 @@ Você pode excluir sua conta quando quiser, pelo botão Excluir conta, em Minha 
 ## Versão e aceite
 
 Cada versão destes termos tem uma data. No cadastro, guardamos qual versão você aceitou. Quando houver uma versão nova, podemos avisar por e-mail ou pedir novo aceite para continuar usando o Duora.
+
+Publicamos estes termos e a Política de privacidade em português e em inglês. Vale o texto que você leu e aceitou.
 
 ## Contato
 

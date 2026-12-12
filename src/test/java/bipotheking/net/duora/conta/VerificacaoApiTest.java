@@ -16,6 +16,7 @@ import bipotheking.net.duora.conta.dominio.FinalidadeDaTentativa;
 import bipotheking.net.duora.conta.dominio.MetodoDeVerificacao;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeVerificacoes;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import com.jayway.jsonpath.JsonPath;
@@ -88,7 +89,7 @@ class VerificacaoApiTest extends BancoDeTeste {
   @Test
   void iniciarGravaOAceiteDoConsentimentoBiometrico() throws Exception {
     ContaDeTeste conta = aguardando();
-    VersaoDeDocumento atual = documentos.atual(DocumentoLegal.BIOMETRIA);
+    VersaoDeDocumento atual = documentos.atual(DocumentoLegal.BIOMETRIA, Idioma.PT);
 
     iniciar(conta, CORPO_SELFIE).andExpect(status().isCreated());
 
@@ -102,6 +103,28 @@ class VerificacaoApiTest extends BancoDeTeste {
                 .query((linha, n) -> new VersaoDeDocumento(linha.getString(1), linha.getString(2)))
                 .list())
         .containsExactly(atual);
+  }
+
+  @Test
+  void consentimentoEmInglesGuardaOResumoDoTextoEmIngles() throws Exception {
+    ContaDeTeste conta = aguardando();
+
+    mvc.perform(
+            post("/api/conta/verificacao/sessao")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CORPO_SELFIE)
+                .cookie(cookieDe(conta), new Cookie("idioma", "en")))
+        .andExpect(status().isCreated());
+
+    assertThat(
+            jdbc.sql(
+                    "select resumo_sha256 from aceite_documento where conta_id = :conta and"
+                        + " documento = 'BIOMETRIA'")
+                .param("conta", conta.id().valor())
+                .query(String.class)
+                .single())
+        .isEqualTo(documentos.atual(DocumentoLegal.BIOMETRIA, Idioma.EN).resumoSha256());
   }
 
   /** A segunda sessão com a mesma versão não duplica o aceite nem falha pelo conflito da PK. */
