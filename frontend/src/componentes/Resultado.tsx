@@ -6,6 +6,7 @@ import type { Visao } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_SECUNDARIO, TEXTO_SECUNDARIO, TITULO_DE_RESULTADO, seDisponivel } from "./estilos";
+import { ENVIANDO, RESULTADO } from "./textos";
 
 /** "Ver o painel" e "Ver o céu" só existem no celular em pé, onde a noite ocupa a tela. */
 const AO_LADO = `${BOTAO_SECUNDARIO} ml-(--e-2)`;
@@ -19,9 +20,9 @@ interface BotaoDoAjuste {
 }
 
 const BOTAO_DO_AJUSTE: Record<SituacaoDoAjuste, BotaoDoAjuste> = {
-  nenhum: { id: "ajustar", rotulo: "Pedir para ajustar", acao: "ajustar" },
-  meu: { id: "cancelar-ajuste", rotulo: "Cancelar pedido", acao: "recusar-ajuste" },
-  "do-outro": { id: "aceitar-ajuste", rotulo: "Aceitar o ajuste", acao: "ajustar" },
+  nenhum: { id: "ajustar", rotulo: RESULTADO.pedirAjuste, acao: "ajustar" },
+  meu: { id: "cancelar-ajuste", rotulo: RESULTADO.cancelarPedido, acao: "recusar-ajuste" },
+  "do-outro": { id: "aceitar-ajuste", rotulo: RESULTADO.aceitarAjuste, acao: "ajustar" },
 };
 
 interface PropsResultado {
@@ -98,7 +99,7 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
         aria-disabled={enviando !== null ? true : undefined}
         onClick={seDisponivel(enviando !== null, () => void enviarAjuste())}
       >
-        {enviando === botao.acao ? "Enviando…" : botao.rotulo}
+        {enviando === botao.acao ? ENVIANDO : botao.rotulo}
       </button>
       {situacao === "do-outro" && (
         <button
@@ -109,7 +110,7 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
           aria-disabled={enviando !== null ? true : undefined}
           onClick={seDisponivel(enviando !== null, () => void acoes.recusarAjuste())}
         >
-          {enviando === "recusar-ajuste" ? "Enviando…" : "Agora não"}
+          {enviando === "recusar-ajuste" ? ENVIANDO : RESULTADO.agoraNao}
         </button>
       )}
       {telaCheia ? (
@@ -120,11 +121,11 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
           ref={refTroca}
           onClick={trocar(aoVerPainel)}
         >
-          Ver o painel
+          {RESULTADO.verPainel}
         </button>
       ) : (
         <button type="button" className={BOTAO_DA_TELA_CHEIA} id="ver-ceu" ref={refTroca} onClick={trocar(aoVerCeu)}>
-          Ver o céu
+          {RESULTADO.verCeu}
         </button>
       )}
     </section>

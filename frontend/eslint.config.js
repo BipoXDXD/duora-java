@@ -41,8 +41,16 @@ const THREE = {
 };
 
 // Texto que a pessoa lê vem de um catálogo `emIdioma({ pt, en })` (src/idioma/idioma.ts). Erro de programação
-// (throw new Error) não é lido por ela. O painel de administração fica em português.
-const FORA_DO_CATALOGO = ":not(CallExpression[callee.name='emIdioma'] *):not(NewExpression *)";
+// (throw new Error, ou o super de uma classe de erro) e diagnóstico no console não são lidos por ela. O painel de
+// administração fica em português.
+const FORA_DO_CATALOGO = [
+  "CallExpression[callee.name='emIdioma'] *",
+  "NewExpression *",
+  "CallExpression[callee.type='Super'] *",
+  "CallExpression[callee.object.name='console'] *",
+]
+  .map((dentroDe) => `:not(${dentroDe})`)
+  .join("");
 const MENSAGEM_DO_IDIOMA = "Texto só em um catálogo emIdioma({ pt, en }), em português e inglês.";
 const TEXTO_SOLTO = [
   "JSXText[value=/\\p{L}{2,}/u]",
@@ -52,17 +60,7 @@ const TEXTO_SOLTO = [
 ].map((selector) => ({ selector, message: MENSAGEM_DO_IDIOMA }));
 /** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
 const PENDENTES = [
-  "src/api/**",
-  "src/componentes/**",
-  "src/conta/**",
-  "src/piloto/**",
-  "src/rotas/**",
-  "src/sessao/**",
   "src/sw/**",
-  "src/telas/conta/**",
-  "src/telas/legal/**",
-  "src/telas/verificacao/**",
-  "src/*.{ts,tsx}",
 ];
 
 export default defineConfig([

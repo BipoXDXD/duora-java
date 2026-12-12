@@ -1,10 +1,10 @@
 import "./estilos/app.css";
 import { despachar } from "./despachar";
-import { idiomaDaPagina, localeDe } from "./idioma/idioma";
+import { escreverEsqueleto } from "./esqueleto";
 import { iniciarApp } from "./inicio";
 import { registrarServiceWorker } from "./pwa";
 
-document.documentElement.lang = localeDe(idiomaDaPagina);
+escreverEsqueleto(document);
 
 const raiz = document.getElementById("raiz");
 if (raiz === null) {

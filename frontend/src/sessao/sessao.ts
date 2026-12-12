@@ -9,13 +9,7 @@ import type { CenarioFront } from "../cenario/tipos";
 import { resumirConvite } from "../convite";
 import { ehToque as ehToqueDoDispositivo } from "../dispositivo";
 import { situacaoDoAjuste, textoDoPedido } from "../dominio/ajuste";
-import {
-  aoLocalTexto,
-  type ErroComCodigo,
-  mensagemDeErro,
-  textoEncerrado,
-  textoRecusaDoSinal,
-} from "../dominio/mensagens";
+import { type ErroComCodigo, mensagemDeErro, textoEncerrado, textoRecusaDoSinal } from "../dominio/mensagens";
 import { sinalDaMontagem, type Visao } from "../dominio/visao";
 import type { Aviso } from "./aviso";
 import { type Agendar, agendarComSetTimeout, DURACAO_DESTAQUE_MS, pecasQueMudaram } from "./destaques";
@@ -27,6 +21,7 @@ import {
   textoSinalEnviado,
   textoSinalRecebido,
 } from "./novidade";
+import { SESSAO } from "./textos";
 import type { Acao, EstadoDaSessao, EstadoDaTela, PedidoDeFoco } from "./tipos";
 
 export type { Acao, EstadoDaSessao, EstadoDaTela, PedidoDeFoco, Tela } from "./tipos";
@@ -134,22 +129,6 @@ type TelaSemSala = Extract<EstadoDaTela, { tela: "carregando" | "entrada" | "enc
  */
 type TelaSemVisao = TelaSemSala | Extract<EstadoDaTela, { tela: "convite" | "montagem" }>;
 
-/** Abrir de novo o convite do próprio terraço enquanto ele espera a outra pessoa. */
-const TEXTO_CONVITE_PROPRIO = "Este é o convite do seu terraço. Mande para a outra pessoa.";
-
-/** Abrir de novo o convite do próprio terraço depois que a outra pessoa entrou (já foi usado). */
-const TEXTO_JA_NESTE_TERRACO = "Você já está neste terraço.";
-
-/**
- * Convite que a aba não conhece e não consegue resumir (sem Web Crypto): pode ser o desta sala, e a
- * troca o encerraria. Na dúvida, não há troca; a saída fica com quem decide sair.
- */
-const TEXTO_CONVITE_SEM_CONFERIR =
-  "Não deu para conferir este convite neste navegador. Se ele for de outro terraço, saia deste e abra o link de novo.";
-
-/** O aviso de um erro fora da API (um defeito, não uma resposta do servidor). */
-const MENSAGEM_DE_DEFEITO = "Algo deu errado ao falar com o servidor. Recarregue a página.";
-
 /** O mesmo array em todo retrato: a cena só redesenha quando os destaques mudam de fato. */
 const SEM_DESTAQUES: readonly string[] = [];
 
@@ -157,15 +136,12 @@ const CODIGOS_SEM_SALA = new Set(["SEM_ASSENTO", "SALA_INEXISTENTE", "SALA_ENCER
 
 const semSala = (erro: unknown): boolean => erro instanceof ErroApi && CODIGOS_SEM_SALA.has(erro.codigo);
 
-/** A sala atual acabou com a troca aberta: o convite continua de pé. */
-const TEXTO_TROCA_SEM_SALA = "O terraço anterior terminou. Você pode entrar no convite.";
-
 /**
  * Com um convite em mãos (na troca ou ainda em conferência na carga), a sala que acabou só libera
  * o convite; sem convite, o texto do erro.
  */
 const avisoDaSalaPerdida = (erro: ErroApi, comConvite: boolean): string =>
-  comConvite && semSala(erro) ? TEXTO_TROCA_SEM_SALA : mensagemDeErro(erro, null);
+  comConvite && semSala(erro) ? SESSAO.trocaSemSala : mensagemDeErro(erro, null);
 
 /** Como cada tipo de ação reage a uma recusa do servidor: onde fica o foco e o que se diz. */
 interface ReacaoARecusa {
@@ -303,11 +279,7 @@ export function criarSessao({
         }
         semConexao = true;
         // Anunciado uma vez por queda; a contagem muda só na parte visual.
-        aviso.avisarComDetalhe(
-          "Sem conexão com o servidor.",
-          `Nova tentativa em ${String(Math.round(esperaMs / 1000))} s.`,
-          "erro",
-        );
+        aviso.avisarComDetalhe(SESSAO.semConexao, SESSAO.novaTentativa(Math.round(esperaMs / 1000)), "erro");
         return;
       }
       encerrarSessao(erro);
@@ -315,7 +287,7 @@ export function criarSessao({
     aoRecuperar: () => {
       if (semConexao) {
         semConexao = false;
-        aviso.avisar("Conexão de volta.");
+        aviso.avisar(SESSAO.conexaoDeVolta);
       }
     },
   });
@@ -404,14 +376,11 @@ export function criarSessao({
         motivo: motivo === "encerrado" ? "sem-encontro" : motivo,
         titulo:
           motivo === "sessao-expirada"
-            ? "Sua sessão terminou."
+            ? SESSAO.sessaoTerminou
             : motivo === "encerrado"
-              ? "O encontro terminou."
-              : "Você ainda não está em um encontro.",
-        texto:
-          motivo === "sessao-expirada"
-            ? "Entre de novo para continuar."
-            : "Encontre alguém ou abra um convite para começar.",
+              ? SESSAO.encontroTerminou
+              : SESSAO.semEncontro,
+        texto: motivo === "sessao-expirada" ? SESSAO.entreDeNovo : SESSAO.comoComecar,
       },
       { alvo: "titulo-encontro" },
     );
@@ -422,8 +391,8 @@ export function criarSessao({
       {
         tela: "encontro-indisponivel",
         motivo: "falha",
-        titulo: "Não foi possível carregar o encontro.",
-        texto: "Confira a conexão e tente de novo.",
+        titulo: SESSAO.falhaAoCarregar,
+        texto: SESSAO.confiraAConexao,
       },
       { alvo: "titulo-encontro" },
     );
@@ -475,8 +444,8 @@ export function criarSessao({
     if (visao === null) {
       return "";
     }
-    const destino = aoLocalTexto(cenarioAtual);
-    const volta = visao.parceiro ? `De volta ${destino} com ${visao.parceiro.nome}.` : `De volta ${destino}.`;
+    const parceiro = visao.parceiro?.nome ?? null;
+    const volta = cenarioAtual.id === "praia" ? SESSAO.deVoltaAPraia(parceiro) : SESSAO.deVoltaAoTerraco(parceiro);
     const mudou = antes ? novidade(cenarioAtual, antes, visao, false) : null;
     return mudou ? `${volta} ${mudou}` : volta;
   }
@@ -497,10 +466,10 @@ export function criarSessao({
   function decidirConvite(token: string, resumo: string | null): void {
     if (conviteDestaSala(token, resumo)) {
       desfazerTroca();
-      aviso.avisar(estado.visao?.fase === "AGUARDANDO_PAR" ? TEXTO_CONVITE_PROPRIO : TEXTO_JA_NESTE_TERRACO);
+      aviso.avisar(estado.visao?.fase === "AGUARDANDO_PAR" ? SESSAO.conviteProprio : SESSAO.jaNesteTerraco);
     } else if (resumo === null) {
       desfazerTroca();
-      aviso.avisar(TEXTO_CONVITE_SEM_CONFERIR);
+      aviso.avisar(SESSAO.conviteSemConferir);
     } else {
       estado.convite = token;
       mostrarTroca();
@@ -691,7 +660,7 @@ export function criarSessao({
       return;
     }
     if (bloqueio) {
-      aviso.avisar(`Este lugar está ${bloqueio}. Escolha outro.`, "erro");
+      aviso.avisar(SESSAO.lugarBloqueado(bloqueio), "erro");
       return;
     }
     await moverPeca(estado.selecionada, lugar, "pecas");
@@ -707,7 +676,8 @@ export function criarSessao({
       () => {
         estado.selecionada = null;
         pedirFoco({ alvo: "item", peca });
-        return lugar ? null : `${cenarioAtual.peca(peca).nome} voltou para as suas peças.`;
+        const { artigo, nome } = cenarioAtual.peca(peca);
+        return lugar ? null : SESSAO.pecaDeVolta(artigo, nome);
       },
       peca,
     );
@@ -774,7 +744,7 @@ export function criarSessao({
     if (!(erro instanceof ErroApi)) {
       // Um defeito, não uma resposta: a tela sai do "enviando" e avisa antes de o erro seguir.
       publicar();
-      aviso.avisar(MENSAGEM_DE_DEFEITO, "erro");
+      aviso.avisar(SESSAO.defeito, "erro");
       throw erro;
     }
     if (
@@ -850,9 +820,8 @@ export function criarSessao({
       const visao = exigirVisao(resposta);
       comecarSessao(visao, resposta.etag);
       if (conviteEmMaos) {
-        aviso.avisar(
-          `Você entrou no ${cenarioAtual.id === "praia" ? "encontro na praia" : "terraço"} de ${visao.parceiro?.nome ?? "seu par"}.`,
-        );
+        const parceiro = visao.parceiro?.nome ?? null;
+        aviso.avisar(cenarioAtual.id === "praia" ? SESSAO.entrouNaPraia(parceiro) : SESSAO.entrouNoTerraco(parceiro));
       }
     } catch (erro) {
       estado.enviando = null;
@@ -1001,7 +970,7 @@ export function criarSessao({
       // voltam ao início.
       estado.semVisao = telaDaVez;
       publicar();
-      aviso.avisar(MENSAGEM_DE_DEFEITO, "erro");
+      aviso.avisar(SESSAO.defeito, "erro");
       return;
     }
     const semAssento = erro.status === 401 || (erro.status === 404 && !estavaNaSala);
@@ -1067,7 +1036,7 @@ export function criarSessao({
           if (visao.fase === "REVELADO") {
             return TEXTO_NOITE_REVELADA;
           }
-          return visao.prontos.voce ? null : "Confirmação desfeita. Ajuste à vontade.";
+          return visao.prontos.voce ? null : SESSAO.confirmacaoDesfeita;
         },
       ),
     pedirAjuste: () =>
@@ -1076,9 +1045,7 @@ export function criarSessao({
         () => api.pedirAjuste(),
         // Com o pedido do outro pendente, pedir é aceitar (R4): a resposta já vem na montagem.
         (visao) =>
-          visao.fase === "MONTANDO"
-            ? "De volta à montagem. As confirmações foram zeradas."
-            : `Pedido enviado. ${textoDoPedido(visao)}`,
+          visao.fase === "MONTANDO" ? SESSAO.confirmacoesZeradas : SESSAO.pedidoEnviado(textoDoPedido(visao)),
       ),
     // A mesma rota recusa o pedido do outro ou cancela o próprio; o texto diz qual dos dois foi.
     recusarAjuste() {
@@ -1086,7 +1053,7 @@ export function criarSessao({
       return enviar(
         "recusar-ajuste",
         () => api.recusarAjuste(),
-        () => (cancelando ? "Pedido cancelado." : "Tudo bem, a noite fica como está."),
+        () => (cancelando ? SESSAO.pedidoCancelado : SESSAO.noiteMantida),
       );
     },
     // O foco fica na lanterna (a cena o devolve no redesenho) ou, se ela sumiu, vai às peças.
@@ -1104,7 +1071,7 @@ export function criarSessao({
       return enviar(
         "pedir-encerramento",
         () => acao(),
-        () => "Pedido para encerrar agora enviado.",
+        () => SESSAO.encerramentoPedido,
       );
     },
     responderEncerramento(aceito) {
@@ -1115,7 +1082,7 @@ export function criarSessao({
       return enviar(
         "responder-encerramento",
         () => acao(aceito),
-        () => "Tudo bem, o encontro continua.",
+        () => SESSAO.encontroContinua,
         null,
         () => {
           mostrarEncontroIndisponivel("encerrado");

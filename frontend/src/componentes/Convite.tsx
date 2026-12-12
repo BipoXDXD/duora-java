@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { ehToque as ehToqueDoDispositivo } from "../dispositivo";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, CAMPO, DICA, ENTRADA_DE_TEXTO, ROTULO, SUBTITULO, TELA } from "./estilos";
+import { CONVITE } from "./textos";
 
 interface PropsConvite {
   link: string;
@@ -24,9 +25,7 @@ async function copiar(
 ): Promise<string> {
   try {
     await navigator.clipboard.writeText(link);
-    return ehToque || privado
-      ? "Convite copiado."
-      : "Convite copiado. Abra-o em outra janela anônima ou em outro navegador.";
+    return ehToque || privado ? CONVITE.copiado : CONVITE.copiadoParaTestar;
   } catch {
     // Cai para a seleção do campo.
   }
@@ -40,11 +39,9 @@ async function copiar(
     copiou = false;
   }
   if (copiou) {
-    return "Convite copiado.";
+    return CONVITE.copiado;
   }
-  return ehToque
-    ? "O link está selecionado. Toque e segure nele para copiar."
-    : "O link está selecionado. Copie com Ctrl+C (ou ⌘+C).";
+  return ehToque ? CONVITE.selecionadoNoToque : CONVITE.selecionado;
 }
 
 export function Convite({ link, aoCopiar, ehToque = ehToqueDoDispositivo(), privado = false }: PropsConvite) {
@@ -52,11 +49,11 @@ export function Convite({ link, aoCopiar, ehToque = ehToqueDoDispositivo(), priv
   return (
     <section className={`convite ${TELA}`} id="convite" aria-labelledby="convite-titulo">
       <h2 id="convite-titulo" className={SUBTITULO}>
-        Convite
+        {CONVITE.titulo}
       </h2>
       <div className={CAMPO}>
         <label className={ROTULO} htmlFor="link-convite">
-          Link para a outra pessoa
+          {CONVITE.rotuloDoLink}
         </label>
         <input
           ref={refLink}
@@ -77,14 +74,10 @@ export function Convite({ link, aoCopiar, ehToque = ehToqueDoDispositivo(), priv
           void copiar(link, refLink.current, ehToque, privado).then(aoCopiar);
         }}
       >
-        Copiar convite
+        {CONVITE.copiar}
       </button>
       <p className={DICA} id="convite-dica">
-        {privado
-          ? "O convite vale para uma entrada. Quem recebe precisa ter conta no Duora."
-          : ehToque
-            ? "O convite vale para uma entrada."
-            : "Para testar por conta própria, abra o link em uma janela anônima ou em outro navegador: cada janela é uma pessoa. O convite vale para uma entrada."}
+        {privado ? CONVITE.dicaPrivado : ehToque ? CONVITE.dicaNoToque : CONVITE.dicaParaTestar}
       </p>
     </section>
   );

@@ -1,5 +1,6 @@
 import { type ComponentType, type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { obterVersoesLegais } from "../api/legal";
+import { RODAPE } from "./textos";
 
 /** Link para uma página da casca: <a> comum no terraço; o Link do roteador na casca. */
 export type LinkDoRodape = ComponentType<{ href: string; className: string; children: ReactNode }>;
@@ -59,33 +60,33 @@ export function Rodape({ obterContato = obterContatoDoServidor, link: Link = Lin
       <ul className="m-0 p-0 list-none flex flex-wrap gap-x-(--e-5)">
         <li>
           <Link href="/termos" className={LINK}>
-            Termos de uso
+            {RODAPE.termos}
           </Link>
         </li>
         <li>
           <Link href="/privacidade" className={LINK}>
-            Privacidade
+            {RODAPE.privacidade}
           </Link>
         </li>
         <li>
           <Link href="/seguranca" className={LINK}>
-            Segurança
+            {RODAPE.seguranca}
           </Link>
         </li>
         <li>
           <Link href="/denunciar" className={LINK}>
-            Denunciar
+            {RODAPE.denunciar}
           </Link>
         </li>
         <li>
           <Link href="/encarregado" className={LINK}>
-            Encarregado de dados
+            {RODAPE.encarregado}
           </Link>
         </li>
         {contato !== null && (
           <li>
             <a href={`mailto:${contato}`} className={LINK}>
-              Contato
+              {RODAPE.contato}
             </a>
           </li>
         )}

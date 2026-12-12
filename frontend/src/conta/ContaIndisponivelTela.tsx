@@ -4,19 +4,9 @@ import { FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA } from "../componente
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { CONFIRMAR, ERRO_DA_CONTA } from "../telas/conta/textos";
 import { lerContaIndisponivel, type SituacaoContaIndisponivel } from "./estadoIndisponivel";
+import { CONTA_INDISPONIVEL } from "./textos";
 
 const PARAGRAFO = "mt-(--e-4) mb-0 text-texto-2 text-[1.125rem] leading-[1.5]";
-
-const CONTA_INDISPONIVEL = {
-  suspensaBase: "Sua conta está suspensa enquanto analisamos uma denúncia.",
-  suspensaContato: (contato: string): string =>
-    `Sua conta está suspensa enquanto analisamos uma denúncia. Se tiver dúvidas, escreva para ${contato}.`,
-  banida: "Sua conta foi encerrada por violar os termos de uso.",
-  motivo: (motivo: string): string => `Motivo: ${motivo}`,
-  revisao: "Enviamos ao seu e-mail um link para pedir revisão.",
-  revisaoComContato: (contato: string): string =>
-    `Enviamos ao seu e-mail um link para pedir revisão. Se achar que foi um engano, escreva para ${contato}.`,
-} as const;
 
 export interface PropsContaIndisponivelTela {
   situacao?: SituacaoContaIndisponivel;
@@ -77,7 +67,7 @@ export function ContaIndisponivelTela({
       </h1>
       {situacao === "SUSPENSA" ? (
         <p className={PARAGRAFO}>
-          {contato !== null ? CONTA_INDISPONIVEL.suspensaContato(contato) : CONTA_INDISPONIVEL.suspensaBase}
+          {contato !== null ? CONTA_INDISPONIVEL.suspensaComContato(contato) : CONTA_INDISPONIVEL.suspensa}
         </p>
       ) : situacao === "BANIDA" ? (
         <>

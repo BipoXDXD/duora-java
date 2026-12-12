@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { PerfilPublico } from "../api/perfil";
 import { FotoOuSilhueta } from "./FotoOuSilhueta";
 import { SeloVerificado } from "./SeloVerificado";
+import { CARTAO_DO_PERFIL } from "./textosDaCasca";
 
 /**
  * O que se vê de alguém: foto (ou silhueta), apelido, pronomes e o selo. Sem pronomes ou sem selo, a
@@ -23,7 +24,7 @@ export function CartaoDoPerfil({
     <div className="grid justify-items-start gap-(--e-3)">
       <FotoOuSilhueta
         url={perfil.foto}
-        alt={`Foto de ${perfil.apelido}`}
+        alt={CARTAO_DO_PERFIL.fotoDe(perfil.apelido)}
         tamanho="grande"
         carregamento={carregamento}
       />

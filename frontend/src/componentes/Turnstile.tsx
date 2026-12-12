@@ -2,6 +2,7 @@
 // challenges.cloudflare.com, liberado na CSP por CabecalhosDeSeguranca.
 
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, type ReactElement, type Ref } from "react";
+import { idiomaDaPagina } from "../idioma/idioma";
 
 const URL_DO_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
@@ -10,7 +11,7 @@ export interface OpcoesDoWidget {
   callback: (token: string) => void;
   "expired-callback": () => void;
   "error-callback": () => void;
-  language: "pt-br";
+  language: "pt-br" | "en";
   theme: "dark";
 }
 
@@ -135,7 +136,7 @@ export function Turnstile({
           "error-callback": () => {
             avisarFalha();
           },
-          language: "pt-br",
+          language: idiomaDaPagina === "en" ? "en" : "pt-br",
           theme: "dark",
         });
         widget.current = { api, id };
