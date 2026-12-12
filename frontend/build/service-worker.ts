@@ -9,6 +9,8 @@ export interface OpcoesDoServiceWorker {
   raizEstatica: string;
   /** URLs fora do manifest que também entram no shell (fontes e ícones). */
   assetsDoShell: readonly string[];
+  /** Módulos carregados por import() que a primeira tela também usa: entram no shell, para abrir sem rede. */
+  entradasDoShell?: readonly string[];
 }
 
 export interface OpcoesDaGeracao {
@@ -19,6 +21,7 @@ export interface OpcoesDaGeracao {
   /** Caminho absoluto da pasta estática servida junto da saída. */
   raizEstatica: string;
   assetsDoShell: readonly string[];
+  entradasDoShell?: readonly string[];
   /** O manifest do Vite, relativo a outDir (o `build.manifest` quando é um caminho). */
   manifest?: string;
 }
@@ -57,6 +60,7 @@ export function pluginServiceWorker(opcoes: OpcoesDoServiceWorker): Plugin {
         outDir: resolve(config.root, config.build.outDir),
         raizEstatica: resolve(config.root, opcoes.raizEstatica),
         assetsDoShell: opcoes.assetsDoShell,
+        entradasDoShell: opcoes.entradasDoShell,
         manifest: manifest === true ? MANIFEST_PADRAO : manifest,
       });
     },
@@ -75,7 +79,7 @@ export async function gerarServiceWorker(opcoes: OpcoesDaGeracao): Promise<void>
   const manifest = JSON.parse(readFileSync(arquivoDoManifest, "utf-8")) as Manifest;
   const servidos = arquivosServidos(opcoes.outDir, opcoes.raizEstatica);
   servidos.delete(caminhoDoManifest);
-  const shell = montarShell(manifest, opcoes.assetsDoShell);
+  const shell = montarShell(manifest, [ENTRADA_DO_APP, ...(opcoes.entradasDoShell ?? [])], opcoes.assetsDoShell);
 
   const ausentes = shell.filter((url) => !servidos.has(arquivoDaUrl(url)));
   if (ausentes.length > 0) {
@@ -94,8 +98,8 @@ export async function gerarServiceWorker(opcoes: OpcoesDaGeracao): Promise<void>
   rmSync(join(opcoes.outDir, PASTA_DO_VITE), { recursive: true, force: true });
 }
 
-/** "/" e o HTML, o manifest do PWA, a entrada com os seus imports e css (em recursão) e os assets. */
-function montarShell(manifest: Manifest, assetsDoShell: readonly string[]): string[] {
+/** "/" e o HTML, o manifest do PWA, as entradas com os seus imports e css (em recursão) e os assets. */
+function montarShell(manifest: Manifest, entradas: readonly string[], assetsDoShell: readonly string[]): string[] {
   const shell = new Set(["/", "/index.html", "/manifest.webmanifest"]);
   const visitados = new Set<string>();
   const visitar = (chave: string): void => {
@@ -115,7 +119,7 @@ function montarShell(manifest: Manifest, assetsDoShell: readonly string[]): stri
       shell.add(`/${css}`);
     }
   };
-  visitar(ENTRADA_DO_APP);
+  entradas.forEach(visitar);
   for (const asset of assetsDoShell) {
     shell.add(asset);
   }

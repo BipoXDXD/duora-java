@@ -11,7 +11,7 @@ import {
   TELA,
 } from "./estilos";
 import { Rodape } from "./Rodape";
-import { ENTRADA, ENVIANDO } from "./textos";
+import { ENTRADA, COMUNS } from "./textos";
 
 interface PropsEntrada {
   /** A URL trouxe #convite=: a ação vira "Entrar no terraço". */
@@ -118,7 +118,7 @@ export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnv
           </p>
         </div>
         <button type="submit" className={BOTAO_PRIMARIO} id="entrar" aria-disabled={enviando ? true : undefined}>
-          {enviando ? ENVIANDO : acao}
+          {enviando ? COMUNS.enviando : acao}
         </button>
         {troca && (
           <button

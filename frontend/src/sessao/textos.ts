@@ -1,11 +1,9 @@
 // Avisos e instruções da sessão do terraço. `peca` e `lugar` vêm do cenário: a peça já com o artigo
 // ("a manta", "the blanket"), e `local` é o "No terraço" dele em minúscula.
 
-import { emIdioma } from "../idioma/idioma";
-
-/** O que mudou na sala e a instrução da vez. */
-export const NOVIDADE = emIdioma({
-  pt: {
+export const sessao = {
+  /** O que mudou na sala e a instrução da vez. */
+  NOVIDADE: {
     tochasAcesas: "As tochas acenderam.",
     lanternasAcesas: "As lanternas acenderam.",
     entrou: (parceiro: string, local: string): string => `${parceiro} entrou ${local}.`,
@@ -15,29 +13,15 @@ export const NOVIDADE = emIdioma({
     confirmou: (parceiro: string): string => `${parceiro} confirmou esta composição.`,
     manteveANoite: (parceiro: string): string => `${parceiro} prefere manter esta noite.`,
     cancelouOPedido: (parceiro: string): string => `${parceiro} cancelou o pedido.`,
+    /** O mesmo texto para quem confirmou por último e para quem soube pelo polling. */
     noiteRevelada: "Vocês confirmaram. Olhem o céu.",
     sugeriu: (parceiro: string, peca: string, lugar: string): string => `${parceiro} sugeriu mover ${peca}: ${lugar}.`,
     voceSugeriu: (parceiro: string, peca: string, lugar: string): string =>
       `Você sugeriu que ${parceiro} mova ${peca}: ${lugar}.`,
   },
-  en: {
-    tochasAcesas: "The torches are lit.",
-    lanternasAcesas: "The lanterns are lit.",
-    entrou: (parceiro, local) => `${parceiro} joined you ${local}.`,
-    escolhamAsPrimeiras: "Choose your first items.",
-    aceitou: (parceiro) => `${parceiro} agreed. Back to setting up.`,
-    confirmacaoDesfeita: "The scene changed, so your confirmation was undone. Confirm again whenever you're ready.",
-    confirmou: (parceiro) => `${parceiro} confirmed this scene.`,
-    manteveANoite: (parceiro) => `${parceiro} would rather keep tonight as it is.`,
-    cancelouOPedido: (parceiro) => `${parceiro} canceled the request.`,
-    noiteRevelada: "You both confirmed. Look up at the sky.",
-    sugeriu: (parceiro, peca, lugar) => `${parceiro} suggested moving ${peca}: ${lugar}.`,
-    voceSugeriu: (parceiro, peca, lugar) => `You suggested that ${parceiro} move ${peca}: ${lugar}.`,
-  },
-});
 
-export const INSTRUCAO = emIdioma({
-  pt: {
+  INSTRUCAO: {
+    /** O fim da instrução com teclado à mão: o Esc desfaz a escolha. */
     escCancela: " Esc cancela.",
     enviando: "Enviando…",
     olhemParaCima: "Olhem para cima.",
@@ -50,21 +34,8 @@ export const INSTRUCAO = emIdioma({
     escolhaAPrimeira: (local: string): string => `Escolha uma das suas peças e depois um lugar ${local}.`,
     escolhaASegunda: "Escolha sua segunda peça ou reorganize as que já colocou.",
   },
-  en: {
-    escCancela: " Press Esc to cancel.",
-    enviando: "Sending…",
-    olhemParaCima: "Look up.",
-    ondeFicariaMelhor: (_peca, nomeDaPeca, parceiro) => `Choose a better spot for ${parceiro}'s ${nomeDaPeca}.`,
-    ondeFica: (peca, zona) => `Choose where ${peca} goes: ${zona}.`,
-    esperandoConfirmar: (parceiro) => `Waiting for ${parceiro} to confirm the same scene.`,
-    tudoNoLugar: "Everything's in place. Once you both confirm, the sky goes dark.",
-    escolhaAPrimeira: (local) => `Choose one of your items, then a spot ${local}.`,
-    escolhaASegunda: "Choose your second item or rearrange the ones you've placed.",
-  },
-});
 
-export const SESSAO = emIdioma({
-  pt: {
+  SESSAO: {
     /** Abrir de novo o convite do próprio terraço enquanto ele espera a outra pessoa. */
     conviteProprio: "Este é o convite do seu terraço. Mande para a outra pessoa.",
     /** Abrir de novo o convite do próprio terraço depois que a outra pessoa entrou (já foi usado). */
@@ -105,36 +76,8 @@ export const SESSAO = emIdioma({
     encerramentoPedido: "Pedido para encerrar agora enviado.",
     encontroContinua: "Tudo bem, o encontro continua.",
   },
-  en: {
-    conviteProprio: "This is the invite to your own terrace. Send it to the other person.",
-    jaNesteTerraco: "You're already on this terrace.",
-    conviteSemConferir:
-      "We couldn't check this invite in this browser. If it's for another terrace, leave this one and open the link again.",
-    defeito: "Something went wrong while talking to the server. Reload the page.",
-    trocaSemSala: "Your previous terrace ended. You can join with the invite.",
-    semConexao: "Can't reach the server.",
-    novaTentativa: (segundos) => `Trying again in ${String(segundos)} s.`,
-    conexaoDeVolta: "You're back online.",
-    sessaoTerminou: "Your session ended.",
-    entreDeNovo: "Sign in again to continue.",
-    encontroTerminou: "The hangout ended.",
-    semEncontro: "You're not in a hangout yet.",
-    comoComecar: "Meet someone or open an invite to get started.",
-    falhaAoCarregar: "We couldn't load the hangout.",
-    confiraAConexao: "Check your connection and try again.",
-    deVoltaAoTerraco: (parceiro) =>
-      parceiro === null ? "Back on the terrace." : `Back on the terrace with ${parceiro}.`,
-    deVoltaAPraia: (parceiro) => (parceiro === null ? "Back on the beach." : `Back on the beach with ${parceiro}.`),
-    entrouNoTerraco: (parceiro) => `You joined ${parceiro ?? "the other person"}'s terrace.`,
-    entrouNaPraia: (parceiro) => `You joined ${parceiro ?? "the other person"}'s beach hangout.`,
-    lugarBloqueado: (bloqueio) => `This spot is ${bloqueio}. Choose another one.`,
-    pecaDeVolta: (peca) => `You moved ${peca} back to your items.`,
-    confirmacaoDesfeita: "Confirmation undone. Take your time adjusting.",
-    confirmacoesZeradas: "Back to setting up. Both confirmations were cleared.",
-    pedidoEnviado: (espera) => `Request sent. ${espera}`,
-    pedidoCancelado: "Request canceled.",
-    noiteMantida: "Okay, the night stays as it is.",
-    encerramentoPedido: "You asked to end now.",
-    encontroContinua: "Okay, the hangout continues.",
-  },
-});
+};
+
+export type TextosDaSessao = typeof sessao;
+
+export const { NOVIDADE, INSTRUCAO, SESSAO } = sessao;

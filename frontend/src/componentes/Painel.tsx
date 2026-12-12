@@ -18,7 +18,7 @@ import { Falta } from "./Falta";
 import { Inventario } from "./Inventario";
 import { Par } from "./Par";
 import { Resultado } from "./Resultado";
-import { ENVIANDO, PAINEL } from "./textos";
+import { COMUNS, PAINEL } from "./textos";
 
 export interface PropsPainel {
   estado: EstadoDaSessao;
@@ -208,7 +208,7 @@ export function Painel({ refAviso, mostrarCabecalho = true, ...props }: PropsPai
                   void props.acoes.pedirEncerramento();
                 })}
               >
-                {props.estado.enviando === "pedir-encerramento" ? ENVIANDO : PAINEL.pedirParaEncerrar}
+                {props.estado.enviando === "pedir-encerramento" ? COMUNS.enviando : PAINEL.pedirParaEncerrar}
               </button>
             )}
           {mostrarCabecalho && (

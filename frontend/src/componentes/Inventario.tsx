@@ -5,7 +5,7 @@ import { aberturaAtiva, type Visao, type VisaoPeca, type VisaoSinal } from "../d
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_SECUNDARIO, INDISPONIVEL_EM_ALTO_CONTRASTE, SUBTITULO, seDisponivel } from "./estilos";
-import { ENVIANDO, INVENTARIO } from "./textos";
+import { COMUNS, INVENTARIO } from "./textos";
 
 interface PropsInventario {
   visao: Visao;
@@ -162,7 +162,7 @@ export function Inventario({ visao, selecionada, enviando, acoes }: PropsInventa
         aria-disabled={enviando !== null ? true : undefined}
         onClick={seDisponivel(enviando !== null, () => void acoes.retirar())}
       >
-        {enviando === "retirar" ? ENVIANDO : c.textos.retirar}
+        {enviando === "retirar" ? COMUNS.enviando : c.textos.retirar}
       </button>
     </section>
   );

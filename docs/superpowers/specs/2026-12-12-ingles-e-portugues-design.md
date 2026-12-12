@@ -35,7 +35,7 @@ Trocar de idioma recarrega a página. Por isso o seletor não aparece na fila ne
 - `<html lang>` acompanha o idioma. Datas usam `Intl` com o idioma da página.
 - O detector da prova de vida (Amplify) e o Turnstile recebem o mesmo idioma.
 - Cenários: `cenario.json` continua em português, e cada cenário ganha `textos.en.json` só com os textos. Um teste garante as mesmas chaves. As frases são escritas inteiras em cada idioma, sem montar artigo + nome em inglês.
-- O teto do JavaScript inicial continua em 100 KB. Se os dois idiomas não couberem, o catálogo inicial em inglês vira um chunk próprio.
+- O teto do JavaScript inicial continua em 100 KB. Se os dois idiomas não couberem, o catálogo inicial em inglês vira um chunk próprio. Foi o caso: o `main.tsx` espera `idioma/inicial.ts` aplicar esse chunk antes de montar a página, e o leitor do cenário também saiu do JS inicial.
 
 ## Servidor
 

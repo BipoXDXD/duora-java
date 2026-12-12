@@ -7,7 +7,6 @@ import type { Visao } from "./visao";
 const importar = async () => ({
   ...(await import("./ajuste")),
   ...(await import("./apelido")),
-  ...(await import("./artigos")),
   ...(await import("./mensagens")),
   ...(await import("../teste/cenariosEmIngles")),
 });
@@ -112,7 +111,6 @@ describe.each(CENARIOS)("%s em inglês", (id, pecas, local, itensDaAbertura) => 
       const { artigo } = c.peca(peca);
       expect(artigo).toMatch(/^the [a-z ]+$/);
       expect(m.textoPecasDoParceiro(c, com(peca, "L1"), com(peca, null))).toBe(`Bruno took ${artigo} back.`);
-      expect(m.porArtigo(artigo)).toBe(`for ${artigo}`);
       for (const lugar of LUGARES) {
         const outro = lugar === "L1" ? "R2" : "L1";
         const { nome } = c.lugar(lugar);

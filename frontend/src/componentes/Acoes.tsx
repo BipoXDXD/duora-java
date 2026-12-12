@@ -4,7 +4,7 @@ import { aberturaAtiva, type Visao } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_PRIMARIO, BOTAO_TEXTO, seDisponivel } from "./estilos";
-import { ACOES, ENVIANDO } from "./textos";
+import { ACOES, COMUNS } from "./textos";
 
 interface PropsAcoes {
   visao: Visao;
@@ -26,7 +26,7 @@ export function Acoes({ visao, enviando, somLigado, acoes, aoAlternarSom }: Prop
   const indisponivel = enviando !== null || (!visao.confirmacao.podeConfirmar && !voceConfirmou);
   let textoPronto = voceConfirmou ? ACOES.voltarAAjustar : c.textos.pronto;
   if (enviando === "pronto") {
-    textoPronto = ENVIANDO;
+    textoPronto = COMUNS.enviando;
   }
 
   return (

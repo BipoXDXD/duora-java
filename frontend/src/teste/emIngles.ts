@@ -37,11 +37,17 @@ export function textosDe(catalogo: unknown): string[] {
   return typeof catalogo === "object" && catalogo !== null ? Object.values(catalogo).flatMap(textosDe) : [];
 }
 
-/** Importa com a página em inglês. Os módulos são novos: compare só com o que vier desta importação. */
+/**
+ * Importa com a página em inglês, na ordem do main.tsx: os módulos primeiro, o inglês do JS inicial depois.
+ * Os módulos são novos: compare só com o que vier desta importação.
+ */
 export async function importarEmIngles<T>(importar: () => Promise<T>): Promise<T> {
   document.cookie = `${COOKIE}=en; path=/`;
   vi.resetModules();
-  return importar();
+  const modulo = await importar();
+  const { aplicarIdioma } = await import("../idioma/inicial");
+  await aplicarIdioma();
+  return modulo;
 }
 
 afterEach(() => {

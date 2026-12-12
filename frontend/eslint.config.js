@@ -58,10 +58,17 @@ const TEXTO_SOLTO = [
   `TemplateElement[value.raw=/[À-ÿ]/]${FORA_DO_CATALOGO}`,
   "JSXAttribute[name.name=/^(aria-label|aria-description|alt|title|placeholder|label)$/] > Literal[value=/\\p{L}{2,}/u]",
 ].map((selector) => ({ selector, message: MENSAGEM_DO_IDIOMA }));
+/**
+ * O inglês do JS inicial é aplicado depois que os módulos carregam (src/idioma/inicial.ts): texto lido fora de
+ * uma função ficaria em português.
+ */
+const TEXTO_CEDO_DEMAIS = {
+  selector:
+    ":matches(Program > VariableDeclaration, Program > ExportNamedDeclaration > VariableDeclaration) MemberExpression[object.name=/^(ACOES|APELIDO|CENA|COMUNS|CONVITE|DESPEDIDA|ENCERRADO|ENCONTRO|ENTRADA|ERRO_DE_CENARIO|ERROS|FALTA|INSTRUCAO|INVENTARIO|LINK_DA_CONTA|NOVIDADE|PAINEL|PAR|RESULTADO|RODAPE|SESSAO|TEXTOS|TOPO)$/]:not(:function *)",
+  message: "Leia o texto dentro de uma função: no topo do módulo ele ainda está em português.",
+};
 /** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
-const PENDENTES = [
-  "src/sw/**",
-];
+const PENDENTES = ["src/sw/**"];
 
 export default defineConfig([
   // O frontend-maven-plugin instala o Node em node/; nada ali é código do projeto.
@@ -144,6 +151,16 @@ export default defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/admin/**", "src/teste/**", "**/*.test.{ts,tsx}", ...PENDENTES],
     rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO] },
+  },
+  {
+    files: ["src/*.{ts,tsx}", "src/{cena,cenario,componentes,dominio,encontro,sessao}/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO, TEXTO_CEDO_DEMAIS] },
+  },
+  {
+    // Os catálogos do JS inicial têm um arquivo por idioma; o tipo cobra o inglês em textos.en.ts.
+    files: ["src/{cena,componentes,dominio,encontro,sessao}/textos.ts"],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     files: ["**/*.js"],

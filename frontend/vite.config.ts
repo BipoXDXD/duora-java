@@ -14,6 +14,7 @@ export default defineConfig(({ command }) => ({
     // Gera o sw.js do manifest do Vite e apaga .vite/ (docs/adr/0005-pwa-cache-por-impressao.md).
     pluginServiceWorker({
       raizEstatica: RAIZ_ESTATICA,
+      entradasDoShell: ["src/idioma/inicial.en.ts", "src/cenario/ler.ts"],
       assetsDoShell: [
         "/assets/fonts/atkinson-next-400.woff2",
         "/assets/fonts/atkinson-next-600.woff2",

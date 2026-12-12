@@ -1,8 +1,6 @@
-import { emIdioma } from "../idioma/idioma";
-
 /** O que a cena mostra e lê em voz alta; `artigo` é o nome da peça com artigo. */
-export const CENA = emIdioma({
-  pt: {
+export const cena = {
+  CENA: {
     voce: "Você",
     voceColocou: "Você colocou",
     sugeridoMover: "Sugerido mover",
@@ -17,19 +15,8 @@ export const CENA = emIdioma({
     ocupadoPor: (dono: string) => `ocupado por ${dono}`,
     lugarOcupado: (bloqueio: string) => `Este lugar está ${bloqueio}`,
   },
-  en: {
-    voce: "You",
-    voceColocou: "You placed it",
-    sugeridoMover: "Move suggested",
-    ativeParaSugerir: "Activate to suggest moving it",
-    mudouAgora: "Just changed",
-    mudou: "Changed",
-    pecaNoLugar: (peca: string, dono: string, lugar: string) => `${dono}'s ${peca.toLowerCase()}, ${lugar}`,
-    queTalAqui: "How about here?",
-    sugerir: (artigo: string, lugar: string) => `How about here? Suggest moving ${artigo} to the ${lugar}`,
-    colocar: (artigo: string, lugar: string) => `Place ${artigo} at the ${lugar}`,
-    outraPessoa: "someone else",
-    ocupadoPor: (dono: string) => `taken by ${dono}`,
-    lugarOcupado: (bloqueio: string) => `This spot is ${bloqueio}`,
-  },
-});
+};
+
+export type TextosDaCena = typeof cena;
+
+export const { CENA } = cena;

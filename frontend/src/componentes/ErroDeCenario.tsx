@@ -27,7 +27,7 @@ export function ErroDeCenario() {
       </section>
       <main className={CLASSES_DO_PAINEL}>
         <p role="alert" className="m-0 text-[1.25rem] leading-[1.35] max-w-[32ch] celular:text-[1.125rem]">
-          {ERRO_DE_CENARIO}
+          {ERRO_DE_CENARIO.naoCarregou}
         </p>
       </main>
     </Moldura>

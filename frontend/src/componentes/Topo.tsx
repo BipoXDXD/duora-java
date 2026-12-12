@@ -8,7 +8,7 @@ import {
   seDisponivel,
 } from "./estilos";
 import { LinkDaConta } from "./LinkDaConta";
-import { ENVIANDO, TOPO } from "./textos";
+import { COMUNS, TOPO } from "./textos";
 
 interface PropsTopo {
   /** O Sair só existe no convite e na montagem; fora deles, o lugar dele é do link da conta. */
@@ -109,7 +109,7 @@ export function Topo({
             aria-disabled={indisponivel}
             onClick={seDisponivel(enviandoSaida, aoEncerrar)}
           >
-            {enviandoSaida ? ENVIANDO : acao}
+            {enviandoSaida ? COMUNS.enviando : acao}
           </button>
         </div>
       </div>

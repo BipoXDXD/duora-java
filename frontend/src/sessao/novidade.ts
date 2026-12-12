@@ -44,7 +44,7 @@ export function novidade(c: CenarioFront, anterior: Visao, visao: Visao, propria
     return aberturaAtiva(visao) ? entrou : `${entrou} ${NOVIDADE.escolhamAsPrimeiras}`;
   }
   if (anterior.fase === "MONTANDO" && visao.fase === "REVELADO") {
-    return TEXTO_NOITE_REVELADA;
+    return NOVIDADE.noiteRevelada;
   }
   // Só o aceite volta à montagem; vindo do polling, quem aceitou foi o parceiro.
   if (anterior.fase === "REVELADO" && visao.fase === "MONTANDO") {
@@ -76,9 +76,6 @@ function textoAjusteDoParceiro(anterior: Visao, visao: Visao, parceiro: string):
   }
 }
 
-/** A noite se revela: o mesmo texto para quem confirmou por último e para quem soube pelo polling. */
-export const TEXTO_NOITE_REVELADA = NOVIDADE.noiteRevelada;
-
 /** O aviso de quem recebe uma sugestão do parceiro. */
 export function textoSinalRecebido(c: CenarioFront, visao: Visao, sinal: VisaoSinal): string {
   return NOVIDADE.sugeriu(nomeDoParceiro(visao), c.peca(sinal.peca).artigo, c.lugar(sinal.lugar).nome);
@@ -88,9 +85,6 @@ export function textoSinalRecebido(c: CenarioFront, visao: Visao, sinal: VisaoSi
 export function textoSinalEnviado(c: CenarioFront, visao: Visao, peca: string, lugar: string): string {
   return NOVIDADE.voceSugeriu(nomeDoParceiroNoMeio(visao), c.peca(peca).artigo, c.lugar(lugar).nome);
 }
-
-/** O fim da instrução de escolher um lugar com teclado à mão: o Esc desfaz a escolha. */
-export const SUFIXO_ESC_CANCELA = INSTRUCAO.escCancela;
 
 /** O que a tela tem em mãos além da visão: a escolha em curso e a ação em envio. */
 export interface EscolhaDaVez {
@@ -106,7 +100,7 @@ export interface EscolhaDaVez {
 export function instrucao(
   c: CenarioFront,
   visao: Visao,
-  { selecionada, enviando, sugerindo = null, sufixoCancelar = SUFIXO_ESC_CANCELA }: EscolhaDaVez,
+  { selecionada, enviando, sugerindo = null, sufixoCancelar = INSTRUCAO.escCancela }: EscolhaDaVez,
 ): string {
   // A abertura é sem palavras: a lanterna na cena é o único convite, também durante o toque.
   if (aberturaAtiva(visao)) {
