@@ -53,7 +53,6 @@ const TEXTO_SOLTO = [
 /** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
 const PENDENTES = [
   "src/api/**",
-  "src/cena/**",
   "src/componentes/**",
   "src/conexao/**",
   "src/conta/**",
