@@ -1,8 +1,7 @@
 import type { ReactElement } from "react";
 import type { ConexaoResumo } from "../api/conexoes";
 import { DICA } from "../componentes/estilos";
-
-const CONTINUACAO = "Quer continuar? Se não quiser, tudo bem: você pode desfazer a conexão.";
+import { LEMBRETE } from "./textos";
 
 /** O backend decide a pendência. O instante serve apenas para apresentar o tempo decorrido. */
 export function LembreteGentil({
@@ -17,13 +16,13 @@ export function LembreteGentil({
   agora: number;
 }): ReactElement | null {
   if (lembrete === null) return null;
-  let texto = "Vocês se conectaram. Que tal dizer oi?";
+  let texto = LEMBRETE.primeiraMensagem;
   if (lembrete === "SUA_VEZ") {
-    texto = CONTINUACAO;
+    texto = LEMBRETE.continuacao;
     const em = ultimaMensagemEm === undefined || ultimaMensagemEm === null ? NaN : Date.parse(ultimaMensagemEm);
     if (apelido !== undefined && apelido.trim() !== "" && Number.isFinite(em) && em <= agora) {
       const dias = Math.floor((agora - em) / 86_400_000);
-      texto = `${apelido} respondeu há ${String(dias)} ${dias === 1 ? "dia" : "dias"}. ${CONTINUACAO}`;
+      texto = `${LEMBRETE.respondeu(apelido, dias)} ${LEMBRETE.continuacao}`;
     }
   }
   return <p className={`${DICA} mt-(--e-5)`}>{texto}</p>;

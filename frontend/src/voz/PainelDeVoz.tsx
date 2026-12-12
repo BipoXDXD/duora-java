@@ -4,13 +4,8 @@ import type { Canal } from "../eventos/canal";
 import { AvisoDoClipe } from "./clipe/AvisoDoClipe";
 import { EstadoDaVoz } from "./EstadoDaVoz";
 import type { ContextoDeVoz } from "./tipos";
-import {
-  type EstadoChamadaDeVoz,
-  TEXTO_MIC_DESLIGADO,
-  TEXTO_VOZ_INDISPONIVEL,
-  TEXTO_VOZ_VOLTOU,
-  useChamadaDeVoz,
-} from "./useChamadaDeVoz";
+import { type EstadoChamadaDeVoz, useChamadaDeVoz } from "./useChamadaDeVoz";
+import { VOZ } from "./textos";
 
 export interface PropsPainelDeVoz {
   contexto: ContextoDeVoz;
@@ -31,14 +26,14 @@ function PainelDeVozComEstado({
   const { visao, situacao, fim } = voz;
   const participando = visao !== null && visao.estado === "ATIVA" && visao.participacao === "PROPRIA";
   const semVoz = situacao === "indisponivel" || situacao === "falhou";
-  const voltou = voz.aviso === TEXTO_VOZ_VOLTOU;
+  const voltou = voz.aviso === VOZ.voltou;
   const microfoneInativo = situacao !== "conectada" && !voz.meuMicrofoneLigado;
 
   if (!voz.suportada) {
     return (
-      <section aria-label="Voz" className="rounded-(--raio) border border-ceu-600/60 bg-noite-900 p-(--e-3)">
+      <section aria-label={VOZ.nome} className="rounded-(--raio) border border-ceu-600/60 bg-noite-900 p-(--e-3)">
         <p role="status" className={DICA}>
-          {TEXTO_VOZ_INDISPONIVEL}
+          {VOZ.semSuporte}
         </p>
       </section>
     );
@@ -46,7 +41,7 @@ function PainelDeVozComEstado({
 
   return (
     <section
-      aria-label="Voz"
+      aria-label={VOZ.nome}
       className="grid gap-(--e-3) rounded-(--raio) border border-ceu-600/60 bg-noite-900 p-(--e-3)"
     >
       {(situacao !== null || fim !== null) && (
@@ -65,7 +60,7 @@ function PainelDeVozComEstado({
                 if (!voz.ocupado) void voz.tentarDeNovo();
               }}
             >
-              Tentar de novo
+              {VOZ.tentarDeNovo}
             </button>
           )}
         </div>
@@ -81,7 +76,7 @@ function PainelDeVozComEstado({
               if (!voz.ocupado) void voz.iniciar();
             }}
           >
-            {contexto.tipo === "CONEXAO" ? "Ligar por voz" : "Entrar na voz"}
+            {contexto.tipo === "CONEXAO" ? VOZ.ligar : VOZ.entrar}
           </button>
         </div>
       )}
@@ -89,7 +84,7 @@ function PainelDeVozComEstado({
       {visao !== null && visao.estado === "TOCANDO" && (
         <div className="flex flex-wrap items-center gap-(--e-3)">
           <p role="status" className={DICA}>
-            {visao.educado ? `Chamada de voz de ${apelidoDoOutro}.` : `Chamando ${apelidoDoOutro}…`}
+            {visao.educado ? VOZ.chamadaDe(apelidoDoOutro) : VOZ.chamando(apelidoDoOutro)}
           </p>
           {visao.educado && (
             <button
@@ -100,7 +95,7 @@ function PainelDeVozComEstado({
                 if (!voz.ocupado) void voz.aceitar();
               }}
             >
-              Aceitar
+              {VOZ.aceitar}
             </button>
           )}
           <button
@@ -113,7 +108,7 @@ function PainelDeVozComEstado({
               }
             }}
           >
-            {visao.educado ? "Recusar" : "Cancelar"}
+            {visao.educado ? VOZ.recusar : VOZ.cancelar}
           </button>
         </div>
       )}
@@ -121,7 +116,7 @@ function PainelDeVozComEstado({
       {visao !== null && visao.estado === "ATIVA" && visao.participacao === "OUTRO_APARELHO" && (
         <div className="flex flex-wrap items-center gap-(--e-3)">
           <p role="status" className={DICA}>
-            A voz está ativa em outro aparelho ou aba.
+            {VOZ.outroAparelho}
           </p>
           <button
             type="button"
@@ -131,7 +126,7 @@ function PainelDeVozComEstado({
               if (!voz.ocupado) void voz.retomarAqui();
             }}
           >
-            Retomar aqui
+            {VOZ.retomarAqui}
           </button>
         </div>
       )}
@@ -149,7 +144,7 @@ function PainelDeVozComEstado({
                 void (voz.meuMicrofoneLigado ? voz.desligarMicrofone() : voz.ligarMicrofone());
               }}
             >
-              {voz.meuMicrofoneLigado ? "Desligar microfone" : "Ligar microfone"}
+              {voz.meuMicrofoneLigado ? VOZ.desligarMicrofone : VOZ.ligarMicrofone}
             </button>
 
             <button
@@ -158,7 +153,7 @@ function PainelDeVozComEstado({
               aria-pressed={voz.outroSilenciado}
               onClick={voz.alternarSilenciarOutro}
             >
-              {voz.outroSilenciado ? `Ouvir ${apelidoDoOutro}` : `Silenciar ${apelidoDoOutro}`}
+              {voz.outroSilenciado ? VOZ.ouvir(apelidoDoOutro) : VOZ.silenciar(apelidoDoOutro)}
             </button>
 
             {(voz.reproducaoBloqueada || voz.audioSuspenso) && (
@@ -169,7 +164,7 @@ function PainelDeVozComEstado({
                   void voz.ouvirAudio();
                 }}
               >
-                Ouvir áudio
+                {VOZ.ouvirAudio}
               </button>
             )}
 
@@ -180,11 +175,11 @@ function PainelDeVozComEstado({
                 void voz.encerrar();
               }}
             >
-              Encerrar
+              {VOZ.encerrar}
             </button>
           </div>
 
-          <p className={DICA}>{voz.meuMicrofoneLigado ? "Seu microfone está ligado." : TEXTO_MIC_DESLIGADO}</p>
+          <p className={DICA}>{voz.meuMicrofoneLigado ? VOZ.microfoneLigado : VOZ.microfoneDesligado}</p>
         </>
       )}
 

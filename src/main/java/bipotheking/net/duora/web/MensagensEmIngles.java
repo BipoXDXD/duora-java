@@ -1,5 +1,6 @@
 package bipotheking.net.duora.web;
 
+import bipotheking.net.duora.nucleo.Idioma;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * quem ocupou o lugar; a tradução começa com o mesmo {@code {}}.
  */
 @Component
-class MensagensEmIngles {
+public class MensagensEmIngles {
 
   static final String ARQUIVO = "idioma/mensagens.en.json";
   private static final String NOME = "{}";
@@ -33,6 +34,17 @@ class MensagensEmIngles {
     } catch (IOException erro) {
       throw new UncheckedIOException("Não foi possível ler " + ARQUIVO, erro);
     }
+  }
+
+  /**
+   * A frase fixa no idioma pedido, para o que sai fora de uma resposta de erro. Sem tradução, sai
+   * em português.
+   */
+  public String no(Idioma idioma, String portugues) {
+    return switch (idioma) {
+      case PT -> portugues;
+      case EN -> de(portugues).orElse(portugues);
+    };
   }
 
   Optional<String> de(String portugues) {

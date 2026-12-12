@@ -18,6 +18,7 @@ import { Falta } from "./Falta";
 import { Inventario } from "./Inventario";
 import { Par } from "./Par";
 import { Resultado } from "./Resultado";
+import { COMUNS, PAINEL } from "./textos";
 
 export interface PropsPainel {
   estado: EstadoDaSessao;
@@ -64,13 +65,11 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
   const { estado, acoes, telaCheia = SEM_TELA_CHEIA } = props;
   switch (estado.tela) {
     case "carregando":
-      return { visaoDoPar: null, instrucao: "Procurando seu terraço…", conteudo: null };
+      return { visaoDoPar: null, instrucao: PAINEL.procurando, conteudo: null };
     case "entrada":
       return {
         visaoDoPar: null,
-        instrucao: estado.comConvite
-          ? "Você recebeu um convite para montar um terraço a dois. Escolha seu apelido."
-          : "Monte um terraço a dois antes de a noite cair. Comece pelo seu apelido.",
+        instrucao: estado.comConvite ? PAINEL.comConvite : PAINEL.semConvite,
         conteudo: (
           <Entrada
             comConvite={estado.comConvite}
@@ -88,8 +87,7 @@ function telaDaVez(props: Omit<PropsPainel, "refAviso">): TelaDoPainel {
       const encontroId = estado.visao.encontroId ?? null;
       return {
         visaoDoPar: estado.visao,
-        instrucao:
-          "Mande o convite para a outra pessoa. O terraço abre sozinho quando ela entrar; deixe esta janela aberta.",
+        instrucao: PAINEL.mandeOConvite,
         conteudo: (
           <Convite
             link={linkDoConvite(estado.visao.convite, encontroId)}
@@ -155,7 +153,7 @@ export function Painel({ refAviso, mostrarCabecalho = true, ...props }: PropsPai
   return (
     <main
       className={`${CLASSES_DO_PAINEL} overflow-y-auto celular:overflow-visible celular-deitado:overflow-y-auto`}
-      aria-label={c.id === "praia" ? "Painel da praia" : "Painel do terraço"}
+      aria-label={c.id === "praia" ? PAINEL.daPraia : PAINEL.doTerraco}
     >
       {/* O status logo abaixo dos nomes: o que o outro fez aparece onde se olha para saber dele. */}
       <div className="par-e-aviso grid gap-(--e-2) celular:order-0 celular-deitado:order-0">
@@ -210,7 +208,7 @@ export function Painel({ refAviso, mostrarCabecalho = true, ...props }: PropsPai
                   void props.acoes.pedirEncerramento();
                 })}
               >
-                {props.estado.enviando === "pedir-encerramento" ? "Enviando…" : "Pedir para encerrar"}
+                {props.estado.enviando === "pedir-encerramento" ? COMUNS.enviando : PAINEL.pedirParaEncerrar}
               </button>
             )}
           {mostrarCabecalho && (

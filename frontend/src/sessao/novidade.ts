@@ -10,6 +10,7 @@ import {
   textoPecasDoParceiro,
 } from "../dominio/mensagens";
 import { aberturaAtiva, lanternasAcenderam, sinalRecebido, type Visao, type VisaoSinal } from "../dominio/visao";
+import { INSTRUCAO, NOVIDADE } from "./textos";
 import type { Acao } from "./tipos";
 
 /**
@@ -27,7 +28,7 @@ export function novidade(c: CenarioFront, anterior: Visao, visao: Visao, propria
       anterior.sinal.lugar !== sinal.lugar);
   // Vale também para quem deu o segundo toque: a resposta da própria ação traz as peças acesas.
   if (lanternasAcenderam(anterior, visao)) {
-    return c.id === "praia" ? "As tochas acenderam." : "As lanternas acenderam.";
+    return c.id === "praia" ? NOVIDADE.tochasAcesas : NOVIDADE.lanternasAcesas;
   }
   if (sinalNovo) {
     return textoSinalRecebido(c, visao, sinal);
@@ -39,24 +40,22 @@ export function novidade(c: CenarioFront, anterior: Visao, visao: Visao, propria
   }
   if (!anterior.parceiro && visao.parceiro) {
     // Na abertura, o painel ainda não mostra as peças: o convite vem da abertura, sem palavras.
-    const local = localNoTexto(c);
-    return aberturaAtiva(visao)
-      ? `${parceiro} entrou ${local}.`
-      : `${parceiro} entrou ${local}. Escolham as primeiras peças.`;
+    const entrou = NOVIDADE.entrou(parceiro, localNoTexto(c));
+    return aberturaAtiva(visao) ? entrou : `${entrou} ${NOVIDADE.escolhamAsPrimeiras}`;
   }
   if (anterior.fase === "MONTANDO" && visao.fase === "REVELADO") {
-    return TEXTO_NOITE_REVELADA;
+    return NOVIDADE.noiteRevelada;
   }
   // Só o aceite volta à montagem; vindo do polling, quem aceitou foi o parceiro.
   if (anterior.fase === "REVELADO" && visao.fase === "MONTANDO") {
-    return `${parceiro} aceitou. De volta à montagem.`;
+    return NOVIDADE.aceitou(parceiro);
   }
   // O ajuste não esconde a conexão do parceiro que mudou no mesmo polling.
   const frases = [textoAjusteDoParceiro(anterior, visao, parceiro), pecas, textoConexaoDoParceiro(anterior, visao)];
   if (anterior.prontos.voce && !visao.prontos.voce) {
-    frases.push("A composição mudou e sua confirmação foi desfeita. Confirme de novo quando quiser.");
+    frases.push(NOVIDADE.confirmacaoDesfeita);
   } else if (!anterior.prontos.parceiro && visao.prontos.parceiro) {
-    frases.push(`${parceiro} confirmou esta composição.`);
+    frases.push(NOVIDADE.confirmou(parceiro));
   }
   return frases.filter(Boolean).join(" ") || null;
 }
@@ -69,29 +68,23 @@ function textoAjusteDoParceiro(anterior: Visao, visao: Visao, parceiro: string):
   }
   switch (ajusteAntes) {
     case "meu":
-      return `${parceiro} prefere manter esta noite.`;
+      return NOVIDADE.manteveANoite(parceiro);
     case "do-outro":
-      return `${parceiro} cancelou o pedido.`;
+      return NOVIDADE.cancelouOPedido(parceiro);
     case "nenhum":
       return textoDoPedido(visao);
   }
 }
 
-/** A noite se revela: o mesmo texto para quem confirmou por último e para quem soube pelo polling. */
-export const TEXTO_NOITE_REVELADA = "Vocês confirmaram. Olhem o céu.";
-
 /** O aviso de quem recebe uma sugestão do parceiro. */
 export function textoSinalRecebido(c: CenarioFront, visao: Visao, sinal: VisaoSinal): string {
-  return `${nomeDoParceiro(visao)} sugeriu mover ${c.peca(sinal.peca).artigo}: ${c.lugar(sinal.lugar).nome}.`;
+  return NOVIDADE.sugeriu(nomeDoParceiro(visao), c.peca(sinal.peca).artigo, c.lugar(sinal.lugar).nome);
 }
 
 /** O aviso de quem sugeriu, depois que o servidor aceitou o sinal. */
 export function textoSinalEnviado(c: CenarioFront, visao: Visao, peca: string, lugar: string): string {
-  return `Você sugeriu que ${nomeDoParceiroNoMeio(visao)} mova ${c.peca(peca).artigo}: ${c.lugar(lugar).nome}.`;
+  return NOVIDADE.voceSugeriu(nomeDoParceiroNoMeio(visao), c.peca(peca).artigo, c.lugar(lugar).nome);
 }
-
-/** O fim da instrução de escolher um lugar com teclado à mão: o Esc desfaz a escolha. */
-export const SUFIXO_ESC_CANCELA = " Esc cancela.";
 
 /** O que a tela tem em mãos além da visão: a escolha em curso e a ação em envio. */
 export interface EscolhaDaVez {
@@ -107,34 +100,36 @@ export interface EscolhaDaVez {
 export function instrucao(
   c: CenarioFront,
   visao: Visao,
-  { selecionada, enviando, sugerindo = null, sufixoCancelar = SUFIXO_ESC_CANCELA }: EscolhaDaVez,
+  { selecionada, enviando, sugerindo = null, sufixoCancelar = INSTRUCAO.escCancela }: EscolhaDaVez,
 ): string {
   // A abertura é sem palavras: a lanterna na cena é o único convite, também durante o toque.
   if (aberturaAtiva(visao)) {
     return "";
   }
   if (enviando) {
-    return "Enviando…";
+    return INSTRUCAO.enviando;
   }
   if (visao.fase === "REVELADO") {
-    return "Olhem para cima.";
+    return INSTRUCAO.olhemParaCima;
   }
   if (sugerindo) {
-    return `Escolha onde ${c.peca(sugerindo).artigo} de ${nomeDoParceiroNoMeio(visao)} ficaria melhor.${sufixoCancelar}`;
+    const { artigo, nome } = c.peca(sugerindo);
+    const onde = INSTRUCAO.ondeFicariaMelhor(artigo, nome.toLowerCase(), nomeDoParceiroNoMeio(visao));
+    return `${onde}${sufixoCancelar}`;
   }
   if (selecionada) {
     const { artigo, zona } = c.peca(selecionada);
-    return `Escolha onde ${artigo} fica: ${c.zona(zona).instrucao}.${sufixoCancelar}`;
+    return `${INSTRUCAO.ondeFica(artigo, c.zona(zona).instrucao)}${sufixoCancelar}`;
   }
   if (visao.prontos.voce) {
-    return `Esperando ${nomeDoParceiroNoMeio(visao)} confirmar a mesma composição.`;
+    return INSTRUCAO.esperandoConfirmar(nomeDoParceiroNoMeio(visao));
   }
   if (visao.confirmacao.podeConfirmar) {
-    return "Tudo no lugar. Quando vocês confirmarem, o céu escurece.";
+    return INSTRUCAO.tudoNoLugar;
   }
   const minhas = visao.pecas.filter((p) => p.assento === visao.voce.assento && p.lugar);
   if (minhas.length === 0) {
-    return `Escolha uma das suas peças e depois um lugar ${localNoTexto(c)}.`;
+    return INSTRUCAO.escolhaAPrimeira(localNoTexto(c));
   }
-  return "Escolha sua segunda peça ou reorganize as que já colocou.";
+  return INSTRUCAO.escolhaASegunda;
 }

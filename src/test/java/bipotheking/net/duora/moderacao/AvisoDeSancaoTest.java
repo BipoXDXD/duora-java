@@ -81,6 +81,29 @@ class AvisoDeSancaoTest extends BancoDeTeste {
         .contains("/recurso#t=");
   }
 
+  @Test
+  void contaEmInglesRecebeEmIngles() {
+    ContaDeTeste admin = contas.criar("Mod", NASCIMENTO);
+    ContaDeTeste alvo = contas.criar("Alvo", NASCIMENTO);
+    contas.usarIngles(alvo.id());
+
+    banimentos.banir(alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id());
+    outbox.despacharAgora();
+
+    MensagemDeEmail enviada = emailNoLog.ultimaPara(emailDe(alvo)).orElseThrow();
+    String abertura =
+        "Your Duora account was closed. Reason: Profile photo with content that isn't allowed.";
+    String convite =
+        "If you think this was a mistake, you can appeal once with this link (valid for 30 days):";
+    assertThat(enviada.assunto()).isEqualTo("Duora: your account was closed");
+    assertThat(enviada.texto())
+        .startsWith(abertura + "\n\n" + convite + "\n\nhttp")
+        .contains("/recurso#t=");
+    assertThat(enviada.html())
+        .startsWith("<p>" + abertura + "</p>\n<p>" + convite + "</p>\n<p><a href=\"http")
+        .contains("/recurso#t=");
+  }
+
   private static String emailDe(ContaDeTeste conta) {
     return conta.id().valor() + "@teste.duora.invalid";
   }

@@ -2,6 +2,7 @@ import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useI
 import { bloquear, type ContextoDenuncia } from "../api/moderacao";
 import { ErroHttp } from "../api/http";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, ERRO_DE_CAMPO, seDisponivel } from "../componentes/estilos";
+import { BLOQUEIO } from "./textos";
 
 export interface PropsBloquearDialogo {
   aberto: boolean;
@@ -43,7 +44,7 @@ function ConteudoBloqueio({
       if (e instanceof ErroHttp && e.mensagem) {
         definirErro(e.mensagem);
       } else {
-        definirErro("Não foi possível bloquear agora. Tente de novo.");
+        definirErro(BLOQUEIO.falha);
       }
     } finally {
       definirEnviando(false);
@@ -53,14 +54,14 @@ function ConteudoBloqueio({
   return (
     <>
       <p id={idDoTexto} className="mt-(--e-3) mb-0 text-texto-2 leading-[1.5]">
-        Bloquear {apelido}? Vocês não vão se encontrar de novo.
+        {BLOQUEIO.texto(apelido)}
       </p>
       <p role="alert" aria-live="polite" className={`${ERRO_DE_CAMPO} mt-(--e-2)`}>
         {erro}
       </p>
       <div className="mt-(--e-6) flex flex-wrap justify-end gap-(--e-3)">
         <button ref={cancelarRef} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={aoCancelar}>
-          Cancelar
+          {BLOQUEIO.cancelar}
         </button>
         <button
           type="button"
@@ -70,7 +71,7 @@ function ConteudoBloqueio({
             void confirmar();
           })}
         >
-          {enviando ? "Bloqueando…" : "Confirmar bloqueio"}
+          {enviando ? BLOQUEIO.bloqueando : BLOQUEIO.confirmar}
         </button>
       </div>
     </>
@@ -138,7 +139,7 @@ export function BloquearDialogo({
       ].join(" ")}
     >
       <h2 id={idDoTitulo} className="m-0 font-titulo font-semibold text-[1.5rem] leading-[1.2]">
-        Bloquear {apelido}
+        {BLOQUEIO.titulo(apelido)}
       </h2>
       {aberto && (
         <ConteudoBloqueio

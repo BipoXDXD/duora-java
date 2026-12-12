@@ -40,6 +40,33 @@ const THREE = {
   allowTypeImports: true,
 };
 
+// Texto que a pessoa lê vem de um catálogo `emIdioma({ pt, en })` (src/idioma/idioma.ts). Erro de programação
+// (throw new Error, ou o super de uma classe de erro) e diagnóstico no console não são lidos por ela. O painel de
+// administração fica em português.
+const FORA_DO_CATALOGO = [
+  "CallExpression[callee.name=/^(emIdioma|escolherTextos)$/] *",
+  "NewExpression *",
+  "CallExpression[callee.type='Super'] *",
+  "CallExpression[callee.object.name='console'] *",
+]
+  .map((dentroDe) => `:not(${dentroDe})`)
+  .join("");
+const MENSAGEM_DO_IDIOMA = "Texto só em um catálogo emIdioma({ pt, en }), em português e inglês.";
+const TEXTO_SOLTO = [
+  "JSXText[value=/\\p{L}{2,}/u]",
+  `Literal[value=/[À-ÿ]/]${FORA_DO_CATALOGO}`,
+  `TemplateElement[value.raw=/[À-ÿ]/]${FORA_DO_CATALOGO}`,
+  "JSXAttribute[name.name=/^(aria-label|aria-description|alt|title|placeholder|label)$/] > Literal[value=/\\p{L}{2,}/u]",
+].map((selector) => ({ selector, message: MENSAGEM_DO_IDIOMA }));
+/**
+ * O inglês do JS inicial é aplicado depois que os módulos carregam (src/idioma/inicial.ts): texto lido fora de
+ * uma função ficaria em português.
+ */
+const TEXTO_CEDO_DEMAIS = {
+  selector:
+    ":matches(Program > VariableDeclaration, Program > ExportNamedDeclaration > VariableDeclaration) MemberExpression[object.name=/^(ACOES|APELIDO|CENA|COMUNS|CONVITE|DESPEDIDA|ENCERRADO|ENCONTRO|ENTRADA|ERRO_DE_CENARIO|ERROS|FALTA|INSTRUCAO|INVENTARIO|LINK_DA_CONTA|NOVIDADE|PAINEL|PAR|RESULTADO|RODAPE|SESSAO|TEXTOS|TOPO)$/]:not(:function *)",
+  message: "Leia o texto dentro de uma função: no topo do módulo ele ainda está em português.",
+};
 export default defineConfig([
   // O frontend-maven-plugin instala o Node em node/; nada ali é código do projeto.
   globalIgnores(["node/", "node_modules/", "pnpm-lock.yaml"]),
@@ -116,6 +143,21 @@ export default defineConfig([
     rules: {
       "@typescript-eslint/only-throw-error": ["error", { allow: [{ from: "lib", name: "Response" }] }],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/admin/**", "src/teste/**", "**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO] },
+  },
+  {
+    files: ["src/*.{ts,tsx}", "src/{cena,cenario,componentes,dominio,encontro,sessao}/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO, TEXTO_CEDO_DEMAIS] },
+  },
+  {
+    // Os catálogos do JS inicial têm um arquivo por idioma; o tipo cobra o inglês em textos.en.ts.
+    files: ["src/{cena,componentes,dominio,encontro,sessao}/textos.ts"],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     files: ["**/*.js"],

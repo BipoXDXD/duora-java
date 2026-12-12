@@ -5,6 +5,8 @@ import type { Canal } from "../eventos/canal";
 import { useProximoPasso, useResumoDaConexaoEmCache } from "./useConversa";
 import { LembreteGentil } from "./LembreteGentil";
 import { guardarRecusaDaSugestao, lerRecusaDaSugestao } from "./recusaDaSugestao";
+import { nomePeloCodigo } from "../telas/encontrar/textos";
+import { PROXIMO_PASSO as TEXTOS } from "./textos";
 
 /** A recusa persiste apenas referências e prazo; conteúdo privado permanece no cache da sessão. */
 export function ProximoPassoCartao({
@@ -71,7 +73,7 @@ export function ProximoPassoCartao({
         aoFechar();
       }
     } catch {
-      if (ativa.current) definirErro("Não foi possível enviar o convite. Tente de novo.");
+      if (ativa.current) definirErro(TEXTOS.falha);
     } finally {
       enviando.current = false;
     }
@@ -80,7 +82,7 @@ export function ProximoPassoCartao({
     <>
       {lembrete}
       <div className="mt-(--e-5) grid gap-(--e-3) p-(--e-4) rounded-(--raio) border border-ceu-600">
-        <p className={DICA}>Que tal um segundo encontro no {cenario}?</p>
+        <p className={DICA}>{TEXTOS.sugestao(nomePeloCodigo(cenario))}</p>
         <div className="flex flex-wrap gap-(--e-3)">
           <button
             type="button"
@@ -90,7 +92,7 @@ export function ProximoPassoCartao({
               void enviar();
             }}
           >
-            Convidar
+            {TEXTOS.convidar}
           </button>
           <button
             type="button"
@@ -106,7 +108,7 @@ export function ProximoPassoCartao({
               }
             }}
           >
-            Agora não
+            {TEXTOS.agoraNao}
           </button>
         </div>
         {erro !== null && (

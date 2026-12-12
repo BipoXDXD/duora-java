@@ -7,6 +7,8 @@ import bipotheking.net.duora.conexao.ConsultasDaConexao;
 import bipotheking.net.duora.conexao.PerfilDaConexao;
 import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.SessaoAtiva;
+import bipotheking.net.duora.web.IdiomaDoPedido;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -33,14 +35,17 @@ class ConexoesController {
 
   @GetMapping
   List<ConexaoResumo> listar(
-      @ContaAtual SessaoAtiva sessao, @RequestParam(defaultValue = "false") boolean ocultas) {
-    return consultas.listar(sessao.conta(), ocultas);
+      @ContaAtual SessaoAtiva sessao,
+      @RequestParam(defaultValue = "false") boolean ocultas,
+      HttpServletRequest request) {
+    return consultas.listar(sessao.conta(), ocultas, IdiomaDoPedido.de(request));
   }
 
   @GetMapping("/{id}/perfil")
-  PerfilDaConexao perfil(@ContaAtual SessaoAtiva sessao, @PathVariable String id) {
+  PerfilDaConexao perfil(
+      @ContaAtual SessaoAtiva sessao, @PathVariable String id, HttpServletRequest request) {
     return consultas
-        .perfil(uuid(id), sessao.conta())
+        .perfil(uuid(id), sessao.conta(), IdiomaDoPedido.de(request))
         .orElseThrow(CodigoConexao.CONEXAO_INEXISTENTE::erro);
   }
 

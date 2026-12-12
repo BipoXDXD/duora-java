@@ -11,6 +11,7 @@ import {
   TELA,
 } from "./estilos";
 import { Rodape } from "./Rodape";
+import { ENTRADA, COMUNS } from "./textos";
 
 interface PropsEntrada {
   /** A URL trouxe #convite=: a ação vira "Entrar no terraço". */
@@ -54,7 +55,7 @@ function useErroDoApelido(erro: string, enviando: boolean) {
 export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnviar, aoCorrigir }: PropsEntrada) {
   const refApelido = useRef<HTMLInputElement>(null);
   const [erroMostrado, mostrarErro] = useErroDoApelido(erro, enviando);
-  const acao = comConvite ? "Entrar no terraço" : "Criar terraço";
+  const acao = comConvite ? ENTRADA.entrar : ENTRADA.criar;
 
   function enviar(evento: SubmitEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -85,7 +86,7 @@ export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnv
       <form className={`entrada ${TELA}`} id="entrada" noValidate onSubmit={enviar}>
         <div className={CAMPO}>
           <label className={ROTULO} htmlFor="apelido">
-            Seu apelido
+            {ENTRADA.rotuloDoApelido}
           </label>
           <input
             ref={refApelido}
@@ -105,11 +106,11 @@ export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnv
             onInput={aoDigitar}
           />
           <p className={DICA} id="apelido-dica">
-            De 1 a 20 caracteres. A outra pessoa vê este nome.
+            {ENTRADA.dicaDoApelido}
           </p>
           {troca && (
             <p className="m-0 max-w-[40ch] text-texto-2" id="apelido-troca">
-              Entrar neste convite encerra o terraço atual para as duas pessoas.
+              {ENTRADA.avisoDaTroca}
             </p>
           )}
           <p className={ERRO_DE_CAMPO} id="apelido-erro">
@@ -117,7 +118,7 @@ export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnv
           </p>
         </div>
         <button type="submit" className={BOTAO_PRIMARIO} id="entrar" aria-disabled={enviando ? true : undefined}>
-          {enviando ? "Enviando…" : acao}
+          {enviando ? COMUNS.enviando : acao}
         </button>
         {troca && (
           <button
@@ -131,7 +132,7 @@ export function Entrada({ comConvite, apelido = "", troca, enviando, erro, aoEnv
               }
             }}
           >
-            Continuar no terraço
+            {ENTRADA.continuar}
           </button>
         )}
       </form>

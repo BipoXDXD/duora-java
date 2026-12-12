@@ -3,12 +3,13 @@ import { interpolar } from "../cenario/legenda";
 import type { CenarioFront } from "../cenario/tipos";
 import { aberturaAtiva, type Visao, type VisaoPeca } from "../dominio/visao";
 import { SUBTITULO } from "./estilos";
+import { FALTA } from "./textos";
 
 /** As quatro metas da composição, com o que cada uma diz e se já foi cumprida. */
 export function linhasDaFalta(c: CenarioFront, visao: Visao): [texto: string, feito: boolean][] {
   const ehObrigatoria = (p: VisaoPeca) => c.peca(p.peca).obrigatoria;
   const temSegundaColocada = (lista: VisaoPeca[]) => lista.some((p) => !ehObrigatoria(p) && p.lugar !== null);
-  const nomeParceiro = visao.parceiro?.nome ?? "a outra pessoa";
+  const nomeParceiro = visao.parceiro?.nome ?? null;
   const minhas = visao.pecas.filter((p) => p.assento === visao.voce.assento);
   const dele = visao.pecas.filter((p) => p.assento !== visao.voce.assento);
   const minhaCentral = minhas.find(ehObrigatoria);
@@ -22,11 +23,11 @@ export function linhasDaFalta(c: CenarioFront, visao: Visao): [texto: string, fe
     [naZona(minhaCentral), minhaCentral.lugar !== null],
     [
       // Antes de o parceiro aparecer, a peça central dele vai na mesma zona da minha.
-      `${centralDele ? naZona(centralDele) : naZona(minhaCentral, "Peça central")} (${nomeParceiro})`,
+      FALTA.daPessoa(centralDele ? naZona(centralDele) : naZona(minhaCentral, FALTA.pecaCentral), nomeParceiro),
       Boolean(centralDele?.lugar),
     ],
-    ["Sua segunda peça", temSegundaColocada(minhas)],
-    [`Segunda peça de ${nomeParceiro}`, temSegundaColocada(dele)],
+    [FALTA.suaSegunda, temSegundaColocada(minhas)],
+    [FALTA.segundaDe(nomeParceiro), temSegundaColocada(dele)],
   ];
 }
 
@@ -66,7 +67,7 @@ export function Falta({ visao }: { visao: Visao }) {
       hidden={nadaFalta || aberturaAtiva(visao) || visao.fase === "REVELADO"}
     >
       <h2 id="falta-titulo" className={SUBTITULO}>
-        O que falta
+        {FALTA.titulo}
       </h2>
       <ul id="falta" className="grid gap-(--e-1) m-0 p-0 list-none text-texto-2">
         {linhas.map(([texto, feito], posicao) => (
@@ -74,7 +75,7 @@ export function Falta({ visao }: { visao: Visao }) {
           <li key={posicao} className="flex items-center gap-(--e-2) data-[feito=true]:text-texto-3" data-feito={feito}>
             {feito ? <IconeFeito /> : <IconePendente />}
             {texto}
-            <span className="so-leitor">{feito ? ", pronto" : ", falta"}</span>
+            <span className="so-leitor">{feito ? FALTA.feito : FALTA.pendente}</span>
           </li>
         ))}
       </ul>

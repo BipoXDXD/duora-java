@@ -1,6 +1,7 @@
 package bipotheking.net.duora.perfil;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -12,7 +13,7 @@ public record PerfilPublico(
     ContaId conta,
     String apelido,
     Optional<String> fotoBorradaUrl,
-    Optional<String> pronomes,
+    Optional<TextoPorIdioma> pronomes,
     boolean verificado) {
 
   public PerfilPublico {

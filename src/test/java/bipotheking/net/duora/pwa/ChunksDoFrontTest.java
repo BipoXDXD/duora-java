@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * A divisão do bundle que os testes de navegador supõem: o laço de polling num chunk próprio (a
@@ -69,6 +71,20 @@ class ChunksDoFrontTest {
     assertThat(Estaticos.jsInicial())
         .map(url -> url.substring(1))
         .noneMatch(c -> Estaticos.texto(c).contains("/perfil/localizacao"));
+  }
+
+  /**
+   * O inglês da primeira tela e o leitor do cenário: fora do JS inicial, que tem teto, e no shell,
+   * para a página abrir sem rede.
+   */
+  @ParameterizedTest
+  @CsvSource({"inicial\\.en, Terms of Use", "ler, cena3d"})
+  void partesSobDemandaDaPrimeiraTelaFicamNoShell(String nome, String conteudo) {
+    String chunk = chunkUnico("app/" + nome + "-[^/]+\\.js");
+
+    assertThat(Estaticos.jsInicial()).doesNotContain("/" + chunk);
+    assertThat(Estaticos.shell()).contains("/" + chunk);
+    assertThat(Estaticos.texto(chunk)).contains(conteudo);
   }
 
   @Test

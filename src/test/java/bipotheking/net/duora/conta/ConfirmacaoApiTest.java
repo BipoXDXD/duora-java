@@ -337,7 +337,7 @@ class ConfirmacaoApiTest extends BancoDeTeste {
     Token token = Token.novo(aleatorio);
     new TransactionTemplate(transacoes)
         .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token));
+            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token, Idioma.PT));
     return token.valor();
   }
 

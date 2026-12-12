@@ -3,20 +3,9 @@ import type { ReactElement } from "react";
 import { ErroHttp } from "../../api/http";
 import { type DocumentoLegal, obterDocumentoLegal } from "../../api/documentoLegal";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, TEXTO_SECUNDARIO, TITULO_DA_CASCA } from "../../componentes/estilos";
+import { idiomaDaPagina, localeDe } from "../../idioma/idioma";
 import { NaoEncontrada } from "../../rotas/NaoEncontrada";
-
-const TITULOS: Record<DocumentoLegal, string> = {
-  termos: "Termos de uso",
-  privacidade: "Política de privacidade",
-  seguranca: "Central de segurança",
-};
-
-const LEGAL = {
-  carregando: "Carregando o documento…",
-  falha: "Não conseguimos carregar o documento. Tente de novo em instantes.",
-  tentarDeNovo: "Tentar de novo",
-  versaoDe: "Versão de",
-} as const;
+import { DOCUMENTO } from "./textos";
 
 /**
  * O HTML gerado pelo servidor, com tipografia de leitura. Sem plugin de tipografia: cada elemento
@@ -34,9 +23,15 @@ const PROSA = [
   "[&_td]:py-(--e-2) [&_td]:pr-(--e-4) [&_td]:align-top [&_td]:border-b [&_td]:border-noite-700",
 ].join(" ");
 
-/** "2026-11-22" vira "22/11/2026", sem passar por Date (nenhum fuso desloca o dia). */
+/** "2026-11-22" vira "22/11/2026" ou "November 22, 2026"; uma data impossível aparece como veio. */
 function dataDaVersao(versao: string): string {
-  return versao.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+  const data = new Date(`${versao}T00:00:00Z`);
+  if (Number.isNaN(data.getTime())) {
+    return versao;
+  }
+  // UTC na leitura e na escrita: nenhum fuso desloca o dia.
+  const estilo = idiomaDaPagina === "en" ? "long" : "short";
+  return new Intl.DateTimeFormat(localeDe(idiomaDaPagina), { dateStyle: estilo, timeZone: "UTC" }).format(data);
 }
 
 /** O Markdown abre com o título do documento, que a página já mostra junto da versão. */
@@ -51,7 +46,7 @@ function semOTituloInicial(html: string): string {
  */
 export function DocumentoLegalPagina({ documento }: { documento: DocumentoLegal }): ReactElement {
   const consulta = useQuery({ queryKey: ["legal", documento], queryFn: () => obterDocumentoLegal(documento) });
-  const titulo = TITULOS[documento];
+  const titulo = DOCUMENTO.titulos[documento];
 
   if (consulta.error instanceof ErroHttp && consulta.error.codigo === "DOCUMENTO_INEXISTENTE") {
     return <NaoEncontrada />;
@@ -63,7 +58,7 @@ export function DocumentoLegalPagina({ documento }: { documento: DocumentoLegal 
       {consulta.isSuccess ? (
         <>
           <p className="mt-(--e-3) mb-0 text-texto-3 text-[0.9375rem]">
-            <time dateTime={consulta.data.versao}>{`${LEGAL.versaoDe} ${dataDaVersao(consulta.data.versao)}`}</time>
+            <time dateTime={consulta.data.versao}>{DOCUMENTO.versaoDe(dataDaVersao(consulta.data.versao))}</time>
           </p>
           <div
             className={PROSA}
@@ -74,7 +69,7 @@ export function DocumentoLegalPagina({ documento }: { documento: DocumentoLegal 
         </>
       ) : consulta.isError ? (
         <div className="mt-(--e-6) grid gap-(--e-3)">
-          <p className={TEXTO_SECUNDARIO}>{LEGAL.falha}</p>
+          <p className={TEXTO_SECUNDARIO}>{DOCUMENTO.falha}</p>
           <button
             type="button"
             className={BOTAO_SECUNDARIO_SEM_MARGEM}
@@ -85,12 +80,12 @@ export function DocumentoLegalPagina({ documento }: { documento: DocumentoLegal 
               }
             }}
           >
-            {LEGAL.tentarDeNovo}
+            {DOCUMENTO.tentarDeNovo}
           </button>
         </div>
       ) : (
         <p className={`mt-(--e-6) ${TEXTO_SECUNDARIO}`} role="status">
-          {LEGAL.carregando}
+          {DOCUMENTO.carregando}
         </p>
       )}
     </article>

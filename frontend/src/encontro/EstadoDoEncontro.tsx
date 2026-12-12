@@ -1,5 +1,6 @@
 import type { EstadoDaTela } from "../sessao/tipos";
 import { BOTAO_PRIMARIO, LINK_DE_ACAO, TELA, TEXTO_SECUNDARIO, TITULO_DE_RESULTADO } from "../componentes/estilos";
+import { ENCONTRO } from "./textos";
 
 export function EstadoDoEncontro({
   estado,
@@ -16,11 +17,11 @@ export function EstadoDoEncontro({
       <p className={`${TEXTO_SECUNDARIO} max-w-[36ch]`}>{estado.texto}</p>
       {estado.motivo === "falha" ? (
         <button type="button" className={`${BOTAO_PRIMARIO} justify-self-start`} onClick={aoTentarDeNovo}>
-          Tentar de novo
+          {ENCONTRO.tentarDeNovo}
         </button>
       ) : (
         <a href={estado.motivo === "sessao-expirada" ? "/entrar" : "/encontrar"} className={LINK_DE_ACAO}>
-          {estado.motivo === "sessao-expirada" ? "Entrar de novo" : "Encontrar pessoas"}
+          {estado.motivo === "sessao-expirada" ? ENCONTRO.entrarDeNovo : ENCONTRO.encontrarPessoas}
         </a>
       )}
     </section>

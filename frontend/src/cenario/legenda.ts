@@ -1,6 +1,7 @@
 // Legenda da revelação: os modelos do cenario.json com marcadores trocados pelos valores do resultado.
 
 import type { Assento } from "../dominio/visao";
+import { emIdioma } from "../idioma/idioma";
 import { ErroCenario, type CenarioFront, type Legenda, type PecaDoCenario } from "./tipos";
 
 const MARCADOR = /\{([^{}]*)\}/g;
@@ -10,6 +11,12 @@ const CAMPOS: Readonly<Record<string, (peca: PecaDoCenario) => string>> = {
   nomeMinusculo: (peca) => peca.nome.toLowerCase(),
   artigo: (peca) => peca.artigo,
 };
+
+/** O servidor manda o lado do evento como código em português; só a frase o traduz. */
+const LADOS: Readonly<Record<string, string>> = emIdioma({
+  pt: { esquerdo: "esquerdo", direito: "direito" },
+  en: { esquerdo: "left", direito: "right" },
+});
 
 /**
  * Troca `{chave}` por `valores[chave]` e `{chave.campo}` pelo campo da peça `valores[chave]`
@@ -49,6 +56,9 @@ export function legenda(
   nomes: Readonly<Record<Assento, string>>,
   c: Pick<CenarioFront, "peca">,
 ): Legenda {
-  const valores = { ...resultado, nomeA: nomes.A, nomeB: nomes.B };
+  const doResultado = Object.fromEntries(
+    Object.entries(resultado).map(([chave, valor]) => [chave, entrada(LADOS, valor) ?? valor] as const),
+  );
+  const valores = { ...doResultado, nomeA: nomes.A, nomeB: nomes.B };
   return { titulo: interpolar(modelos.titulo, valores, c), texto: interpolar(modelos.texto, valores, c) };
 }

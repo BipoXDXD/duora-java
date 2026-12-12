@@ -3,6 +3,7 @@ package bipotheking.net.duora.push.infra;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.push.CodigoPush;
 import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.InscricaoDePush;
@@ -163,7 +164,7 @@ class WebPushInterasoAdapterTest {
     assertThat(
             adapter.enviar(
                 inscricao(URI.create("http://" + HOST + ":" + porta() + "/push")),
-                new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(conexao))))
+                new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(conexao), Idioma.PT)))
         .isEqualTo(ResultadoDoEnvio.ENTREGUE);
     assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
         .isEqualTo(
@@ -175,10 +176,29 @@ class WebPushInterasoAdapterTest {
     assertThat(
             adapter.enviar(
                 inscricao(URI.create("http://" + HOST + ":" + porta() + "/push")),
-                new ConteudoDePush(TipoDePush.LEMBRETE, Optional.empty())))
+                new ConteudoDePush(TipoDePush.LEMBRETE, Optional.empty(), Idioma.PT)))
         .isEqualTo(ResultadoDoEnvio.ENTREGUE);
     assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
         .isEqualTo("{\"tipo\":\"lembrete\"}");
+  }
+
+  /** Só o inglês vai no payload: o português fica igual ao que os workers antigos já entendem. */
+  @Test
+  void inglesVaiNoPayload() throws GeneralSecurityException {
+    UUID conexao = UUID.fromString("d767fe03-df08-4b20-8af8-b10b2d107749");
+    InscricaoDePush inscricao = inscricao(URI.create("http://" + HOST + ":" + porta() + "/push"));
+
+    adapter.enviar(
+        inscricao, new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(conexao), Idioma.EN));
+    assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
+        .isEqualTo(
+            "{\"tipo\":\"mensagem\",\"conexaoId\":\"d767fe03-df08-4b20-8af8-b10b2d107749\","
+                + "\"idioma\":\"en\"}");
+
+    adapter.enviar(
+        inscricao, new ConteudoDePush(TipoDePush.COMPATIVEL, Optional.empty(), Idioma.EN));
+    assertThat(new String(decifrar(corpo.get()), StandardCharsets.UTF_8))
+        .isEqualTo("{\"tipo\":\"compativel\",\"idioma\":\"en\"}");
   }
 
   @Test
@@ -188,7 +208,7 @@ class WebPushInterasoAdapterTest {
       var resultado =
           adapter.enviar(
               inscricao(lento.uri()),
-              new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(UUID.randomUUID())));
+              new ConteudoDePush(TipoDePush.MENSAGEM, Optional.of(UUID.randomUUID()), Idioma.PT));
       assertThat(resultado).isEqualTo(ResultadoDoEnvio.FALHOU);
       assertThat(Duration.ofNanos(System.nanoTime() - inicio)).isLessThan(Duration.ofSeconds(7));
     }

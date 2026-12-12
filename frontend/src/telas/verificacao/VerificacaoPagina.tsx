@@ -535,6 +535,7 @@ function ConteudoDaEtapa({
           verso={etapa.verso}
           aviso={etapa.aviso}
           envios={envios}
+          emailDoEncarregado={emailDoEncarregado}
           focar={!abertura}
           aoEscolher={(lado, foto) => {
             despachar({ tipo: "foto", lado, foto });

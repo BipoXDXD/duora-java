@@ -35,7 +35,7 @@ Trocar de idioma recarrega a página. Por isso o seletor não aparece na fila ne
 - `<html lang>` acompanha o idioma. Datas usam `Intl` com o idioma da página.
 - O detector da prova de vida (Amplify) e o Turnstile recebem o mesmo idioma.
 - Cenários: `cenario.json` continua em português, e cada cenário ganha `textos.en.json` só com os textos. Um teste garante as mesmas chaves. As frases são escritas inteiras em cada idioma, sem montar artigo + nome em inglês.
-- O teto do JavaScript inicial continua em 100 KB. Se os dois idiomas não couberem, o catálogo inicial em inglês vira um chunk próprio.
+- O teto do JavaScript inicial continua em 100 KB. Se os dois idiomas não couberem, o catálogo inicial em inglês vira um chunk próprio. Foi o caso: o `main.tsx` espera `idioma/inicial.ts` aplicar esse chunk antes de montar a página, e o leitor do cenário também saiu do JS inicial.
 
 ## Servidor
 
@@ -76,3 +76,68 @@ Cada PR vai para produção ao ser mesclado. Até o último, o inglês só apare
 1. **Base:** módulo de idioma, resolvedor no servidor, `conta.idioma`, mensagens de erro.
 2. **Textos:** telas, encontro, voz, cenários, e-mails, push e páginas legais.
 3. **Fila e abertura:** idiomas falados, pareamento, seletor, detecção pelo navegador e jornadas em inglês.
+
+## Decisões do questionário (2026-12-12, todas aceitas pelo dono)
+
+PR 2:
+- **Distâncias:** o valor continua em km; em inglês aparece com as milhas ao lado ("Within 5 km (3 mi)", "20 km (12 mi)", "50 km (31 mi)").
+- **Central de segurança em inglês:** primeiro a emergência local, depois diretórios internacionais de ajuda, e o Brasil numa seção curta. Nenhum telefone por país. Cada link é aberto e conferido antes de publicar.
+- **Termos e privacidade:** os dois textos têm a mesma versão, e vale o texto que a pessoa leu e aceitou. A frase entra nos dois idiomas, com versão nova.
+- **Aviso no aparelho:** o payload só leva `idioma` quando é inglês. O de português não muda, e um service worker antigo continua abrindo a conversa certa.
+
+PR 3:
+- **Horário dos avisos:** "alguém compatível" sai das 8h às 22h no fuso da pessoa, guardado quando ela liga ou renova os avisos. Sem fuso conhecido, vale São Paulo.
+- **Idioma falado:** vem marcado com o idioma do site, e só vale depois de salvar o perfil.
+- **Espera sem ninguém do idioma:** depois de 60 segundos sem outra pessoa do mesmo idioma na fila, a tela diz isso e oferece o convite privado e os avisos. A regra da fila não afrouxa.
+- **No encontro:** o cartão da outra pessoa mostra os idiomas em comum. Sem nenhum em comum (só no convite privado), mostra os que ela fala.
+- **Seletor:** também no topo da página de entrada, discreto. Continua fora da fila e do encontro.
+- **Título, prévia do link e app instalado:** em inglês, com descrição curta; o título da aba troca para português quando for o caso.
+
+## Abordagens para entregar em paralelo
+
+| | Vantagem | Desvantagem |
+|---|---|---|
+| **A. Frentes por área da tela (escolhida)** | Cada arquivo tem um dono; quem traduz vê a tela inteira e mantém o tom | Termos comuns precisam de glossário fechado antes |
+| B. Uma frente por camada (textos, testes, servidor) | Especialização | Todas mexem nos mesmos arquivos |
+| C. Extrair tudo primeiro e traduzir depois | Duas revisões menores | Cada tela é aberta duas vezes |
+
+## Visual das telas novas (PR 3)
+
+Nada muda na identidade: Fraunces nos títulos, Atkinson no texto, tokens de `estilos/tokens.css` e as classes de `componentes/estilos.ts`. Nenhuma cor, ícone, bandeira ou animação nova. Referências no Mobbin: [Azar](https://mobbin.com/screens/e39dd487-4827-46c4-95d3-20f5f6669881) e [Tinder](https://mobbin.com/screens/40403d16-518b-4b75-9dc5-cabc6f9bdf9e) escrevem cada idioma no próprio idioma; [Badoo](https://mobbin.com/screens/cc53696e-e23c-413b-9b74-64e098ace53f) trata o idioma falado como dado do perfil, separado do idioma do app. Um menu suspenso, como o da [Gamma](https://mobbin.com/screens/02933c31-86c0-4511-993d-f108752bab49), esconderia duas opções atrás de um toque.
+
+**Seletor.** Dois itens lado a lado, sempre "English" e depois "Português", sem rótulo visível. O atual é texto `marfim` sem sublinhado; o outro, botão com o estilo de link do rodapé. Assim o estado não depende só da cor.
+
+```text
+topo da entrada (à direita)          rodapé (linha própria, abaixo dos links)
+                English  Português   Terms of Use  Privacy  Safety  Report
+Your nickname                        English  Português
+[____________________]
+```
+
+- `nav` com nome "Language" / "Idioma"; o atual leva `aria-current="true"`, e cada nome leva o seu `lang`.
+- Alvo de 44 px, 16 px entre os dois. Em 320 px cabe em uma linha.
+- Ao trocar, o botão fica em espera (`aria-disabled`) e a página recarrega. Se o servidor falhar, o cookie já gravado vale e a página recarrega assim mesmo: a conta acompanha na próxima troca.
+- Na entrada com apelido digitado, trocar de idioma mantém o apelido.
+- Em Minha conta, uma seção "Idioma do site" / "Site language" com o mesmo componente.
+
+**Perfil.** Grupo de caixas igual ao de "Como você quer usar o Duora", logo depois dele:
+
+```text
+Idiomas que você fala                Languages you speak
+[x] Inglês                           [x] English
+[ ] Português                        [ ] Portuguese
+Na fila, você só encontra quem       In the queue, you only meet people
+fala um destes idiomas.              who speak one of these languages.
+```
+
+O erro aparece dentro do grupo, em coral, com a borda do grupo e o foco na primeira caixa, como nas intenções.
+
+**Fila.** Depois de 60 segundos seguidos sem ninguém do idioma, o texto do mesmo bloco de estado muda; não surge outro cartão. Abaixo dele, "Criar convite" como link de ação e, se couber, o botão de avisos que já existe.
+
+> Nobody who speaks English is in the queue right now. You can keep waiting or invite someone you know.
+>
+> Ninguém que fala português está na fila agora. Você pode esperar ou convidar alguém.
+
+Com os dois idiomas no perfil: "English or Portuguese" / "inglês ou português". Quando alguém do idioma chega, volta o texto normal. O foco não se move.
+
+**Cartão da outra pessoa.** Uma linha de texto junto dos pronomes, sem etiqueta colorida: "You both speak English." Sem idioma em comum: "Speaks Portuguese." Na barra do encontro em celular, a linha fica só no perfil, para não empurrar o cronômetro.

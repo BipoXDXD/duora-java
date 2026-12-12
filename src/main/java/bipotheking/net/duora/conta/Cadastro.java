@@ -6,6 +6,7 @@ import bipotheking.net.duora.conta.dominio.RepositorioDeAceites;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.ResultadoDoCadastro;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
 import java.time.Instant;
@@ -61,7 +62,7 @@ public class Cadastro {
   /**
    * Conclui o cadastro. Confere, nesta ordem, o limite de taxa, o aceite, as versões aceitas, o
    * estado da conta e a data; a idade é contada no dia corrente de São Paulo. Versão ausente conta
-   * como desatualizada.
+   * como desatualizada. O aceite guarda o resumo do texto no {@code idioma} em que a pessoa leu.
    *
    * @throws ErroDeNegocio {@code LIMITE_DE_TAXA}, {@code ACEITE_NECESSARIO}, {@code
    *     TERMOS_DESATUALIZADOS}, {@code DATA_INVALIDA} ou {@code CADASTRO_JA_CONCLUIDO}
@@ -71,13 +72,14 @@ public class Cadastro {
       @Nullable LocalDate nascimento,
       @Nullable String versaoTermos,
       @Nullable String versaoPrivacidade,
-      boolean aceito) {
+      boolean aceito,
+      Idioma idioma) {
     limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     if (!aceito) {
       throw CodigoCadastro.ACEITE_NECESSARIO.erro();
     }
-    VersaoDeDocumento termos = documentos.atual(DocumentoLegal.TERMOS);
-    VersaoDeDocumento privacidade = documentos.atual(DocumentoLegal.PRIVACIDADE);
+    VersaoDeDocumento termos = documentos.atual(DocumentoLegal.TERMOS, idioma);
+    VersaoDeDocumento privacidade = documentos.atual(DocumentoLegal.PRIVACIDADE, idioma);
     if (!termos.versao().equals(versaoTermos) || !privacidade.versao().equals(versaoPrivacidade)) {
       throw CodigoCadastro.TERMOS_DESATUALIZADOS.erro();
     }

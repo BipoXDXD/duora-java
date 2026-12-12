@@ -125,7 +125,7 @@ export function criarCanal(deps: DependenciasDoCanal = {}): Canal {
       try {
         dados = JSON.parse(evento.data);
       } catch {
-        console.warn(`Evento ${nome} com JSON inválido; ignorado.`);
+        console.warn(`Evento ${nome} ignorado: JSON malformado.`);
         return;
       }
       for (const assinante of [...(assinantes.get(nome) ?? [])]) {

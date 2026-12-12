@@ -1,0 +1,81 @@
+import type { TextosDoDominio } from "./textos";
+
+export const dominio: TextosDoDominio = {
+  APELIDO: {
+    vazio: "Enter a nickname.",
+    longo: "Use 20 characters or fewer.",
+    controle: "Use only letters, numbers, and common symbols.",
+  },
+
+  TEXTOS: {
+    outraPessoa: "The other person",
+    outraPessoaNoMeio: "the other person",
+    noTerraco: "on the terrace",
+    pecaAlheia: (dono: string, local: string) => `This item belongs to ${dono}. Tap it ${local} to suggest moving it.`,
+    lugarOcupado: (parceiro: string) => `${parceiro} just took this spot. Choose another one.`,
+    incompleta: (local: string) => `There are still items to place ${local} before you can confirm.`,
+    erroDesconhecido: (status: string) => `The server didn't accept the request (${status}). Try again.`,
+    sinalNaPropriaPeca: "This item is yours. To move it, choose it under Your items.",
+    sinalEmLugarOcupado: "This spot is no longer free. Choose another one.",
+    esperePrimeiraPeca: (parceiro: string) => `Wait for ${parceiro} to place the first item.`,
+    indisponivel: "Not available right now.",
+    falta1: (local: string) => `1 item left to place ${local}.`,
+    faltam: (quantas: string, local: string) => `${quantas} items left to place ${local}.`,
+    voceConfirmou: (parceiro: string) => `You confirmed. Waiting for ${parceiro}.`,
+    parceiroConfirmou: (parceiro: string) => `${parceiro} already confirmed this scene.`,
+    colocou: (nome: string, artigo: string, lugar: string) => `${nome} placed ${artigo} at the ${lugar}.`,
+    moveu: (nome: string, artigo: string, lugar: string) => `${nome} moved ${artigo} to the ${lugar}.`,
+    voltou: (nome: string) => `${nome} is back.`,
+    caiu: (nome: string) => `${nome} lost connection.`,
+    esperandoAceite: (parceiro: string) => `Waiting for ${parceiro} to accept.`,
+    querAjustar: (parceiro: string) => `${parceiro} wants to adjust the scene.`,
+  },
+
+  DO_TERRACO: {
+    aoLocal: "to the terrace",
+    faseInvalida: "You can't do that at this stage. The terrace has been updated.",
+    abertura: "Wait for the lanterns to light up.",
+    tirou: (nome: string, artigo: string) => `${nome} took ${artigo} back.`,
+  },
+
+  DA_PRAIA: {
+    aoLocal: "to the beach",
+    faseInvalida: "You can't do that at this stage. The beach has been updated.",
+    abertura: "Wait for the torches to light up.",
+    tirou: (nome: string, artigo: string) => `${nome} took ${artigo} back.`,
+  },
+
+  ERROS: {
+    REDE: "We can't reach the server. Check your connection and try again.",
+    SERVIDOR: "The server couldn't respond. Try again in a moment.",
+    RESPOSTA_INVALIDA: "The server couldn't respond. Try again in a moment.",
+    SEM_ASSENTO: "This browser isn't on any terrace. Create one or open an invite.",
+    CONVITE_INVALIDO: "This invite is no longer valid. Ask for a new link or create your own terrace.",
+    ORIGEM_RECUSADA: "The server declined the request. Reload the page and try again.",
+    VERSAO_OBSOLETA: "The scene has changed. Here's the latest version.",
+    ACAO_DE_ENCONTRO_INVALIDA: "You can't do that at this point in the hangout.",
+    LUGAR_INVALIDO: "This item doesn't go in that spot. Choose one of the marked spots.",
+    PECA_INVALIDA: "We don't recognize that item. Reload the page.",
+    APELIDO_INVALIDO: "Use 1 to 20 characters for your nickname.",
+    LIMITE_SALAS: "The server already has 20 terraces open. Try again in a few minutes.",
+    SALA_ENCERRADA: "This terrace has closed. Create another one or open an invite.",
+    SALA_INEXISTENTE: "This terrace no longer exists. Create another one or open an invite.",
+  },
+
+  DESPEDIDA: {
+    sairComParceiro: (nome: string) => `This closes the terrace for ${nome} too.`,
+    encerrarParaOsDois: "Close it for both of you",
+    sairSemParceiro: "This closes the terrace.",
+    encerrar: "Close the terrace",
+    encontroTerminou: "The hangout is over",
+    terracoEncerrado: "Terrace closed",
+    voceSaiu: "You left the terrace",
+    montaramCom: (nome: string) => `You and ${nome} made a lovely terrace.`,
+    montaramADois: "The two of you made a lovely terrace.",
+    terminouParaOsDois: "The hangout is over for both of you.",
+    ninguemEntrou: "No one joined this time. Create another one whenever you like.",
+    saiuDoDuora: "The other person left Duora.",
+    expirou: "The terrace closed after 30 minutes with no activity.",
+    inexistente: "This terrace no longer exists. Either the server restarted or the terrace expired.",
+  },
+};

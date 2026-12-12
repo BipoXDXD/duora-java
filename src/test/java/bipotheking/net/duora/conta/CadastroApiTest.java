@@ -15,6 +15,7 @@ import bipotheking.net.duora.conta.dominio.Token;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
 import bipotheking.net.duora.notificacao.infra.EmailNoLog;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -82,11 +83,34 @@ class CadastroApiTest extends BancoDeTeste {
     assertThat(nascimentoDe(conta)).isEqualTo(LocalDate.parse(MAIOR));
     assertThat(aceitesDe(conta))
         .containsExactlyInAnyOrder(
-            aceite(DocumentoLegal.TERMOS, documentos.atual(DocumentoLegal.TERMOS)),
-            aceite(DocumentoLegal.PRIVACIDADE, documentos.atual(DocumentoLegal.PRIVACIDADE)));
+            aceite(DocumentoLegal.TERMOS, documentos.atual(DocumentoLegal.TERMOS, Idioma.PT)),
+            aceite(
+                DocumentoLegal.PRIVACIDADE,
+                documentos.atual(DocumentoLegal.PRIVACIDADE, Idioma.PT)));
     mvc.perform(get("/api/teste/so-ativa").cookie(cookieDe(conta)))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.codigo").value("CADASTRO_INCOMPLETO"));
+  }
+
+  /** O aceite guarda o resumo do texto que a pessoa leu, e o resumo identifica o idioma. */
+  @Test
+  void cadastroEmInglesGuardaOResumoDosTextosEmIngles() throws Exception {
+    ContaDeTeste conta = pendente();
+
+    mvc.perform(
+            post("/api/conta/cadastro")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corpo(MAIOR))
+                .cookie(cookieDe(conta), new Cookie("idioma", "en")))
+        .andExpect(status().isOk());
+
+    assertThat(aceitesDe(conta))
+        .containsExactlyInAnyOrder(
+            aceite(DocumentoLegal.TERMOS, documentos.atual(DocumentoLegal.TERMOS, Idioma.EN)),
+            aceite(
+                DocumentoLegal.PRIVACIDADE,
+                documentos.atual(DocumentoLegal.PRIVACIDADE, Idioma.EN)));
   }
 
   @Test
@@ -177,7 +201,7 @@ class CadastroApiTest extends BancoDeTeste {
           threads.submit(() ->
               new TransactionTemplate(transacoes)
                   .executeWithoutResult(status -> {
-                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio));
+                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT);
                     pedidoGravou.countDown();
                     aguardar(soltarPedido);
                   }));
@@ -234,8 +258,8 @@ class CadastroApiTest extends BancoDeTeste {
         recusaEsperou = travaEmEspera("transactionid");
         pedido =
             threads.submit(() ->
-                transacao.executeWithoutResult(
-                    status -> pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio))));
+                transacao.executeWithoutResult(status ->
+                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT)));
         pedidoEsperou = travaEmEspera("advisory");
       } finally {
         soltarLinha.countDown();
@@ -462,7 +486,7 @@ class CadastroApiTest extends BancoDeTeste {
   }
 
   private String versao(DocumentoLegal documento) {
-    return documentos.atual(documento).versao();
+    return documentos.atual(documento, Idioma.PT).versao();
   }
 
   /** Grava o link como o pedido grava, com a mensagem pendente na outbox, e devolve o token. */
@@ -470,7 +494,7 @@ class CadastroApiTest extends BancoDeTeste {
     Token token = Token.novo(aleatorio);
     new TransactionTemplate(transacoes)
         .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token));
+            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token, Idioma.PT));
     return token.valor();
   }
 

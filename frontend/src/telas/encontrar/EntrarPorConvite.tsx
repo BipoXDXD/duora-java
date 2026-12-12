@@ -8,7 +8,7 @@ import { BOTAO_PRIMARIO, DICA, FOCAVEL_POR_SCRIPT, LINK_DE_ACAO, TITULO_DA_CASCA
 import { CAMINHO_DA_VERIFICACAO } from "../../rotas/caminhosDaCasca";
 import type { DadosDoConvite } from "../../rotas/rotas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
-import { ENTRAR_POR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE } from "./textos";
+import { ENTRAR_POR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE, SESSAO_EXPIRADA } from "./textos";
 
 /** Sem Retry-After no 503, a espera padrão do servidor. */
 const ESPERA_PADRAO_S = 60;
@@ -132,7 +132,7 @@ function Entrada({
       if (!montada.current) return;
       if (erro instanceof ErroHttp && erro.status === 401) {
         setSessaoExpirada(true);
-        setFalha({ texto: "Sua sessão terminou. Entre de novo para continuar.", jaEmEncontro: false, esperaS: null });
+        setFalha({ texto: SESSAO_EXPIRADA.texto, jaEmEncontro: false, esperaS: null });
         return;
       }
       emVoo.current = false;
@@ -191,7 +191,7 @@ function Entrada({
       </p>
       {sessaoExpirada && (
         <a href="/entrar" className={LINK_DE_ACAO}>
-          Entrar de novo
+          {SESSAO_EXPIRADA.entrarDeNovo}
         </a>
       )}
       {falha?.jaEmEncontro === true && (

@@ -1,5 +1,7 @@
 // Validação do apelido no navegador, antes de ir ao servidor (que valida de novo).
 
+import { APELIDO } from "./textos";
+
 const CONTROLE = /\p{Cc}/u;
 const TAMANHO_MAXIMO = 20;
 
@@ -8,13 +10,13 @@ export function validarApelido(apelido: string): string {
   // Pontos de código, como o servidor conta: um emoji simples vale 1.
   const tamanho = Array.from(apelido).length;
   if (tamanho === 0) {
-    return "Escreva um apelido.";
+    return APELIDO.vazio;
   }
   if (tamanho > TAMANHO_MAXIMO) {
-    return "Use no máximo 20 caracteres.";
+    return APELIDO.longo;
   }
   if (CONTROLE.test(apelido)) {
-    return "Use só letras, números e símbolos comuns.";
+    return APELIDO.controle;
   }
   return "";
 }

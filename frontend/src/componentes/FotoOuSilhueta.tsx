@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from "react";
+import { COMUNS } from "./textos";
 
 export type TamanhoDaFoto = "grande" | "medio" | "pequeno";
 
@@ -23,7 +24,7 @@ function Silhueta({ tamanho }: { tamanho: TamanhoDaFoto }): ReactElement {
   return (
     <svg
       role="img"
-      aria-label="Sem foto"
+      aria-label={COMUNS.semFoto}
       viewBox="0 0 96 96"
       className={`${MOLDURA} ${TAMANHOS[tamanho]} bg-noite-800 text-ceu-400 forced-colors:text-[CanvasText]`}
     >

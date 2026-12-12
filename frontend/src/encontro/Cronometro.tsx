@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { VisaoEncontro } from "../dominio/visao";
+import { ENCONTRO } from "./textos";
 
 const INSTANT = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?Z$/;
 
@@ -39,7 +40,7 @@ function Contagem({ fim, aoIniciar }: { fim: number; aoIniciar: () => void }) {
 
   return (
     <p role="timer" aria-live="off" className="m-0 text-texto-2 text-[0.875rem] tabular-nums">
-      Faltam {minutos} min
+      {ENCONTRO.restante(String(minutos))}
     </p>
   );
 }
@@ -65,7 +66,7 @@ export function Cronometro({
       aoIniciar={() => {
         if (avisado.current === id) return;
         avisado.current = id;
-        aoAvisar("Faltam 5 minutos.");
+        aoAvisar(ENCONTRO.faltam5);
       }}
     />
   );

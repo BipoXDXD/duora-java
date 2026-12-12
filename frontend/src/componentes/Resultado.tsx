@@ -6,6 +6,7 @@ import type { Visao } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_SECUNDARIO, TEXTO_SECUNDARIO, TITULO_DE_RESULTADO, seDisponivel } from "./estilos";
+import { COMUNS, RESULTADO } from "./textos";
 
 /** "Ver o painel" e "Ver o céu" só existem no celular em pé, onde a noite ocupa a tela. */
 const AO_LADO = `${BOTAO_SECUNDARIO} ml-(--e-2)`;
@@ -14,14 +15,15 @@ const BOTAO_DA_TELA_CHEIA = `${AO_LADO} hidden celular-alto:inline-block`;
 /** O botão do ajuste em cada situação: id, rótulo e a ação da sessão (que também diz o "Enviando…"). */
 interface BotaoDoAjuste {
   id: string;
-  rotulo: string;
+  /** Lido na hora de mostrar: o inglês chega depois que este módulo carrega. */
+  rotulo: () => string;
   acao: Extract<Acao, "ajustar" | "recusar-ajuste">;
 }
 
 const BOTAO_DO_AJUSTE: Record<SituacaoDoAjuste, BotaoDoAjuste> = {
-  nenhum: { id: "ajustar", rotulo: "Pedir para ajustar", acao: "ajustar" },
-  meu: { id: "cancelar-ajuste", rotulo: "Cancelar pedido", acao: "recusar-ajuste" },
-  "do-outro": { id: "aceitar-ajuste", rotulo: "Aceitar o ajuste", acao: "ajustar" },
+  nenhum: { id: "ajustar", rotulo: () => RESULTADO.pedirAjuste, acao: "ajustar" },
+  meu: { id: "cancelar-ajuste", rotulo: () => RESULTADO.cancelarPedido, acao: "recusar-ajuste" },
+  "do-outro": { id: "aceitar-ajuste", rotulo: () => RESULTADO.aceitarAjuste, acao: "ajustar" },
 };
 
 interface PropsResultado {
@@ -98,7 +100,7 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
         aria-disabled={enviando !== null ? true : undefined}
         onClick={seDisponivel(enviando !== null, () => void enviarAjuste())}
       >
-        {enviando === botao.acao ? "Enviando…" : botao.rotulo}
+        {enviando === botao.acao ? COMUNS.enviando : botao.rotulo()}
       </button>
       {situacao === "do-outro" && (
         <button
@@ -109,7 +111,7 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
           aria-disabled={enviando !== null ? true : undefined}
           onClick={seDisponivel(enviando !== null, () => void acoes.recusarAjuste())}
         >
-          {enviando === "recusar-ajuste" ? "Enviando…" : "Agora não"}
+          {enviando === "recusar-ajuste" ? COMUNS.enviando : RESULTADO.agoraNao}
         </button>
       )}
       {telaCheia ? (
@@ -120,11 +122,11 @@ export function Resultado({ visao, enviando, acoes, telaCheia, aoVerPainel, aoVe
           ref={refTroca}
           onClick={trocar(aoVerPainel)}
         >
-          Ver o painel
+          {RESULTADO.verPainel}
         </button>
       ) : (
         <button type="button" className={BOTAO_DA_TELA_CHEIA} id="ver-ceu" ref={refTroca} onClick={trocar(aoVerCeu)}>
-          Ver o céu
+          {RESULTADO.verCeu}
         </button>
       )}
     </section>

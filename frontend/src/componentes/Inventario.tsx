@@ -1,11 +1,11 @@
 import { useCenario } from "../cenario/contexto";
 import type { CenarioFront } from "../cenario/tipos";
-import { porArtigo } from "../dominio/artigos";
 import { textoBloqueio } from "../dominio/mensagens";
 import { aberturaAtiva, type Visao, type VisaoPeca, type VisaoSinal } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_SECUNDARIO, INDISPONIVEL_EM_ALTO_CONTRASTE, SUBTITULO, seDisponivel } from "./estilos";
+import { COMUNS, INVENTARIO } from "./textos";
 
 interface PropsInventario {
   visao: Visao;
@@ -53,7 +53,7 @@ function estadoDoItem(c: CenarioFront, p: VisaoPeca, minhas: VisaoPeca[], visao:
   }
   const outraSecundaria = minhas.find((o) => o !== p && !c.peca(o.peca).obrigatoria && o.lugar);
   if (!info.obrigatoria && outraSecundaria) {
-    return `Troca ${c.peca(outraSecundaria.peca).artigo} ${porArtigo(info.artigo)}`;
+    return INVENTARIO.troca(c.peca(outraSecundaria.peca).artigo, info.artigo);
   }
   return c.zona(info.zona).descricao;
 }
@@ -104,7 +104,7 @@ function Item({ peca, estado, pressionado, indisponivel, aoEscolher, sugerido, e
             aoMoverPara(peca.peca, sugerido);
           })}
         >
-          {`Mover ${c.peca(peca.peca).artigo}: ${c.lugar(sugerido).nome}`}
+          {INVENTARIO.mover(c.peca(peca.peca).artigo, c.lugar(sugerido).nome)}
         </button>
       )}
     </li>
@@ -126,7 +126,7 @@ export function Inventario({ visao, selecionada, enviando, acoes }: PropsInventa
       hidden={aberturaAtiva(visao) || visao.fase === "REVELADO"}
     >
       <h2 id="inventario-titulo" className={SUBTITULO}>
-        Suas peças
+        {INVENTARIO.titulo}
       </h2>
       <ul id="inventario" className="grid gap-(--e-2) m-0 p-0 list-none">
         {minhas.flatMap((p) => {
@@ -148,7 +148,7 @@ export function Inventario({ visao, selecionada, enviando, acoes }: PropsInventa
           }
           return [
             <li key="grupo-escolha" className="grupo-escolha mt-(--e-2) mx-0 mb-0 text-texto-3 text-[0.875rem]">
-              Escolha uma destas para as laterais:
+              {INVENTARIO.escolhaParaAsLaterais}
             </li>,
             item,
           ];
@@ -162,7 +162,7 @@ export function Inventario({ visao, selecionada, enviando, acoes }: PropsInventa
         aria-disabled={enviando !== null ? true : undefined}
         onClick={seDisponivel(enviando !== null, () => void acoes.retirar())}
       >
-        {enviando === "retirar" ? "Enviando…" : c.textos.retirar}
+        {enviando === "retirar" ? COMUNS.enviando : c.textos.retirar}
       </button>
     </section>
   );

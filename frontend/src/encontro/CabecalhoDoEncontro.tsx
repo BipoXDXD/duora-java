@@ -4,6 +4,7 @@ import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
 import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
 import { Cronometro } from "./Cronometro";
 import { FotoDoPar } from "./FotoDoPar";
+import { TELA } from "./textosDaConversa";
 
 export interface PropsCabecalhoDoEncontro {
   visao: Visao;
@@ -28,13 +29,13 @@ export function CabecalhoDoEncontro({
   aoAvisar,
 }: PropsCabecalhoDoEncontro): ReactElement {
   const { parceiro, encontro } = visao;
-  const apelido = parceiro?.nome ?? "essa pessoa";
+  const apelido = parceiro?.nome ?? TELA.essaPessoa;
   const encontroId = encontro?.id ?? "";
 
   return (
     <header
       className="flex flex-wrap items-center justify-between gap-(--e-3) border-b border-ceu-600/50 bg-noite-900 px-(--e-5) py-(--e-3) celular:px-(--e-4)"
-      aria-label="Cabeçalho do encontro"
+      aria-label={TELA.cabecalho}
     >
       <div className="flex flex-wrap items-center gap-(--e-3)">
         {parceiro ? (
@@ -43,7 +44,7 @@ export function CabecalhoDoEncontro({
             <span className="font-semibold text-marfim">{parceiro.nome}</span>
           </>
         ) : (
-          <span className="text-texto-2">Aguardando outra pessoa</span>
+          <span className="text-texto-2">{TELA.aguardando}</span>
         )}
         <Cronometro key={visao.voce.assento} encontro={encontro} aoAvisar={aoAvisar} />
       </div>

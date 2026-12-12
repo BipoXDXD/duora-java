@@ -4,6 +4,8 @@ import { ErroHttp } from "../api/http";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
 import { useConviteDaConexao } from "./useConversa";
+import { nomePeloCodigo } from "../telas/encontrar/textos";
+import { CONVITE_NA_CONVERSA as TEXTOS } from "./textos";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -23,7 +25,7 @@ export function CartaoDeConvite({
   navegarParaPagina: (url: string) => void;
 }): ReactElement {
   if (mensagem.encontroId === null || !UUID.test(mensagem.encontroId)) return <Indisponivel />;
-  if (mensagem.minha) return <p className={DICA}>Convite enviado.</p>;
+  if (mensagem.minha) return <p className={DICA}>{TEXTOS.enviado}</p>;
   return (
     <ConviteRecebido
       id={id}
@@ -37,7 +39,7 @@ export function CartaoDeConvite({
 }
 
 function Indisponivel(): ReactElement {
-  return <p className={DICA}>Convite indisponível.</p>;
+  return <p className={DICA}>{TEXTOS.indisponivel}</p>;
 }
 
 function ConviteRecebido({
@@ -75,18 +77,18 @@ function ConviteRecebido({
     } catch (falha) {
       if (!ativa.current) return;
       if (falha instanceof ErroHttp && falha.status === 404) definirExpirado(true);
-      else definirErro("Não foi possível entrar no encontro. Tente de novo.");
+      else definirErro(TEXTOS.falhaAoEntrar);
     } finally {
       entrando.current = false;
     }
   }
   if (expirado || consulta.data === null || consulta.data?.disponivel === false) return <Indisponivel />;
-  if (consulta.isPending) return <p className={DICA}>Carregando convite…</p>;
+  if (consulta.isPending) return <p className={DICA}>{TEXTOS.carregando}</p>;
   if (consulta.isError)
     return (
       <div>
         <p role="alert" className={DICA}>
-          Não foi possível carregar o convite.
+          {TEXTOS.falhaAoCarregar}
         </p>
         <button
           type="button"
@@ -95,13 +97,13 @@ function ConviteRecebido({
             void consulta.refetch();
           }}
         >
-          Tentar carregar convite
+          {TEXTOS.tentarCarregar}
         </button>
       </div>
     );
   return (
     <div className="grid gap-(--e-3) justify-items-start">
-      <p className={DICA}>Convite para um encontro no {consulta.data.cenario}.</p>
+      <p className={DICA}>{TEXTOS.recebido(nomePeloCodigo(consulta.data.cenario))}</p>
       <button
         type="button"
         className={BOTAO_PRIMARIO}
@@ -110,7 +112,7 @@ function ConviteRecebido({
           void entrar();
         }}
       >
-        Entrar
+        {TEXTOS.entrar}
       </button>
       {erro !== null && (
         <p role="alert" className={DICA}>

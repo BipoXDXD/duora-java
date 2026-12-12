@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.CodigoPerfil;
 import bipotheking.net.duora.perfil.Pronomes;
 import org.jspecify.annotations.Nullable;
@@ -34,14 +35,14 @@ class PronomesEscolhidosTest {
   void outrosExibeADescricao() {
     assertThat(PronomesEscolhidos.de(Pronomes.OUTROS, "ile/dile"))
         .map(PronomesEscolhidos::paraExibir)
-        .contains("ile/dile");
+        .contains(TextoPorIdioma.livre("ile/dile"));
   }
 
   @Test
   void pronomesDaListaExibemORotulo() {
     assertThat(PronomesEscolhidos.de(Pronomes.ELU_DELU, null))
         .map(PronomesEscolhidos::paraExibir)
-        .contains("elu/delu");
+        .contains(new TextoPorIdioma("elu/delu", "they/them"));
   }
 
   @Test

@@ -57,6 +57,25 @@ describe("notificacaoDoPush", () => {
     );
   });
 
+  it.each([
+    ["compativel", "Someone compatible is waiting right now.", "/encontrar"],
+    ["mensagem", "You have a new message on Duora.", `/conexoes/${CONEXAO}`],
+    ["lembrete", "A conversation is waiting for you on Duora.", "/conexoes"],
+    ["chamada", "Open Duora to see what's new.", `/conexoes/${CONEXAO}`],
+    ["outro", "Open Duora to see what's new.", "/"],
+  ])("%sEmInglesMantemODestino", (tipo, corpo, destino) => {
+    const { titulo, opcoes } = notificacaoDoPush(JSON.stringify({ tipo, conexaoId: CONEXAO, idioma: "en" }));
+    expect(titulo).toBe("Duora");
+    expect(opcoes.body).toBe(corpo);
+    expect(opcoes.data).toEqual({ url: destino });
+  });
+
+  it.each(["pt", "fr", 1, null])("idiomaDesconhecidoFicaEmPortugues (%j)", (idioma) => {
+    const { opcoes } = notificacaoDoPush(JSON.stringify({ tipo: "mensagem", conexaoId: CONEXAO, idioma }));
+    expect(opcoes.body).toBe("Você tem uma mensagem nova no Duora.");
+    expect(opcoes.data).toEqual({ url: `/conexoes/${CONEXAO}` });
+  });
+
   it("compativelTemTextoFixoETag", () => {
     expect(notificacaoDoPush('{"tipo":"compativel"}')).toEqual({
       titulo: "Duora",

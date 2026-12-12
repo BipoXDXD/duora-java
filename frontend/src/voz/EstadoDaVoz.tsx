@@ -1,16 +1,17 @@
 import type { ReactElement } from "react";
-import { type FimDaChamada, type SituacaoDaVoz, TEXTO_FALHA_CONEXAO, TEXTO_VOZ_FORA_DO_AR } from "./useChamadaDeVoz";
+import type { FimDaChamada, SituacaoDaVoz } from "./useChamadaDeVoz";
+import { VOZ } from "./textos";
 
 const ESPERANDO = "bg-ambar motion-safe:animate-pulse";
 
 const APARENCIA: Record<SituacaoDaVoz | FimDaChamada, { texto: string; ponto: string; cor?: string }> = {
-  conectando: { texto: "Conectando a voz…", ponto: ESPERANDO },
-  conectada: { texto: "Voz conectada.", ponto: "bg-verde-agua" },
-  reconectando: { texto: "A voz caiu. Reconectando…", ponto: ESPERANDO },
-  indisponivel: { texto: TEXTO_VOZ_FORA_DO_AR, ponto: "bg-coral", cor: "text-coral" },
-  falhou: { texto: TEXTO_FALHA_CONEXAO, ponto: "bg-coral", cor: "text-coral" },
-  encerrada: { texto: "Chamada encerrada.", ponto: "bg-texto-3" },
-  "nao-atendida": { texto: "A chamada não foi atendida.", ponto: "bg-texto-3" },
+  conectando: { texto: VOZ.conectando, ponto: ESPERANDO },
+  conectada: { texto: VOZ.conectada, ponto: "bg-verde-agua" },
+  reconectando: { texto: VOZ.reconectando, ponto: ESPERANDO },
+  indisponivel: { texto: VOZ.foraDoAr, ponto: "bg-coral", cor: "text-coral" },
+  falhou: { texto: VOZ.falhaAoConectar, ponto: "bg-coral", cor: "text-coral" },
+  encerrada: { texto: VOZ.encerrada, ponto: "bg-texto-3" },
+  "nao-atendida": { texto: VOZ.naoAtendida, ponto: "bg-texto-3" },
 };
 
 export interface PropsEstadoDaVoz {

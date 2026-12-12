@@ -8,7 +8,7 @@ import {
   ROTULO,
   seDisponivel,
 } from "../../componentes/estilos";
-import { Desfecho } from "./Desfecho";
+import { Desfecho, LinkDoEncarregado } from "./Desfecho";
 import type { AvisoDoDocumento, LadoDoDocumento } from "./etapas";
 import { desenharPrevia, reduzirFoto } from "./fotos";
 import { VERIFICACAO_DE_IDADE } from "./textos";
@@ -37,6 +37,8 @@ interface PropsDoEnvio {
   aviso?: AvisoDoDocumento;
   /** Os envios de documento que sobram hoje; aparecem junto do aviso de que o documento não foi lido. */
   envios: number;
+  /** O caminho de quem não tem documento brasileiro. */
+  emailDoEncarregado: string;
   /**
    * false quando a página já abre nesta etapa: o foco fica onde o navegador o pôs. Vale o da montagem:
    * escolher uma foto troca a etapa, mas não devolve o foco ao título.
@@ -57,6 +59,7 @@ export function EnvioDeDocumento({
   verso,
   aviso,
   envios,
+  emailDoEncarregado,
   focar,
   aoEscolher,
   aoFazerSelfie,
@@ -77,6 +80,11 @@ export function EnvioDeDocumento({
         </div>
       )}
       <p className={PARAGRAFO}>{TEXTOS.texto}</p>
+      <p className={PARAGRAFO}>
+        {TEXTOS.semDocumentoAntes}
+        <LinkDoEncarregado email={emailDoEncarregado} />
+        {TEXTOS.semDocumentoDepois}
+      </p>
       <div className="grid gap-(--e-4) sm:grid-cols-2">
         <CampoDaFoto lado="frente" rotulo={TEXTOS.frente} foto={frente} idDaDica={idDaDica} aoEscolher={aoEscolher} />
         <CampoDaFoto lado="verso" rotulo={TEXTOS.verso} foto={verso} idDaDica={idDaDica} aoEscolher={aoEscolher} />

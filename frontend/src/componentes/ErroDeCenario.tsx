@@ -1,5 +1,6 @@
 import { CLASSES_DO_PAINEL } from "./estilos";
 import { Moldura } from "./Moldura";
+import { ERRO_DE_CENARIO } from "./textos";
 import { Topo } from "./Topo";
 
 function nada(): void {}
@@ -26,7 +27,7 @@ export function ErroDeCenario() {
       </section>
       <main className={CLASSES_DO_PAINEL}>
         <p role="alert" className="m-0 text-[1.25rem] leading-[1.35] max-w-[32ch] celular:text-[1.125rem]">
-          Não foi possível carregar o cenário. Recarregue a página.
+          {ERRO_DE_CENARIO.naoCarregou}
         </p>
       </main>
     </Moldura>

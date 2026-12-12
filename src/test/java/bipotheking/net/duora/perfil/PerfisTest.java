@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.conta.EstadoConta;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.dominio.AjustesDeBusca;
 import bipotheking.net.duora.perfil.dominio.Apelido;
 import bipotheking.net.duora.perfil.dominio.Bio;
@@ -50,7 +51,12 @@ class PerfisTest extends BancoDeTeste {
 
     assertThat(publico)
         .isEqualTo(
-            new PerfilPublico(conta, "Bia", Optional.empty(), Optional.of("ele/dele"), true));
+            new PerfilPublico(
+                conta,
+                "Bia",
+                Optional.empty(),
+                Optional.of(new TextoPorIdioma("ele/dele", "he/him")),
+                true));
   }
 
   @Test
@@ -101,7 +107,8 @@ class PerfisTest extends BancoDeTeste {
     assertThat(perfis.completo(conta).orElseThrow().orientacao()).isEmpty();
 
     servicoDeOrientacao.salvar(conta, Orientacao.LESBICA, null, true, true);
-    assertThat(perfis.completo(conta).orElseThrow().orientacao()).contains("Lésbica");
+    assertThat(perfis.completo(conta).orElseThrow().orientacao())
+        .contains(new TextoPorIdioma("Lésbica", "Lesbian"));
   }
 
   @Test

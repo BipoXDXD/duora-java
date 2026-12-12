@@ -8,6 +8,7 @@ import {
   seDisponivel,
 } from "./estilos";
 import { LinkDaConta } from "./LinkDaConta";
+import { COMUNS, TOPO } from "./textos";
 
 interface PropsTopo {
   /** O Sair só existe no convite e na montagem; fora deles, o lugar dele é do link da conta. */
@@ -62,7 +63,7 @@ export function Topo({
   return (
     <header className={CLASSES_DO_TOPO}>
       <h1 className="titulo m-0 font-titulo font-semibold text-[1.75rem] leading-[1.1] tracking-[-0.01em] celular:text-[1.25rem] celular-deitado:text-[1.25rem]">
-        Antes da primeira estrela
+        {TOPO.titulo}
       </h1>
       <button
         type="button"
@@ -75,7 +76,7 @@ export function Topo({
         onClick={seDisponivel(enviandoSaida, aoAlternarSaida)}
         onKeyDown={aoTeclar}
       >
-        Sair
+        {TOPO.sair}
       </button>
       {/* Só um dos dois por vez: com o Sair e o link juntos, o topo do celular quebraria linha. */}
       {mostrarLinkDaConta && !mostrarSair && <LinkDaConta />}
@@ -99,7 +100,7 @@ export function Topo({
             aria-disabled={indisponivel}
             onClick={seDisponivel(enviandoSaida, aoContinuar)}
           >
-            Continuar no terraço
+            {TOPO.continuar}
           </button>
           <button
             type="button"
@@ -108,7 +109,7 @@ export function Topo({
             aria-disabled={indisponivel}
             onClick={seDisponivel(enviandoSaida, aoEncerrar)}
           >
-            {enviandoSaida ? "Enviando…" : acao}
+            {enviandoSaida ? COMUNS.enviando : acao}
           </button>
         </div>
       </div>

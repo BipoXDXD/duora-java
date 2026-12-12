@@ -12,6 +12,7 @@ import bipotheking.net.duora.conta.DenunciasPublicas;
 import bipotheking.net.duora.moderacao.Auditoria;
 import bipotheking.net.duora.moderacao.RegistroDeAuditoria;
 import bipotheking.net.duora.moderacao.dominio.TipoDeAcao;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -52,7 +53,8 @@ class DenunciasPublicasAdminApiTest extends BancoDeTeste {
         "https://meetduora.com/exemplo",
         "pessoa@real.example",
         "tok",
-        "127.0.0.1");
+        "127.0.0.1",
+        Idioma.PT);
 
     String corpo =
         mvc.perform(get("/api/admin/denuncias-publicas").cookie(cookie(admin)))

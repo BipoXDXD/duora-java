@@ -16,6 +16,7 @@ import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.conta.dominio.RepositorioDeAceites;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeVerificacoes;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import bipotheking.net.duora.web.MesmaOrigem;
@@ -199,7 +200,7 @@ class EntradaDeTesteApiTest extends BancoDeTeste {
                 .param("id", contaId)
                 .query(String.class)
                 .single())
-        .isEqualTo(documentos.atual(DocumentoLegal.TERMOS).versao());
+        .isEqualTo(documentos.atual(DocumentoLegal.TERMOS, Idioma.PT).versao());
     assertThat(
             jdbc.sql(
                     "select versao from aceite_documento where conta_id = :id and documento ="
@@ -207,7 +208,7 @@ class EntradaDeTesteApiTest extends BancoDeTeste {
                 .param("id", contaId)
                 .query(String.class)
                 .single())
-        .isEqualTo(documentos.atual(DocumentoLegal.PRIVACIDADE).versao());
+        .isEqualTo(documentos.atual(DocumentoLegal.PRIVACIDADE, Idioma.PT).versao());
     assertThat(
             jdbc.sql("select count(*) from verificacao_idade where conta_id = :id")
                 .param("id", contaId)
@@ -251,6 +252,17 @@ class EntradaDeTesteApiTest extends BancoDeTeste {
                 .query(String.class)
                 .single())
         .isEqualTo("en");
+    assertThat(
+            jdbc.sql(
+                    """
+                    select resumo_sha256 from aceite_documento
+                    where documento = 'TERMOS'
+                      and conta_id = (select id from conta where email = :email)
+                    """)
+                .param("email", email)
+                .query(String.class)
+                .single())
+        .isEqualTo(documentos.atual(DocumentoLegal.TERMOS, Idioma.EN).resumoSha256());
   }
 
   @Test

@@ -7,6 +7,7 @@ import { FotoOuSilhueta } from "../componentes/FotoOuSilhueta";
 import { canal, type Canal } from "../eventos/canal";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { useListaDeConexoes } from "./useConversa";
+import { CONEXOES as TEXTOS } from "./textos";
 
 export function ConexoesTela({ canalEventos = canal }: { canalEventos?: Canal }): ReactElement {
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -20,28 +21,26 @@ export function ConexoesTela({ canalEventos = canal }: { canalEventos?: Canal })
 
   return (
     <>
-      <title>Conexões | Duora</title>
+      <title>{TEXTOS.tituloDaAba}</title>
       <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
-        Conexões
+        {TEXTOS.titulo}
       </h1>
       {consulta.isPending && (
         <p role="status" className={`${DICA} mt-(--e-5)`}>
-          Carregando conexões…
+          {TEXTOS.carregando}
         </p>
       )}
       {consulta.isError && (
         <div className="mt-(--e-5) grid gap-(--e-3) justify-items-start">
           <p role="alert" className={DICA}>
-            Não foi possível carregar suas conexões.
+            {TEXTOS.falha}
           </p>
           <button type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={atualizar}>
-            Tentar de novo
+            {TEXTOS.tentarDeNovo}
           </button>
         </div>
       )}
-      {consulta.data?.length === 0 && (
-        <p className={`${DICA} mt-(--e-5)`}>Suas conexões vão aparecer aqui depois de um sim mútuo.</p>
-      )}
+      {consulta.data?.length === 0 && <p className={`${DICA} mt-(--e-5)`}>{TEXTOS.vazia}</p>}
       <ListaDeConexoes itens={consulta.data ?? []} />
       <button
         type="button"
@@ -52,16 +51,16 @@ export function ConexoesTela({ canalEventos = canal }: { canalEventos?: Canal })
           definirMostrandoOcultas((atual) => !atual);
         }}
       >
-        Conversas ocultas
+        {TEXTOS.ocultas}
       </button>
       {mostrandoOcultas && (
         <div id="conversas-ocultas">
-          <h2 className="mt-(--e-4) font-titulo text-[1.25rem]">Conversas ocultas</h2>
-          {ocultas.isPending && <p className={DICA}>Carregando conversas ocultas…</p>}
+          <h2 className="mt-(--e-4) font-titulo text-[1.25rem]">{TEXTOS.ocultas}</h2>
+          {ocultas.isPending && <p className={DICA}>{TEXTOS.carregandoOcultas}</p>}
           {ocultas.isError && (
             <div>
               <p role="alert" className={DICA}>
-                Não foi possível carregar as conversas ocultas.
+                {TEXTOS.falhaNasOcultas}
               </p>
               <button
                 type="button"
@@ -70,17 +69,17 @@ export function ConexoesTela({ canalEventos = canal }: { canalEventos?: Canal })
                   void ocultas.refetch();
                 }}
               >
-                Tentar de novo
+                {TEXTOS.tentarDeNovo}
               </button>
             </div>
           )}
-          {ocultas.data?.length === 0 && <p className={DICA}>Nenhuma conversa oculta.</p>}
+          {ocultas.data?.length === 0 && <p className={DICA}>{TEXTOS.semOcultas}</p>}
           <ListaDeConexoes itens={ocultas.data ?? []} />
         </div>
       )}
       <p className="mt-(--e-7) mb-0">
         <Link to="/encontrar" className={LINK_DE_SAIDA}>
-          Voltar a Encontrar
+          {TEXTOS.voltar}
         </Link>
       </p>
     </>
@@ -97,18 +96,14 @@ function ListaDeConexoes({ itens }: { itens: ConexaoResumo[] }): ReactElement | 
             to={`/conexoes/${encodeURIComponent(item.id)}`}
             className="flex items-start gap-(--e-4) p-(--e-4) rounded-(--raio) border border-ceu-600 bg-noite-950 text-marfim no-underline hover:border-ambar"
           >
-            <FotoOuSilhueta url={item.fotoUrl} alt={`Foto de ${item.apelido}`} tamanho="pequeno" />
+            <FotoOuSilhueta url={item.fotoUrl} alt={TEXTOS.foto(item.apelido)} tamanho="pequeno" />
             <div className="grid min-w-0 gap-(--e-1)">
               <span className="font-titulo font-semibold text-[1.25rem] [overflow-wrap:anywhere]">{item.apelido}</span>
-              <span className="text-texto-2 break-words">{item.ultimaMensagem ?? "Comece a conversa."}</span>
+              <span className="text-texto-2 break-words">{item.ultimaMensagem ?? TEXTOS.semMensagem}</span>
               {item.lembrete !== null && (
-                <span className="text-verde-agua">{item.lembrete === "SUA_VEZ" ? "Sua vez" : "Diga oi"}</span>
+                <span className="text-verde-agua">{item.lembrete === "SUA_VEZ" ? TEXTOS.suaVez : TEXTOS.digaOi}</span>
               )}
-              {item.naoLidas > 0 && (
-                <span className="text-ambar">
-                  {item.naoLidas === 1 ? "1 não lida" : `${String(item.naoLidas)} não lidas`}
-                </span>
-              )}
+              {item.naoLidas > 0 && <span className="text-ambar">{TEXTOS.naoLidas(item.naoLidas)}</span>}
             </div>
           </Link>
         </li>

@@ -4,6 +4,7 @@ import bipotheking.net.duora.conta.BanimentoDeContas;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.DenunciasPublicas;
 import bipotheking.net.duora.conta.GuardaAntesDeRevogarSessoes;
+import bipotheking.net.duora.conta.IdiomaDaConta;
 import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao;
 import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao.AbrirCasoDeAbusoInfantil;
 import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao.ApagarMaterial;
@@ -28,6 +29,8 @@ import bipotheking.net.duora.moderacao.dominio.SituacaoDenuncia;
 import bipotheking.net.duora.moderacao.dominio.TipoDeAcao;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.Outbox;
+import bipotheking.net.duora.nucleo.Idioma;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.CodigoFoto;
 import bipotheking.net.duora.perfil.FilaDeFotos;
 import bipotheking.net.duora.perfil.FotoId;
@@ -53,10 +56,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Moderacao {
 
-  private static final String ASSUNTO_RESPOSTA_RECURSO = "Duora: resposta ao seu pedido de revisão";
-  private static final String CORPO_RECURSO_REVERTIDO = "Sua conta foi reativada.";
-  private static final String CORPO_RECURSO_MANTIDO =
-      "A decisão foi mantida. Este pedido não tem nova revisão.";
+  private static final TextoPorIdioma ASSUNTO_RESPOSTA_RECURSO =
+      new TextoPorIdioma("Duora: resposta ao seu pedido de revisão", "Duora: reply to your appeal");
+  private static final TextoPorIdioma CORPO_RECURSO_REVERTIDO =
+      new TextoPorIdioma("Sua conta foi reativada.", "Your account was reactivated.");
+  private static final TextoPorIdioma CORPO_RECURSO_MANTIDO =
+      new TextoPorIdioma(
+          "A decisão foi mantida. Este pedido não tem nova revisão.",
+          "The decision stands. This appeal can't be reviewed again.");
 
   private final RepositorioDeDecisoesDeModeracao decisoes;
   private final RepositorioDeRecursos recursos;
@@ -71,6 +78,7 @@ public class Moderacao {
   private final Outbox outbox;
   private final ArmazemDeImagens armazem;
   private final Clock relogio;
+  private final IdiomaDaConta idiomas;
 
   Moderacao(
       RepositorioDeDecisoesDeModeracao decisoes,
@@ -85,7 +93,8 @@ public class Moderacao {
       Auditoria auditoria,
       Outbox outbox,
       ArmazemDeImagens armazem,
-      Clock relogio) {
+      Clock relogio,
+      IdiomaDaConta idiomas) {
     this.decisoes = Objects.requireNonNull(decisoes, "decisoes");
     this.recursos = Objects.requireNonNull(recursos, "recursos");
     this.casos = Objects.requireNonNull(casos, "casos");
@@ -100,6 +109,7 @@ public class Moderacao {
     this.outbox = Objects.requireNonNull(outbox, "outbox");
     this.armazem = Objects.requireNonNull(armazem, "armazem");
     this.relogio = Objects.requireNonNull(relogio, "relogio");
+    this.idiomas = Objects.requireNonNull(idiomas, "idiomas");
   }
 
   @Transactional
@@ -380,7 +390,9 @@ public class Moderacao {
     return new ResultadoDaAcao(decisao.name(), false, contaReativada);
   }
 
-  private void enviarRespostaRecurso(ContaId contaId, String texto) {
+  private void enviarRespostaRecurso(ContaId contaId, TextoPorIdioma corpo) {
+    Idioma idioma = idiomas.de(contaId);
+    String texto = corpo.em(idioma);
     recursos
         .emailDaConta(contaId)
         .ifPresent(email ->
@@ -388,7 +400,7 @@ public class Moderacao {
                 Outbox.EMAIL,
                 "recurso:" + contaId.valor(),
                 new MensagemDeEmail(
-                    email, ASSUNTO_RESPOSTA_RECURSO, texto, "<p>" + texto + "</p>")));
+                    email, ASSUNTO_RESPOSTA_RECURSO.em(idioma), texto, "<p>" + texto + "</p>")));
   }
 
   private DenunciaParaDecisao exigirDenunciaParaAdmin(ContaId admin, UUID denunciaId) {

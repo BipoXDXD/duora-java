@@ -155,6 +155,15 @@ it("um manifest em caminho próprio é lido e apagado", async () => {
   expect(existsSync(join(build.outDir, "manifesto.json"))).toBe(false);
 });
 
+it("uma entrada sob demanda pedida entra no shell com os seus imports", async () => {
+  const build = montarBuild();
+
+  await gerarServiceWorker({ ...build, raizDoFront, assetsDoShell: [], entradasDoShell: ["src/tardio.ts"] });
+
+  const shell = /^const SHELL = (\[.*\]);$/m.exec(readFileSync(join(build.outDir, "sw.js"), "utf-8"))?.[1];
+  expect(JSON.parse(shell ?? "null")).toContain("/app/tardio-ghi.js");
+}, 60_000);
+
 it("um import que falta no manifest falha o build", async () => {
   const build = montarBuild({
     "index.html": { file: "app/index-abc.js", src: "index.html", isEntry: true, imports: ["_sumido-xyz.js"] },
