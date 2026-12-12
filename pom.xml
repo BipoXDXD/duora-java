@@ -38,6 +38,7 @@
         <!-- Motor das jornadas E2E: chromium, firefox ou webkit (-Dnavegador=...) -->
         <navegador>chromium</navegador>
         <e2e.exclui.turn>**/NenhumExcluidoPorNavegador.java</e2e.exclui.turn>
+        <e2e.exclui.ensaio>**/NenhumExcluidoPorEnsaio.java</e2e.exclui.ensaio>
         <e2e.exclui.android>**/VozAndroidIT.java</e2e.exclui.android>
         <!-- Propriedades opcionais do perfil -Psmoke -->
         <duora.url/>
@@ -577,10 +578,12 @@
                                 <exclude>**/VerificacaoAwsSmokeIT.java</exclude>
                                 <!-- Relay Coturn roda em Chromium; Firefox/WebKit ativam perfil abaixo -->
                                 <exclude>${e2e.exclui.turn}</exclude>
+                                <!-- O smoke sempre usa Chromium: o ensaio dele roda uma vez só, nesse job -->
+                                <exclude>${e2e.exclui.ensaio}</exclude>
                                 <!-- Emulador Android real: roda só com -Pe2e -Dit.test=VozAndroidIT -Dandroid=true -->
                                 <exclude>${e2e.exclui.android}</exclude>
                                 <!-- Smoke contra URL externa roda exclusivamente em -Psmoke -->
-                                <exclude>**/e2e/smoke/*IT.java</exclude>
+                                <exclude>**/e2e/smoke/SmokeIT.java</exclude>
                                 <!-- Rodada multi-agente do piloto roda exclusivamente em -Ppiloto -->
                                 <exclude>**/e2e/piloto/*IT.java</exclude>
                             </excludes>
@@ -619,6 +622,7 @@
             </activation>
             <properties>
                 <e2e.exclui.turn>**/VozTurnIT.java</e2e.exclui.turn>
+                <e2e.exclui.ensaio>**/SmokeContraServidorLocalIT.java</e2e.exclui.ensaio>
             </properties>
         </profile>
         <profile>
@@ -631,6 +635,7 @@
             </activation>
             <properties>
                 <e2e.exclui.turn>**/VozTurnIT.java</e2e.exclui.turn>
+                <e2e.exclui.ensaio>**/SmokeContraServidorLocalIT.java</e2e.exclui.ensaio>
             </properties>
         </profile>
         <profile>
@@ -655,7 +660,7 @@
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <configuration>
                             <includes combine.self="override">
-                                <include>**/e2e/smoke/*IT.java</include>
+                                <include>**/e2e/smoke/SmokeIT.java</include>
                             </includes>
                             <excludes combine.self="override"/>
                             <failIfNoTests>true</failIfNoTests>

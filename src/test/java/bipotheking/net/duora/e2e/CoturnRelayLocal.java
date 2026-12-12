@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /** Subprocesso endurecido de {@code coturn/coturn:4.19.2-r0} isolado em arquivo 0600 privado. */
-final class CoturnRelayLocal implements AutoCloseable {
+public final class CoturnRelayLocal implements AutoCloseable {
   private static final String IMAGEM = "coturn/coturn:4.19.2-r0";
   private final String id = UUID.randomUUID().toString();
   private final String nome = "duora-turn-e2e-" + id;
@@ -31,7 +31,7 @@ final class CoturnRelayLocal implements AutoCloseable {
   private boolean redeCriada;
   private boolean containerCriado;
 
-  CoturnRelayLocal() throws Exception {
+  public CoturnRelayLocal() throws Exception {
     byte[] entropia = new byte[32];
     new SecureRandom().nextBytes(entropia);
     segredo = Base64.getUrlEncoder().withoutPadding().encodeToString(entropia);
@@ -133,7 +133,7 @@ final class CoturnRelayLocal implements AutoCloseable {
     }
   }
 
-  String segredo() {
+  public String segredo() {
     return segredo;
   }
 

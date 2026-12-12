@@ -143,6 +143,10 @@ class SmokeIT {
     playwright = Playwright.create();
   }
 
+  /**
+   * A exclusão das contas usa a sessão de cada contexto: nenhum teste fecha o navegador, que só cai
+   * com o {@code playwright.close()} daqui, depois da limpeza.
+   */
   @AfterEach
   void limparContasEContextos() {
     Throwable falha = null;
@@ -178,29 +182,25 @@ class SmokeIT {
   @Test
   void paginaInicialEInstalavel() {
     Browser browser = ambiente.abrirChromium(playwright);
+    BrowserContext ctx = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.ALLOW));
+    Page page = ctx.newPage();
+    Response resposta = page.navigate(ambiente.url(""));
+    assertThat(resposta).isNotNull();
+    assertThat(resposta.status()).isEqualTo(200);
+
+    String hrefManifest = page.locator("link[rel=manifest]").getAttribute("href");
+    assertThat(hrefManifest).isNotBlank();
+    APIResponse manifestResp = ctx.request().get(ambiente.url(hrefManifest));
     try {
-      BrowserContext ctx = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.ALLOW));
-      Page page = ctx.newPage();
-      Response resposta = page.navigate(ambiente.url(""));
-      assertThat(resposta).isNotNull();
-      assertThat(resposta.status()).isEqualTo(200);
-
-      String hrefManifest = page.locator("link[rel=manifest]").getAttribute("href");
-      assertThat(hrefManifest).isNotBlank();
-      APIResponse manifestResp = ctx.request().get(ambiente.url(hrefManifest));
-      try {
-        assertThat(manifestResp.status()).isEqualTo(200);
-        DocumentContext manifest = JsonPath.parse(manifestResp.text());
-        assertThat(manifest.<String>read("$.name")).isEqualTo("Duora");
-        assertThat(manifest.<String>read("$.display")).isEqualTo("standalone");
-      } finally {
-        manifestResp.dispose();
-      }
-
-      page.evaluate(ESPERAR_SERVICE_WORKER);
+      assertThat(manifestResp.status()).isEqualTo(200);
+      DocumentContext manifest = JsonPath.parse(manifestResp.text());
+      assertThat(manifest.<String>read("$.name")).isEqualTo("Duora");
+      assertThat(manifest.<String>read("$.display")).isEqualTo("standalone");
     } finally {
-      browser.close();
+      manifestResp.dispose();
     }
+
+    page.evaluate(ESPERAR_SERVICE_WORKER);
   }
 
   @Test
@@ -285,44 +285,40 @@ class SmokeIT {
   @Test
   void encontroPrivadoDeDuasContasDeTeste() {
     Browser browser = ambiente.abrirChromium(playwright);
-    try {
-      BrowserContext ctxA = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
-      BrowserContext ctxB = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
-      ContaDeSmoke contaA = registrar(ambiente.novaConta(ctxA));
-      ContaDeSmoke contaB = registrar(ambiente.novaConta(ctxB));
-      contaA.prepararPerfil("Smoke A");
-      contaB.prepararPerfil("Smoke B");
+    BrowserContext ctxA = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
+    BrowserContext ctxB = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
+    ContaDeSmoke contaA = registrar(ambiente.novaConta(ctxA));
+    ContaDeSmoke contaB = registrar(ambiente.novaConta(ctxB));
+    contaA.prepararPerfil("Smoke A");
+    contaB.prepararPerfil("Smoke B");
 
-      Page pageA = ctxA.newPage();
-      Page pageB = ctxB.newPage();
+    Page pageA = ctxA.newPage();
+    Page pageB = ctxB.newPage();
 
-      String linkConvite = criarConvitePelaUi(pageA);
-      entrarPorConvitePelaUi(pageB, linkConvite);
+    String linkConvite = criarConvitePelaUi(pageA);
+    entrarPorConvitePelaUi(pageB, linkConvite);
 
-      assertNoEncontroCom(pageA, "Smoke B");
-      assertNoEncontroCom(pageB, "Smoke A");
+    assertNoEncontroCom(pageA, "Smoke B");
+    assertNoEncontroCom(pageB, "Smoke A");
 
-      pageA
-          .getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair").setExact(true))
-          .click();
-      pageA
-          .getByRole(
-              AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair agora").setExact(true))
-          .click();
+    pageA
+        .getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair").setExact(true))
+        .click();
+    pageA
+        .getByRole(
+            AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair agora").setExact(true))
+        .click();
 
-      assertThat(
-              pageA.getByRole(
-                  AriaRole.HEADING,
-                  new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
-          .isVisible();
-      assertThat(
-              pageB.getByRole(
-                  AriaRole.HEADING,
-                  new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
-          .isVisible();
-    } finally {
-      browser.close();
-    }
+    assertThat(
+            pageA.getByRole(
+                AriaRole.HEADING,
+                new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
+        .isVisible();
+    assertThat(
+            pageB.getByRole(
+                AriaRole.HEADING,
+                new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
+        .isVisible();
   }
 
   @Test
@@ -424,7 +420,6 @@ class SmokeIT {
             assertThat(segunda.bytesReceived()).isGreaterThan(primeira.bytesReceived());
           });
     } finally {
-      browser.close();
       Files.deleteIfExists(wav);
       Files.deleteIfExists(tempDir);
     }
