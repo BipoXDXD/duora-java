@@ -51,6 +51,17 @@ final class ParesDaFila {
     }
   }
 
+  /**
+   * O encontro da entrada acabou e ela não volta a esperar. No cancelado por ausência, quem chegou
+   * volta, e a entrada segue valendo até o ciclo decidir.
+   */
+  boolean sairaNoProximoCiclo(EntradaNaFila entrada) {
+    return Optional.ofNullable(entrada.encontroId())
+        .flatMap(encontro -> abertura.acompanhar(encontro, List.of(entrada.conta())))
+        .filter(par -> !par.ativo() && !par.canceladoPorAusencia())
+        .isPresent();
+  }
+
   private Optional<String> encontroDe(ContaId conta) {
     return repositorio.daConta(conta).map(EntradaNaFila::encontroId);
   }

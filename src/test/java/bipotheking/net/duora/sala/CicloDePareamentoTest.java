@@ -578,6 +578,34 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void consultaDepoisDoEncontroEncerradoDizForaDaFilaSemEsperarOCiclo() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    assertThat(fila.estado(bia.id()).map(EstadoNaFila::situacao)).contains(SituacaoNaFila.PAREADO);
+
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    assertThat(fila.estado(ana.id())).isEmpty();
+    assertThat(fila.estado(bia.id())).isEmpty();
+  }
+
+  /** Quem chegou vai voltar a esperar no próximo ciclo: dizer "fora da fila" seria falso. */
+  @Test
+  void consultaDepoisDeOParNaoAparecerNaoDizForaDaFila() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    assertThat(fila.estado(ana.id())).isPresent();
+  }
+
+  @Test
   void voltarAFilaDepoisDeOParNaoAparecerMantemOLugarDeQuemChegou() throws Exception {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);

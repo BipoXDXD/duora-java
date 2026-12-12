@@ -202,9 +202,15 @@ public class Fila {
     repositorio.remover(evento.conta());
   }
 
-  /** O estado da conta na fila; vazio se ela não está. */
+  /**
+   * O estado da conta na fila; vazio se ela não está, ou se só resta a linha de um encontro que já
+   * acabou e que o próximo ciclo vai tirar.
+   */
   public Optional<EstadoNaFila> estado(ContaId conta) {
-    return repositorio.daConta(conta).map(this::estadoDe);
+    return repositorio
+        .daConta(conta)
+        .filter(entrada -> !paresDaFila.sairaNoProximoCiclo(entrada))
+        .map(this::estadoDe);
   }
 
   /**
