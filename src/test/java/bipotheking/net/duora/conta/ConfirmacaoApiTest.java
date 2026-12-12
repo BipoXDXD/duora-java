@@ -36,6 +36,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -84,6 +86,26 @@ class ConfirmacaoApiTest extends BancoDeTeste {
 
     assertThat(estadoDaConta(email)).isEqualTo("PENDENTE");
     assertThat(sessoesAbertas()).isOne();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"en, en", "pt, pt", "fr, pt"})
+  void contaNovaGuardaOIdiomaDoPedido(String cookie, String esperado) throws Exception {
+    String email = emailNovo();
+
+    confirmar(pedirLink(email), new Cookie("idioma", cookie)).andExpect(status().isOk());
+
+    assertThat(idiomaDaConta(email)).isEqualTo(esperado);
+  }
+
+  @Test
+  void entrarDeNovoNaoMudaOIdiomaDaConta() throws Exception {
+    String email = emailNovo();
+    confirmar(pedirLink(email)).andExpect(status().isOk());
+
+    confirmar(pedirLink(email), new Cookie("idioma", "en")).andExpect(status().isOk());
+
+    assertThat(idiomaDaConta(email)).isEqualTo("pt");
   }
 
   @Test
@@ -349,6 +371,13 @@ class ConfirmacaoApiTest extends BancoDeTeste {
 
   private String estadoDaConta(String email) {
     return jdbc.sql("select estado from conta where email = :email")
+        .param("email", email)
+        .query(String.class)
+        .single();
+  }
+
+  private String idiomaDaConta(String email) {
+    return jdbc.sql("select idioma from conta where email = :email")
         .param("email", email)
         .query(String.class)
         .single();

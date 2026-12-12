@@ -6,6 +6,7 @@ import bipotheking.net.duora.conta.dominio.RepositorioDeBloqueios;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeLinks;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Origem;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.LimiteDeTaxa;
@@ -101,19 +102,23 @@ public class ConfirmacaoDeEntrada {
 
   /**
    * Confirma o link e abre uma sessão, encerrando a anterior do mesmo navegador. O limite de taxa
-   * conta por IP; o registro de acesso do login guarda IP e porta.
+   * conta por IP; o registro de acesso do login guarda IP e porta. O {@code idioma} só vale para a
+   * conta que nasce aqui.
    *
    * @throws ErroDeNegocio {@code LIMITE_DE_TAXA}, {@code LINK_INVALIDO} ou {@code
    *     CONTA_INDISPONIVEL}
    */
   public ResultadoDaConfirmacao confirmar(
-      @Nullable String token, Origem origem, Optional<String> tokenDaSessaoAnterior) {
+      @Nullable String token,
+      Origem origem,
+      Optional<String> tokenDaSessaoAnterior,
+      Idioma idioma) {
     limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, origem.ip());
     if (token == null || token.isEmpty() || token.length() > TAMANHO_MAXIMO_DO_TOKEN) {
       throw linkInvalido();
     }
     ResultadoDaConfirmacao resultado =
-        transacao.execute(status -> efetuar(token, origem, tokenDaSessaoAnterior));
+        transacao.execute(status -> efetuar(token, origem, tokenDaSessaoAnterior, idioma));
     if (resultado == null) {
       throw new IllegalStateException("A transação da confirmação não devolveu resultado");
     }
@@ -121,7 +126,7 @@ public class ConfirmacaoDeEntrada {
   }
 
   private ResultadoDaConfirmacao efetuar(
-      String token, Origem origem, Optional<String> tokenDaSessaoAnterior) {
+      String token, Origem origem, Optional<String> tokenDaSessaoAnterior, Idioma idioma) {
     Email email =
         links
             .consumir(Resumos.sha256(token), relogio.instant())
@@ -136,7 +141,7 @@ public class ConfirmacaoDeEntrada {
       conta = existente.get().id();
       estado = existente.get().estado();
     } else {
-      Optional<ContaId> criada = contas.criarPendente(email);
+      Optional<ContaId> criada = contas.criarPendente(email, idioma);
       if (criada.isPresent()) {
         conta = criada.get();
         estado = EstadoConta.PENDENTE;

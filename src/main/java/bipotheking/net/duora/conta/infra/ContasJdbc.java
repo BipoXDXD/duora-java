@@ -6,6 +6,7 @@ import bipotheking.net.duora.conta.dominio.Conta;
 import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.nucleo.Idioma;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -47,13 +48,13 @@ class ContasJdbc implements RepositorioDeContas {
   }
 
   @Override
-  public Optional<ContaId> criarPendente(Email email) {
+  public Optional<ContaId> criarPendente(Email email, Idioma idioma) {
     UUID id = geradorDeIds.novo();
     int criadas =
         jdbc.sql(
                 """
-                insert into conta (id, email, estado, criada_em, de_teste)
-                values (:id, :email, :estado, :agora, :deTeste)
+                insert into conta (id, email, estado, criada_em, de_teste, idioma)
+                values (:id, :email, :estado, :agora, :deTeste, :idioma)
                 on conflict (email) do nothing
                 """)
             .param("id", id)
@@ -61,6 +62,7 @@ class ContasJdbc implements RepositorioDeContas {
             .param("estado", EstadoConta.PENDENTE.name())
             .param("agora", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
             .param("deTeste", email.deTeste())
+            .param("idioma", idioma.codigo())
             .update();
     return criadas == 1 ? Optional.of(new ContaId(id)) : Optional.empty();
   }
