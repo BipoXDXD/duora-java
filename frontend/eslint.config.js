@@ -41,9 +41,16 @@ const THREE = {
 };
 
 // Texto que a pessoa lê vem de um catálogo `emIdioma({ pt, en })` (src/idioma/idioma.ts). Erro de programação
-// (throw new Error) e diagnóstico no console não são lidos por ela. O painel de administração fica em português.
-const FORA_DO_CATALOGO =
-  ":not(CallExpression[callee.name='emIdioma'] *):not(NewExpression *):not(CallExpression[callee.object.name='console'] *)";
+// (throw new Error, ou o super de uma classe de erro) e diagnóstico no console não são lidos por ela. O painel de
+// administração fica em português.
+const FORA_DO_CATALOGO = [
+  "CallExpression[callee.name='emIdioma'] *",
+  "NewExpression *",
+  "CallExpression[callee.type='Super'] *",
+  "CallExpression[callee.object.name='console'] *",
+]
+  .map((dentroDe) => `:not(${dentroDe})`)
+  .join("");
 const MENSAGEM_DO_IDIOMA = "Texto só em um catálogo emIdioma({ pt, en }), em português e inglês.";
 const TEXTO_SOLTO = [
   "JSXText[value=/\\p{L}{2,}/u]",
@@ -68,7 +75,6 @@ const PENDENTES = [
   "src/piloto/**",
   "src/rotas/**",
   "src/sw/**",
-  "src/telas/conta/**",
   "src/telas/encontrar/**",
   "src/telas/legal/**",
   "src/telas/perfil/**",
