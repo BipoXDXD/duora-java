@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { CARTAO_DO_PERFIL } from "./textosDaCasca";
 
 /** A marca do selo: decorativa, o texto ao lado já diz tudo. Fonte única (Minha conta e cartão). */
 export function MarcaDoSelo(): ReactElement {
@@ -24,7 +25,7 @@ export function SeloVerificado(): ReactElement {
   return (
     <span className="inline-flex items-center gap-(--e-1) text-[0.9375rem] font-semibold leading-[1.25] text-verde-agua forced-colors:text-[CanvasText]">
       <MarcaDoSelo />
-      Verificado
+      {CARTAO_DO_PERFIL.verificado}
     </span>
   );
 }

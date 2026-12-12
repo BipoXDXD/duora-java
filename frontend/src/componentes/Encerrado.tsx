@@ -1,5 +1,6 @@
 import type { AcoesDaSessao } from "../sessao/sessao";
 import { BOTAO_PRIMARIO, TELA, TEXTO_SECUNDARIO, TITULO_DE_RESULTADO } from "./estilos";
+import { ENCERRADO } from "./textos";
 
 interface PropsEncerrado {
   titulo: string;
@@ -22,7 +23,7 @@ export function Encerrado({ titulo, texto, acoes }: PropsEncerrado) {
         id="criar-outro"
         onClick={acoes.criarOutro}
       >
-        Criar outro terraço
+        {ENCERRADO.criarOutro}
       </button>
     </section>
   );

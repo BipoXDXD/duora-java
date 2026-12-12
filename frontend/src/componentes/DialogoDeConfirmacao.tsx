@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactElement, type SyntheticEvent } from "react";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, seDisponivel } from "./estilos";
+import { CANCELAR } from "./textosDaCasca";
 
 export interface PropsDoDialogoDeConfirmacao {
   aberto: boolean;
@@ -15,8 +16,6 @@ export interface PropsDoDialogoDeConfirmacao {
   /** Com a confirmação a caminho, nada no diálogo responde: a ação já saiu. */
   enviando: boolean;
 }
-
-const CANCELAR = "Cancelar";
 
 /**
  * Confirmação de uma ação sem volta, no <dialog> nativo com showModal(): o navegador põe o diálogo no

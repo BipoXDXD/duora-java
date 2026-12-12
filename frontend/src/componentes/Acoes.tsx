@@ -4,6 +4,7 @@ import { aberturaAtiva, type Visao } from "../dominio/visao";
 import type { AcoesDaSessao } from "../sessao/sessao";
 import type { Acao } from "../sessao/tipos";
 import { BOTAO_PRIMARIO, BOTAO_TEXTO, seDisponivel } from "./estilos";
+import { ACOES, ENVIANDO } from "./textos";
 
 interface PropsAcoes {
   visao: Visao;
@@ -23,9 +24,9 @@ export function Acoes({ visao, enviando, somLigado, acoes, aoAlternarSom }: Prop
   const voceConfirmou = visao.prontos.voce;
   const revelado = visao.fase === "REVELADO";
   const indisponivel = enviando !== null || (!visao.confirmacao.podeConfirmar && !voceConfirmou);
-  let textoPronto = voceConfirmou ? "Voltar a ajustar" : c.textos.pronto;
+  let textoPronto = voceConfirmou ? ACOES.voltarAAjustar : c.textos.pronto;
   if (enviando === "pronto") {
-    textoPronto = "Enviando…";
+    textoPronto = ENVIANDO;
   }
 
   return (
@@ -69,9 +70,9 @@ export function BotaoSom({ somLigado, aoAlternarSom, oculto = false }: PropsBota
       hidden={oculto}
       onClick={aoAlternarSom}
     >
-      Som{" "}
+      {ACOES.som}{" "}
       <span className="estado-som" id="estado-som" aria-hidden="true">
-        {somLigado ? "ligado" : "desligado"}
+        {somLigado ? ACOES.ligado : ACOES.desligado}
       </span>
     </button>
   );

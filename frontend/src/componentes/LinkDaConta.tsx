@@ -2,6 +2,7 @@ import { type ReactElement, useEffect, useState } from "react";
 import { type Conta, obterConta } from "../api/estadoDaConta";
 import { ErroHttp } from "../api/http";
 import { BOTAO_TEXTO } from "./estilos";
+import { LINK_DA_CONTA } from "./textos";
 
 interface PropsLinkDaConta {
   obter?: () => Promise<Conta | null>;
@@ -45,11 +46,11 @@ export function LinkDaConta({ obter = obterConta }: PropsLinkDaConta): ReactElem
   }
   return conta === null ? (
     <a href="/entrar" className={CLASSES_DO_LINK}>
-      Entrar
+      {LINK_DA_CONTA.entrar}
     </a>
   ) : (
     <a href="/conta" className={CLASSES_DO_LINK}>
-      Minha conta
+      {LINK_DA_CONTA.minhaConta}
     </a>
   );
 }

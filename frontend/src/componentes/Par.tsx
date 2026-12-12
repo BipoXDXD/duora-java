@@ -1,5 +1,6 @@
 import type { Visao } from "../dominio/visao";
 import { FotoDoPar } from "../encontro/FotoDoPar";
+import { PAR } from "./textos";
 
 const MARCA = "marca w-[10px] h-[10px] rounded-[50%]";
 const NOME = "nome text-marfim font-semibold";
@@ -20,14 +21,14 @@ export function Par({
     <ul className="par flex flex-wrap gap-x-(--e-5) gap-y-(--e-2) m-0 p-0 list-none text-texto-2" id="par">
       <li className={LINHA}>
         <span className={`${MARCA} marca-voce bg-ambar`} aria-hidden="true"></span>
-        <span className={NOME}>{visao.voce.nome}</span> (você)
+        <span className={NOME}>{visao.voce.nome}</span> {PAR.voce}
       </li>
       {parceiro && (
         <li className={LINHA}>
           {acesso === "conta" && mostrarFoto && <FotoDoPar parceiro={parceiro} />}
           <span className={`${MARCA} bg-verde-agua`} aria-hidden="true"></span>
           <span className={NOME}>{parceiro.nome}</span>
-          <span className="conexao">{parceiro.conectado ? "" : " · sem sinal"}</span>
+          <span className="conexao">{parceiro.conectado ? "" : PAR.semSinal}</span>
         </li>
       )}
     </ul>
