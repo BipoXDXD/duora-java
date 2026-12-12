@@ -1,6 +1,7 @@
 // O pedido de ajuste da noite revelada, do ponto de vista de quem olha.
 
 import { nomeDoParceiro, nomeDoParceiroNoMeio } from "./mensagens";
+import { TEXTOS } from "./textos";
 import type { Visao } from "./visao";
 
 export type SituacaoDoAjuste = "nenhum" | "meu" | "do-outro";
@@ -19,8 +20,8 @@ export function textoDoPedido(visao: Visao): string {
     case "nenhum":
       return "";
     case "meu":
-      return `Esperando ${nomeDoParceiroNoMeio(visao)} aceitar.`;
+      return TEXTOS.esperandoAceite(nomeDoParceiroNoMeio(visao));
     case "do-outro":
-      return `${nomeDoParceiro(visao)} quer ajustar a composição.`;
+      return TEXTOS.querAjustar(nomeDoParceiro(visao));
   }
 }
