@@ -25,6 +25,7 @@ import { pedirAssento } from "../api/encontros";
 import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
 import { limparRecusasDasSugestoes } from "./recusaDaSugestao";
+import { CONVERSA, OPCOES_DA_CONVERSA } from "./textos";
 
 const VAZIAS: MensagemDaConexao[] = [];
 const chaveIndisponivel = (id: string) => ["conexoes", "indisponiveis", id];
@@ -185,7 +186,7 @@ export function usePreferenciasDaConversa(id: string, eventos: Canal) {
     } catch (falha) {
       if (podeConfirmar()) {
         if (falha instanceof ErroHttp && falha.status === 404) invalidarConexao(cliente, id);
-        else definirErro("Não foi possível alterar as opções da conversa. Tente de novo.");
+        else definirErro(OPCOES_DA_CONVERSA.falha);
       }
       return false;
     } finally {
@@ -352,10 +353,7 @@ export function useConversa(id: string, eventos: Canal = canal) {
         const definir = leitura ? definirFalhaDeLeitura : definirFalha;
         definir({
           id,
-          texto:
-            erro instanceof ErroHttp
-              ? (erro.mensagem ?? "Não foi possível atualizar a conversa. Tente de novo.")
-              : "Não foi possível atualizar a conversa. Tente de novo.",
+          texto: erro instanceof ErroHttp ? (erro.mensagem ?? CONVERSA.falhaAoAtualizar) : CONVERSA.falhaAoAtualizar,
         });
       }
     },

@@ -78,7 +78,8 @@ export function Encontrar({ canalEventos = canal }: { canalEventos?: Canal }): R
   const [parametros] = useSearchParams();
   const [falha, setFalha] = useState<Falha | null>(null);
   const aviso = parametros.get("aviso");
-  const mensagemAviso = aviso === "denuncia" ? "Denúncia enviada." : aviso === "bloqueio" ? "Pessoa bloqueada." : null;
+  const mensagemAviso =
+    aviso === "denuncia" ? ENCONTRAR.denunciaEnviada : aviso === "bloqueio" ? ENCONTRAR.pessoaBloqueada : null;
   const alerta = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   // Trava síncrona: o isPending só chega no render seguinte, e um duplo toque mandaria dois pedidos.

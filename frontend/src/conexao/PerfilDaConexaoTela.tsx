@@ -6,6 +6,7 @@ import { LINK_DE_SAIDA } from "../componentes/estilosDaCasca";
 import { canal, type Canal } from "../eventos/canal";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { usePerfilDaConexao } from "./useConversa";
+import { INTENCOES_DA_CONEXAO, PERFIL_DA_CONEXAO as TEXTOS } from "./textos";
 
 export function PerfilDaConexaoTela({
   conexaoId,
@@ -22,13 +23,13 @@ export function PerfilDaConexaoTela({
   const perfil = consulta.data;
   return (
     <>
-      <title>Perfil da conexão | Duora</title>
+      <title>{TEXTOS.tituloDaAba}</title>
       <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT} [overflow-wrap:anywhere]`}>
-        {consulta.indisponivel ? "Perfil indisponível" : (perfil?.apelido ?? "Perfil da conexão")}
+        {consulta.indisponivel ? TEXTOS.indisponivel : (perfil?.apelido ?? TEXTOS.titulo)}
       </h1>
       {consulta.indisponivel ? (
         <p role="status" className={`${DICA} mt-(--e-4)`}>
-          Esta conexão não está mais disponível.
+          {TEXTOS.explicacaoDoIndisponivel}
         </p>
       ) : perfil !== undefined ? (
         <div className="mt-(--e-5) grid gap-(--e-4)">
@@ -41,10 +42,8 @@ export function PerfilDaConexaoTela({
             }}
             semApelido
           />
-          <p className="m-0 text-marfim">{perfil.idade} anos</p>
-          <p className={DICA}>
-            {perfil.intencao.map((item) => (item === "AMIZADE" ? "Amizade" : "Namoro")).join(" · ")}
-          </p>
+          <p className="m-0 text-marfim">{TEXTOS.idade(perfil.idade)}</p>
+          <p className={DICA}>{perfil.intencao.map((item) => INTENCOES_DA_CONEXAO[item]).join(" · ")}</p>
           {perfil.bio !== "" && (
             <p className="m-0 whitespace-pre-wrap break-words text-texto-2 leading-[1.5]">{perfil.bio}</p>
           )}
@@ -53,7 +52,7 @@ export function PerfilDaConexaoTela({
       ) : consulta.isError ? (
         <div className="mt-(--e-4) grid gap-(--e-3) justify-items-start">
           <p role="alert" className={DICA}>
-            Não foi possível carregar o perfil.
+            {TEXTOS.falha}
           </p>
           <button
             type="button"
@@ -62,12 +61,12 @@ export function PerfilDaConexaoTela({
               void consulta.refetch();
             }}
           >
-            Tentar de novo
+            {TEXTOS.tentarDeNovo}
           </button>
         </div>
       ) : (
         <p role="status" className={`${DICA} mt-(--e-4)`}>
-          Carregando perfil…
+          {TEXTOS.carregando}
         </p>
       )}
       <p className="mt-(--e-7) mb-0">
@@ -75,7 +74,7 @@ export function PerfilDaConexaoTela({
           to={consulta.indisponivel ? "/conexoes" : `/conexoes/${encodeURIComponent(id)}`}
           className={LINK_DE_SAIDA}
         >
-          {consulta.indisponivel ? "Voltar às conexões" : "Voltar à conversa"}
+          {consulta.indisponivel ? TEXTOS.voltarAsConexoes : TEXTOS.voltarAConversa}
         </Link>
       </p>
     </>

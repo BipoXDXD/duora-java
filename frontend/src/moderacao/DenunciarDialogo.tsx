@@ -3,6 +3,7 @@ import { type ContextoDenuncia, denunciar, enviarClipe, type MotivoDenuncia } fr
 import { ErroHttp } from "../api/http";
 import { BOTAO_PERIGO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA, ERRO_DE_CAMPO } from "../componentes/estilos";
 import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
+import { DENUNCIA, ROTULO_DOS_MOTIVOS } from "./textos";
 
 export interface PropsDenunciarDialogo {
   aberto: boolean;
@@ -14,13 +15,7 @@ export interface PropsDenunciarDialogo {
   aoFechar: () => void;
 }
 
-const MOTIVOS: ReadonlyArray<{ valor: MotivoDenuncia; rotulo: string }> = [
-  { valor: "PARECE_MENOR", rotulo: "Parece menor de idade" },
-  { valor: "IMAGEM_SENSIVEL", rotulo: "Imagem sensível" },
-  { valor: "ASSEDIO", rotulo: "Assédio ou ofensa" },
-  { valor: "SPAM_OU_GOLPE", rotulo: "Spam ou golpe" },
-  { valor: "OUTRO", rotulo: "Outro" },
-];
+const MOTIVOS: readonly MotivoDenuncia[] = ["PARECE_MENOR", "IMAGEM_SENSIVEL", "ASSEDIO", "SPAM_OU_GOLPE", "OUTRO"];
 
 const LIMITE_DETALHE = 500;
 const PRAZO_ENVIO_CLIPE_MS = 600_000;
@@ -89,7 +84,7 @@ function ConteudoDenuncia({
       ) {
         limparEnvio();
         if (montadoRef.current) {
-          definirAvisoClipeNaoEnviado("O prazo para enviar o áudio expirou. Sua denúncia já foi registrada.");
+          definirAvisoClipeNaoEnviado(DENUNCIA.prazoDoAudio);
         }
       }
     };
@@ -150,7 +145,7 @@ function ConteudoDenuncia({
 
       if (prazoExpiraEmRef.current !== null && agoraMonotonico() >= prazoExpiraEmRef.current) {
         limparEnvio();
-        definirAvisoClipeNaoEnviado("O prazo para enviar o áudio expirou. Sua denúncia já foi registrada.");
+        definirAvisoClipeNaoEnviado(DENUNCIA.prazoDoAudio);
         return;
       }
 
@@ -167,7 +162,7 @@ function ConteudoDenuncia({
           return;
         }
         limparEnvio();
-        definirAvisoClipeNaoEnviado("Sua denúncia foi registrada, mas o áudio não foi enviado.");
+        definirAvisoClipeNaoEnviado(DENUNCIA.audioNaoEnviado);
       }
     } catch (e) {
       if (canceladoOuDesmontado()) {
@@ -177,7 +172,7 @@ function ConteudoDenuncia({
       if (e instanceof ErroHttp && e.mensagem) {
         definirErro(e.mensagem);
       } else {
-        definirErro("Não foi possível enviar a denúncia agora. Tente de novo.");
+        definirErro(DENUNCIA.falha);
       }
     } finally {
       if (controladorRef.current === controlador) {
@@ -203,40 +198,40 @@ function ConteudoDenuncia({
     <>
       <p id={idDoTexto} className="mt-(--e-2) mb-0 text-texto-2 leading-[1.5]">
         {contexto.tipo === "CONEXAO" || contexto.tipo === "MENSAGEM_CONEXAO"
-          ? "A denúncia será registrada para análise. A outra pessoa não recebe o motivo nem os detalhes."
-          : "A denúncia encerra o encontro na hora sem avisar a outra pessoa por que terminou."}
+          ? DENUNCIA.explicacaoNaConexao
+          : DENUNCIA.explicacaoNoEncontro}
       </p>
       {denunciaRegistradaId === null && (
         <>
           <fieldset aria-labelledby={grupoMotivoId} className="mt-(--e-4) m-0 border-0 p-0">
             <legend id={grupoMotivoId} className="mb-(--e-2) font-semibold text-marfim">
-              Motivo
+              {DENUNCIA.motivo}
             </legend>
             <div className="grid gap-(--e-2)">
-              {MOTIVOS.map((item) => (
+              {MOTIVOS.map((valor) => (
                 <label
-                  key={item.valor}
+                  key={valor}
                   className="flex items-center gap-(--e-3) rounded-(--raio) border border-ceu-600/70 px-(--e-3) py-(--e-2) cursor-pointer hover:border-ceu-400"
                 >
                   <input
                     type="radio"
                     name={grupoMotivoId}
-                    value={item.valor}
-                    checked={motivo === item.valor}
+                    value={valor}
+                    checked={motivo === valor}
                     onChange={() => {
-                      definirMotivo(item.valor);
+                      definirMotivo(valor);
                       definirErro("");
                     }}
                     className="h-[18px] w-[18px] accent-ambar cursor-pointer"
                   />
-                  <span>{item.rotulo}</span>
+                  <span>{ROTULO_DOS_MOTIVOS[valor]}</span>
                 </label>
               ))}
             </div>
           </fieldset>
           <div className="mt-(--e-4) grid gap-(--e-1)">
             <label htmlFor={detalheId} className="text-[0.9375rem] text-texto-2">
-              Detalhes opcionais (até {LIMITE_DETALHE} caracteres)
+              {DENUNCIA.detalhes(LIMITE_DETALHE)}
             </label>
             <textarea
               id={detalheId}
@@ -246,7 +241,7 @@ function ConteudoDenuncia({
                 const valor = evento.target.value;
                 definirDetalhe(valor);
                 if (Array.from(valor.trim()).length > LIMITE_DETALHE) {
-                  definirErro(`O detalhe pode ter até ${String(LIMITE_DETALHE)} caracteres.`);
+                  definirErro(DENUNCIA.detalheLongo(LIMITE_DETALHE));
                 } else {
                   definirErro("");
                 }
@@ -268,10 +263,10 @@ function ConteudoDenuncia({
                   aria-describedby={`${consentimentoId}-ajuda`}
                   className="mt-[2px] h-[18px] w-[18px] accent-ambar cursor-pointer"
                 />
-                <span>Enviar os últimos 60 segundos do áudio que recebi</span>
+                <span>{DENUNCIA.enviarAudio}</span>
               </label>
               <p id={`${consentimentoId}-ajuda`} className={DICA}>
-                O áudio sai do seu aparelho só se você marcar esta opção, e vai só para a moderação.
+                {DENUNCIA.dicaDoAudio}
               </p>
             </div>
           )}
@@ -287,7 +282,7 @@ function ConteudoDenuncia({
       </p>
       <div className="mt-(--e-5) flex flex-wrap justify-end gap-(--e-3)">
         <button ref={cancelarRef} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={cancelarOuFechar}>
-          {avisoClipeNaoEnviado !== "" ? "Concluir" : "Cancelar"}
+          {avisoClipeNaoEnviado !== "" ? DENUNCIA.concluir : DENUNCIA.cancelar}
         </button>
         {denunciaRegistradaId === null && (
           <button
@@ -300,7 +295,7 @@ function ConteudoDenuncia({
               }
             }}
           >
-            {enviando ? "Enviando…" : "Enviar denúncia"}
+            {enviando ? DENUNCIA.enviando : DENUNCIA.enviar}
           </button>
         )}
       </div>
@@ -371,7 +366,7 @@ export function DenunciarDialogo({
       ].join(" ")}
     >
       <h2 id={idDoTitulo} className="m-0 font-titulo font-semibold text-[1.5rem] leading-[1.2]">
-        Denunciar comportamento
+        {DENUNCIA.titulo}
       </h2>
       {aberto && (
         <ConteudoDenuncia
