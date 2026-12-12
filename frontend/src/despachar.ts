@@ -1,7 +1,11 @@
 import type { Root } from "react-dom/client";
 import { lerConvite } from "./convite";
+import { emIdioma } from "./idioma/idioma";
 
-const AVISO_DE_FALHA = "A página não carregou. Confira a conexão e recarregue.";
+const AVISO_DE_FALHA = emIdioma({
+  pt: "A página não carregou. Confira a conexão e recarregue.",
+  en: "This page didn't load. Check your connection and reload.",
+});
 
 /** O terraço vive em "/" (e no index.html servido direto); todo o resto é da casca de conta. */
 export function ehCaminhoDoTerraco(caminho: string): boolean {
