@@ -310,19 +310,8 @@ class SmokeIT {
             AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair agora").setExact(true))
         .click();
 
-    assertThat(
-            pageA.getByRole(
-                AriaRole.HEADING,
-                new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
-        .isVisible();
-    assertThat(pageB).hasURL(Pattern.compile("/encontros/.+/decisao"));
-    assertThat(
-            pageB.getByRole(
-                AriaRole.HEADING,
-                new Page.GetByRoleOptions()
-                    .setName("Quer continuar a conversa com Smoke A?")
-                    .setExact(true)))
-        .isVisible();
+    assertNaDecisaoSobre(pageA, "Smoke B");
+    assertNaDecisaoSobre(pageB, "Smoke A");
   }
 
   @Test
@@ -503,6 +492,18 @@ class SmokeIT {
             AriaRole.BUTTON,
             new Page.GetByRoleOptions().setName("Entrar no encontro").setExact(true))
         .click();
+  }
+
+  /** Quem sai também vai para a decisão: "O encontro terminou." só aparece até o evento chegar. */
+  private void assertNaDecisaoSobre(Page page, String apelidoDoPar) {
+    assertThat(page).hasURL(Pattern.compile("/encontros/.+/decisao"));
+    assertThat(
+            page.getByRole(
+                AriaRole.HEADING,
+                new Page.GetByRoleOptions()
+                    .setName("Quer continuar a conversa com " + apelidoDoPar + "?")
+                    .setExact(true)))
+        .isVisible();
   }
 
   private void assertNoEncontroCom(Page page, String apelidoDoPar) {
