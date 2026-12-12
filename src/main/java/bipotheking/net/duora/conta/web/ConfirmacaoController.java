@@ -2,6 +2,7 @@ package bipotheking.net.duora.conta.web;
 
 import bipotheking.net.duora.conta.ConfirmacaoDeEntrada;
 import bipotheking.net.duora.conta.ConfirmacaoDeEntrada.ResultadoDaConfirmacao;
+import bipotheking.net.duora.web.IdiomaDoPedido;
 import bipotheking.net.duora.web.OrigemDaRequisicao;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
@@ -47,7 +48,8 @@ class ConfirmacaoController {
   ResponseEntity<RespostaDeConfirmacao> confirmar(
       @RequestBody PedidoDeConfirmacaoJson corpo, HttpServletRequest request) {
     ResultadoDaConfirmacao resultado =
-        confirmacao.confirmar(corpo.token(), origem.de(request), cookie.ler(request));
+        confirmacao.confirmar(
+            corpo.token(), origem.de(request), cookie.ler(request), IdiomaDoPedido.de(request));
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, cookie.emitir(resultado.tokenDaSessao()))
         .body(new RespostaDeConfirmacao(resultado.cadastroConcluido()));

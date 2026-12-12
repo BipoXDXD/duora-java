@@ -10,6 +10,7 @@ import bipotheking.net.duora.conta.dominio.RepositorioDeBloqueios;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeLinks;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Origem;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
@@ -48,7 +49,8 @@ class ConfirmacaoDeEntradaTest {
 
   @Test
   void tokenDe64CaracteresConsultaOBanco() {
-    assertThatThrownBy(() -> confirmacao.confirmar("a".repeat(64), ORIGEM, Optional.empty()))
+    assertThatThrownBy(
+            () -> confirmacao.confirmar("a".repeat(64), ORIGEM, Optional.empty(), Idioma.PT))
         .isInstanceOfSatisfying(
             ErroDeNegocio.class,
             erro -> assertThat(erro.codigo()).isEqualTo(CodigoEntrada.LINK_INVALIDO));
@@ -58,7 +60,8 @@ class ConfirmacaoDeEntradaTest {
 
   @Test
   void tokenDe65CaracteresNemConsultaOBanco() {
-    assertThatThrownBy(() -> confirmacao.confirmar("a".repeat(65), ORIGEM, Optional.empty()))
+    assertThatThrownBy(
+            () -> confirmacao.confirmar("a".repeat(65), ORIGEM, Optional.empty(), Idioma.PT))
         .isInstanceOfSatisfying(
             ErroDeNegocio.class,
             erro -> assertThat(erro.codigo()).isEqualTo(CodigoEntrada.LINK_INVALIDO));
@@ -68,7 +71,8 @@ class ConfirmacaoDeEntradaTest {
 
   @Test
   void limiteDeTaxaContaSoPeloIp() {
-    assertThatThrownBy(() -> confirmacao.confirmar("a".repeat(65), ORIGEM, Optional.empty()))
+    assertThatThrownBy(
+            () -> confirmacao.confirmar("a".repeat(65), ORIGEM, Optional.empty(), Idioma.PT))
         .isInstanceOf(ErroDeNegocio.class);
 
     verify(limiteDeTaxa).consumirPorIp("confirmar-ip", "10.0.0.1");

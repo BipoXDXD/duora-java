@@ -24,6 +24,7 @@ import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeLinks;
 import bipotheking.net.duora.eventos.EntregaEspia;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.sala.EncontrosDeTeste;
 import bipotheking.net.duora.voz.dominio.AcaoDaChamada;
@@ -399,7 +400,8 @@ class RevogacaoDeVozTest extends BancoDeTeste {
       var conf =
           executor.submit(() -> {
             pidConfirmacao.set(jdbc.sql("select pg_backend_pid()").query(Integer.class).single());
-            return confirmacao.confirmar(tokenLink, OrigemDeTeste.LOCAL, Optional.of(token(outra)));
+            return confirmacao.confirmar(
+                tokenLink, OrigemDeTeste.LOCAL, Optional.of(token(outra)), Idioma.PT);
           });
 
       await()

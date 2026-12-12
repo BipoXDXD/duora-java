@@ -2,6 +2,7 @@ package bipotheking.net.duora.conta.web;
 
 import bipotheking.net.duora.conta.EntradaDeTeste;
 import bipotheking.net.duora.conta.EntradaDeTeste.ResultadoDaEntradaDeTeste;
+import bipotheking.net.duora.web.IdiomaDoPedido;
 import bipotheking.net.duora.web.OrigemDaRequisicao;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
@@ -53,7 +54,12 @@ class EntradaDeTesteController {
       @RequestBody PedidoDeSessaoDeTesteJson corpo,
       HttpServletRequest request) {
     ResultadoDaEntradaDeTeste resultado =
-        entradaDeTeste.entrar(autorizacao, corpo.email(), corpo.nascimento(), origem.de(request));
+        entradaDeTeste.entrar(
+            autorizacao,
+            corpo.email(),
+            corpo.nascimento(),
+            origem.de(request),
+            IdiomaDoPedido.de(request));
     return ResponseEntity.ok()
         .header(HttpHeaders.SET_COOKIE, cookie.emitir(resultado.tokenDaSessao()))
         .body(

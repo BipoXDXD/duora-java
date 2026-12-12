@@ -1,6 +1,7 @@
 package bipotheking.net.duora.conta.dominio;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.Idioma;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -11,10 +12,11 @@ import java.util.Optional;
 public interface RepositorioDeContas {
 
   /**
-   * Cria a conta {@code PENDENTE} com o e-mail. Vazio quando o e-mail já tem conta, inclusive a
-   * criada por uma transação concorrente: o insert espera o commit dela e não grava nada.
+   * Cria a conta {@code PENDENTE} com o e-mail e o idioma em que ela recebe e-mails. Vazio quando o
+   * e-mail já tem conta, inclusive a criada por uma transação concorrente: o insert espera o commit
+   * dela e não grava nada.
    */
-  Optional<ContaId> criarPendente(Email email);
+  Optional<ContaId> criarPendente(Email email, Idioma idioma);
 
   Optional<Conta> porEmail(Email email);
 

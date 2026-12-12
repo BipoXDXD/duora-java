@@ -233,6 +233,27 @@ class EntradaDeTesteApiTest extends BancoDeTeste {
   }
 
   @Test
+  void contaDeTesteGuardaOIdiomaDoPedido() throws Exception {
+    String email = emailDeTeste();
+
+    mvc.perform(
+            post("/api/teste/sessao")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + SEGREDO)
+                .cookie(new Cookie("idioma", "en"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}"))
+        .andExpect(status().isOk());
+
+    assertThat(
+            jdbc.sql("select idioma from conta where email = :email")
+                .param("email", email)
+                .query(String.class)
+                .single())
+        .isEqualTo("en");
+  }
+
+  @Test
   void habilitadoComSegredoCurtoNaoSobe() {
     new ApplicationContextRunner()
         .withPropertyValues("duora.teste.habilitado=true", "duora.teste.segredo=curto-demais")

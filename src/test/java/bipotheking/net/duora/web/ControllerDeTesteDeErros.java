@@ -33,15 +33,15 @@ class ControllerDeTesteDeErros {
   void extras() {
     throw new ErroComExtras(
         CodigoWeb.REQUISICAO_INVALIDA,
-        "Veja a visão atual.",
-        Map.of("visao", Map.of("fase", "MONTANDO")),
+        "Entre para continuar.",
+        Map.of("visao", Map.of("fase", "MONTANDO"), "motivo", "Texto livre da moderação."),
         null);
   }
 
   @GetMapping("/limite")
   void limite() {
     throw new ErroComExtras(
-        CodigoWeb.LIMITE_DE_TAXA, "Espere um pouco.", Map.of(), Duration.ofMillis(899_200));
+        CodigoWeb.LIMITE_DE_TAXA, "Entre para continuar.", Map.of(), Duration.ofMillis(899_200));
   }
 
   @GetMapping("/inesperado")

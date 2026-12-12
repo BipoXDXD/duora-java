@@ -17,6 +17,7 @@ import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeBloqueios;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.Token;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
@@ -36,6 +37,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.random.RandomGenerator;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -84,6 +87,26 @@ class ConfirmacaoApiTest extends BancoDeTeste {
 
     assertThat(estadoDaConta(email)).isEqualTo("PENDENTE");
     assertThat(sessoesAbertas()).isOne();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"en, en", "pt, pt", "fr, pt"})
+  void contaNovaGuardaOIdiomaDoPedido(String cookie, String esperado) throws Exception {
+    String email = emailNovo();
+
+    confirmar(pedirLink(email), new Cookie("idioma", cookie)).andExpect(status().isOk());
+
+    assertThat(idiomaDaConta(email)).isEqualTo(esperado);
+  }
+
+  @Test
+  void entrarDeNovoNaoMudaOIdiomaDaConta() throws Exception {
+    String email = emailNovo();
+    confirmar(pedirLink(email)).andExpect(status().isOk());
+
+    confirmar(pedirLink(email), new Cookie("idioma", "en")).andExpect(status().isOk());
+
+    assertThat(idiomaDaConta(email)).isEqualTo("pt");
   }
 
   @Test
@@ -184,7 +207,7 @@ class ConfirmacaoApiTest extends BancoDeTeste {
           threads.submit(() ->
               new TransactionTemplate(transacoes)
                   .executeWithoutResult(transacao -> {
-                    repositorio.criarPendente(Email.de(email));
+                    repositorio.criarPendente(Email.de(email), Idioma.PT);
                     criou.countDown();
                     aguardar(soltar);
                   }));
@@ -349,6 +372,13 @@ class ConfirmacaoApiTest extends BancoDeTeste {
 
   private String estadoDaConta(String email) {
     return jdbc.sql("select estado from conta where email = :email")
+        .param("email", email)
+        .query(String.class)
+        .single();
+  }
+
+  private String idiomaDaConta(String email) {
+    return jdbc.sql("select idioma from conta where email = :email")
         .param("email", email)
         .query(String.class)
         .single();
