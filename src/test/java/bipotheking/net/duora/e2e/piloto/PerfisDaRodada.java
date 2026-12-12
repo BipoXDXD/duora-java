@@ -46,7 +46,7 @@ final class PerfisDaRodada {
   private final String segredoTeste;
   private final boolean inseguro;
   private final boolean semVoz;
-  private final String adminEmail;
+  private final String cookieDoAdmin;
 
   private PerfisDaRodada(
       URI baseUri,
@@ -54,13 +54,13 @@ final class PerfisDaRodada {
       String segredoTeste,
       boolean inseguro,
       boolean semVoz,
-      String adminEmail) {
+      String cookieDoAdmin) {
     this.baseUri = baseUri;
     this.urlBase = urlBase;
     this.segredoTeste = segredoTeste;
     this.inseguro = inseguro;
     this.semVoz = semVoz;
-    this.adminEmail = adminEmail;
+    this.cookieDoAdmin = cookieDoAdmin;
   }
 
   static PerfisDaRodada carregar() {
@@ -84,9 +84,13 @@ final class PerfisDaRodada {
     }
     String segredo = System.getProperty("duora.teste.segredo", "").strip();
     boolean semVoz = Boolean.parseBoolean(System.getProperty("duora.smoke.semVoz", "false"));
-    String adminEmail = System.getProperty("duora.piloto.admin.email", "").strip();
+    String cookieDoAdmin = System.getProperty("duora.piloto.admin.cookie", "").strip();
+    if (!cookieDoAdmin.isEmpty() && !ehLocal) {
+      throw new IllegalStateException(
+          "duora.piloto.admin.cookie só é permitido contra localhost/127.0.0.1");
+    }
     return new PerfisDaRodada(
-        uri, normalizada, segredo, inseguroPedido && ehLocal, semVoz, adminEmail);
+        uri, normalizada, segredo, inseguroPedido && ehLocal, semVoz, cookieDoAdmin);
   }
 
   private static boolean ehHostLocal(String host) {
@@ -113,8 +117,9 @@ final class PerfisDaRodada {
     return semVoz;
   }
 
-  String adminEmail() {
-    return adminEmail;
+  /** Só em localhost: a rodada muda a capacidade do piloto e lê as métricas. */
+  boolean temAdmin() {
+    return !cookieDoAdmin.isEmpty();
   }
 
   String segredoTeste() {
@@ -488,17 +493,20 @@ final class PerfisDaRodada {
     return agente;
   }
 
-  Agente abrirSessaoAdmin(Playwright playwright, String emailAdmin, List<Agente> rastreados) {
-    APIRequestContext req = novoRequestContext(playwright);
-    try {
-      String contaId = abrirSessao(req, emailAdmin, "1990-01-01");
-      Agente admin = new Agente(this, req, null, contaId, "AdminPiloto", "ADMIN");
-      rastreados.add(admin);
-      return admin;
-    } catch (RuntimeException | Error falha) {
-      req.dispose();
-      throw falha;
+  /**
+   * A sessão de um admin que já existe no servidor ({@code duora_sessao=...}): a entrada de teste
+   * não serve, porque o servidor nunca aceita {@code @teste.duora.invalid} como admin. Fica fora da
+   * limpeza, que exclui as contas; o contexto cai com o {@code playwright.close()}.
+   */
+  APIRequestContext requisicoesDoAdmin(Playwright playwright) {
+    if (!temAdmin()) {
+      throw new IllegalStateException("Rodada sem -Dduora.piloto.admin.cookie=duora_sessao=...");
     }
+    return playwright
+        .request()
+        .newContext(
+            new APIRequest.NewContextOptions()
+                .setExtraHTTPHeaders(Map.of("Cookie", cookieDoAdmin)));
   }
 
   private String abrirSessao(APIRequestContext req, String email, String nascimento) {
@@ -560,7 +568,7 @@ final class PerfisDaRodada {
     if (spec.intencoes().contains("NAMORO")) {
       Map<String, Object> namoro = new HashMap<>();
       namoro.put("genero", Objects.requireNonNull(spec.genero()));
-      namoro.put("descricaoGenero", null);
+      namoro.put("descricaoGenero", "OUTRO".equals(spec.genero()) ? "Agente da rodada" : null);
       namoro.put("interesses", spec.interesses());
       namoro.put("consentimento", true);
       putJson(req, "api/perfil/namoro", namoro, 200);

@@ -10,6 +10,7 @@ import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EspecificacaoDePerfil;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EstadoFilaJson;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
+import com.microsoft.playwright.APIRequestContext;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
@@ -33,7 +34,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -184,12 +184,12 @@ class RodadaDeAgentesIT {
     boolean sucesso = false;
     Map<String, Long> contagens = new LinkedHashMap<>();
     Map<String, Object> evidencias = new LinkedHashMap<>();
-    Agente admin = null;
+    APIRequestContext admin = null;
     Integer capacidadeOriginal = null;
     try {
       int capacidadeAlvo = 10;
-      if (perfis.ehLocalhost() && perfis.adminEmail().endsWith("@teste.duora.invalid")) {
-        admin = perfis.abrirSessaoAdmin(playwright, perfis.adminEmail(), agentes);
+      if (perfis.temAdmin()) {
+        admin = perfis.requisicoesDoAdmin(playwright);
         int atual = consultarCapacidadePiloto(admin);
         if (atual > 10) {
           capacidadeOriginal = atual;
@@ -536,19 +536,14 @@ class RodadaDeAgentesIT {
   }
 
   @Test
-  @EnabledIfSystemProperty(named = "duora.piloto.admin.email", matches = ".+")
+  @EnabledIfSystemProperty(named = "duora.piloto.admin.cookie", matches = ".+")
   void metricasReaisNaoMudam() {
-    Assumptions.assumeTrue(perfis.ehLocalhost(), "metricasReaisNaoMudam só roda contra localhost");
-    Assumptions.assumeTrue(
-        perfis.adminEmail().endsWith("@teste.duora.invalid"),
-        "duora.piloto.admin.email deve ser uma conta de teste @teste.duora.invalid");
-
     long inicio = System.currentTimeMillis();
     boolean sucesso = false;
     Map<String, Long> contagens = new LinkedHashMap<>();
     Map<String, Object> evidencias = new LinkedHashMap<>();
     try {
-      Agente admin = perfis.abrirSessaoAdmin(playwright, perfis.adminEmail(), agentes);
+      APIRequestContext admin = perfis.requisicoesDoAdmin(playwright);
       String hoje = LocalDate.now(FUSO).toString();
       Map<String, Object> antes = consultarMetricasHoje(admin, hoje);
 
@@ -679,8 +674,8 @@ class RodadaDeAgentesIT {
         .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(ESPERA_CICLO.toMillis()));
   }
 
-  private int consultarCapacidadePiloto(Agente admin) {
-    APIResponse resp = admin.request().get(perfis.url("api/admin/piloto"));
+  private int consultarCapacidadePiloto(APIRequestContext admin) {
+    APIResponse resp = admin.get(perfis.url("api/admin/piloto"));
     try {
       if (resp.status() != 200) {
         throw new IllegalStateException(
@@ -693,15 +688,11 @@ class RodadaDeAgentesIT {
     }
   }
 
-  private void definirCapacidadePiloto(Agente admin, int maximo) {
+  private void definirCapacidadePiloto(APIRequestContext admin, int maximo) {
     APIResponse resp =
-        admin
-            .request()
-            .put(
-                perfis.url("api/admin/piloto/capacidade"),
-                RequestOptions.create()
-                    .setHeader("X-Duora", "1")
-                    .setData(Map.of("maximo", maximo)));
+        admin.put(
+            perfis.url("api/admin/piloto/capacidade"),
+            RequestOptions.create().setHeader("X-Duora", "1").setData(Map.of("maximo", maximo)));
     try {
       if (resp.status() != 204) {
         throw new IllegalStateException(
@@ -712,9 +703,8 @@ class RodadaDeAgentesIT {
     }
   }
 
-  private Map<String, Object> consultarMetricasHoje(Agente admin, String hoje) {
-    APIResponse resp =
-        admin.request().get(perfis.url("api/admin/metricas?de=" + hoje + "&ate=" + hoje));
+  private Map<String, Object> consultarMetricasHoje(APIRequestContext admin, String hoje) {
+    APIResponse resp = admin.get(perfis.url("api/admin/metricas?de=" + hoje + "&ate=" + hoje));
     try {
       if (resp.status() != 200) {
         throw new IllegalStateException(
