@@ -4,6 +4,7 @@ import { canal, type Canal } from "../eventos/canal";
 import { useAoReconectar, useEvento } from "../eventos/useEvento";
 import { analisarReferenciaDaChamada, executarAcaoDaChamada, obterChamadaAtual, obterChamadaPorId } from "./api";
 import type { VisaoDaChamada } from "./tipos";
+import { CHAMADA_RECEBIDA } from "./textos";
 
 export interface PropsChamadaRecebida {
   ativa: boolean;
@@ -123,11 +124,11 @@ export function ChamadaRecebida({
       )}
       {ativa && chamadaRecebidaExibivel(recebida, caminhoAtual) && (
         <aside
-          aria-label="Chamada recebida"
+          aria-label={CHAMADA_RECEBIDA.nome}
           className="mb-(--e-4) flex flex-wrap items-center justify-between gap-(--e-3) rounded-(--raio) border border-ambar/60 bg-noite-800 px-(--e-4) py-(--e-3)"
         >
           <p role="status" className={`${DICA} text-marfim`}>
-            Chamada de voz recebida.
+            {CHAMADA_RECEBIDA.texto}
           </p>
           <div className="flex flex-wrap items-center gap-(--e-2)">
             <button
@@ -137,7 +138,7 @@ export function ChamadaRecebida({
                 aoAbrirConversa(`/conexoes/${encodeURIComponent(recebida.contexto.id)}`);
               }}
             >
-              Abrir conversa
+              {CHAMADA_RECEBIDA.abrir}
             </button>
             <button
               type="button"
@@ -156,7 +157,7 @@ export function ChamadaRecebida({
                   });
               }}
             >
-              Recusar
+              {CHAMADA_RECEBIDA.recusar}
             </button>
           </div>
         </aside>
