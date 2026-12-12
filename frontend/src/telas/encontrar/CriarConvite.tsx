@@ -15,7 +15,7 @@ import { LINK_DE_SAIDA } from "../../componentes/estilosDaCasca";
 import { consultaDosCenariosDoConvite } from "../../rotas/consultas";
 import { useFocoNaChegada } from "../../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../conta/textos";
-import { CRIAR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE } from "./textos";
+import { CRIAR_CONVITE as TEXTOS, JA_EM_ENCONTRO_NO_CONVITE, nomeDoCenario, SESSAO_EXPIRADA } from "./textos";
 
 const ID_DA_DICA_DO_SORTEIO = "criar-convite-dica-sorteio";
 
@@ -98,7 +98,7 @@ export function CriarConvite({
       if (!montada.current) return;
       if (erro instanceof ErroHttp && erro.status === 401) {
         setSessaoExpirada(true);
-        setFalha({ texto: "Sua sessão terminou. Entre de novo para continuar.", jaEmEncontro: false });
+        setFalha({ texto: SESSAO_EXPIRADA.texto, jaEmEncontro: false });
         return;
       }
       emVoo.current = false;
@@ -174,12 +174,14 @@ export function CriarConvite({
                     escolher(cenario.id);
                   }}
                 />
-                {cenario.nome}
+                {nomeDoCenario(cenario.id, cenario.nome)}
               </label>
             ))}
           </fieldset>
         ) : (
-          cenarios[0] !== undefined && <p className={PARAGRAFO}>{TEXTOS.cenarioUnico(cenarios[0].nome)}</p>
+          cenarios[0] !== undefined && (
+            <p className={PARAGRAFO}>{TEXTOS.cenarioUnico(nomeDoCenario(cenarios[0].id, cenarios[0].nome))}</p>
+          )
         )}
         <button
           type="button"
@@ -194,7 +196,7 @@ export function CriarConvite({
         </p>
         {sessaoExpirada && (
           <a href="/entrar" className={LINK_DE_ACAO}>
-            Entrar de novo
+            {SESSAO_EXPIRADA.entrarDeNovo}
           </a>
         )}
         {falha?.jaEmEncontro === true && (
