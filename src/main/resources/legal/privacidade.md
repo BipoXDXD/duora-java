@@ -13,7 +13,6 @@ O controlador dos dados é o responsável pelo Duora. Para dúvidas e pedidos so
 ## O que tratamos e por quê
 
 - **E-mail e nascimento:** acesso, avisos e confirmação de idade mínima de 18 anos. Nascimento não é público.
-- **Idioma:** o que o site usava no seu cadastro, para escrever os e-mails e avisos.
 - **Aceites:** versão e data dos termos, desta política e do consentimento biométrico.
 - **Apelido, intenção, bio e pronomes opcionais:** apresentação nos encontros.
 - **Busca:** idade e raio escolhidos, para selecionar pessoas compatíveis.

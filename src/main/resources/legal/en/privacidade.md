@@ -13,7 +13,6 @@ The data controller is the person responsible for Duora. For questions and reque
 ## What we process and why
 
 - **Email and date of birth:** sign-in, notices, and confirming the minimum age of 18. Your date of birth isn't public.
-- **Language:** the one the site was in when you signed up, for the emails and notifications we send you.
 - **Acceptances:** version and date of the terms, this policy, and the biometric consent.
 - **Nickname, what you're looking for, bio, and optional pronouns:** how you're introduced in hangouts.
 - **Search:** the age range and distance you choose, to find compatible people.

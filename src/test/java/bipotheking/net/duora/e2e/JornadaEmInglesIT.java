@@ -78,9 +78,10 @@ class JornadaEmInglesIT extends ContaE2eBase {
   private static final Pattern ACENTO = Pattern.compile("[áàâãéêíóôõúç]");
   private static final Pattern PALAVRA = Pattern.compile("\\p{L}+");
 
-  /** O órgão brasileiro, a cidade e os endereços ficam como são nos dois idiomas. */
+  /** O órgão brasileiro, as cidades e os endereços ficam como são nos dois idiomas. */
   private static final Pattern NAO_SE_TRADUZ =
-      Pattern.compile("\\S+@\\S+|/denunciar|Brasília|Autoridade Nacional de Proteção de Dados");
+      Pattern.compile(
+          "\\S+@\\S+|/denunciar|Brasília|São Paulo|Autoridade Nacional de Proteção de Dados");
 
   /** O que a pessoa vê, mais o título da aba e os nomes que o leitor de tela anuncia. */
   private static final String TEXTOS_DA_TELA =
@@ -130,14 +131,14 @@ class JornadaEmInglesIT extends ContaE2eBase {
 
     assertThat(tituloDe(page)).containsText(titulo);
     assertSoIngles(page);
-    assertThat(page.evaluate("() => document.documentElement.lang")).isEqualTo("en");
+    assertThat(page.evaluate("() => document.documentElement.lang")).isEqualTo("en-US");
   }
 
   @ParameterizedTest
   @CsvSource({
     "conta, My account",
     "perfil, My profile",
-    "perfil/preferencias, Preferences",
+    "perfil/preferencias, Hangout preferences",
     "encontrar, Meet someone",
     "encontrar/convite, Create invite",
     "conexoes, Connections",
@@ -197,7 +198,7 @@ class JornadaEmInglesIT extends ContaE2eBase {
     assertThat(ana.page().getByText("Your answer is saved.")).isVisible();
     bruno.botao("Yes, I want to connect").click();
     for (TerracoPagina pessoa : List.of(ana, bruno)) {
-      assertThat(tituloDe(pessoa.page())).hasText("You two connected.");
+      assertThat(tituloDe(pessoa.page())).hasText("You two are connected.");
       assertSoIngles(pessoa.page());
     }
   }
