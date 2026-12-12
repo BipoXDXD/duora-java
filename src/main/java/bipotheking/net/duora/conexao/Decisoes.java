@@ -7,6 +7,7 @@ import bipotheking.net.duora.conexao.dominio.RegrasDeDecisao;
 import bipotheking.net.duora.conexao.dominio.RepositorioDeDecisoes;
 import bipotheking.net.duora.conexao.dominio.Resposta;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.IdiomaDaConta;
 import bipotheking.net.duora.conta.SessaoAtiva;
 import bipotheking.net.duora.conta.Sessoes;
 import bipotheking.net.duora.encontro.ConsultaDeEncontros;
@@ -60,6 +61,7 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
   private final TransactionTemplate transacao;
   private final GuardasDeContas guardas;
   private final AberturaDeEncontro abertura;
+  private final IdiomaDaConta idiomas;
 
   Decisoes(
       RepositorioDeDecisoes repositorio,
@@ -73,7 +75,8 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
       Clock relogio,
       TransactionTemplate transacao,
       GuardasDeContas guardas,
-      AberturaDeEncontro abertura) {
+      AberturaDeEncontro abertura,
+      IdiomaDaConta idiomas) {
     this.repositorio = repositorio;
     this.encontros = encontros;
     this.conexoes = conexoes;
@@ -86,6 +89,7 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
     this.transacao = transacao;
     this.guardas = guardas;
     this.abertura = abertura;
+    this.idiomas = idiomas;
   }
 
   public RespostaRegistrada responder(
@@ -227,14 +231,19 @@ public class Decisoes implements RegistroDeDecisaoAutomatica {
     canal.publicar(
         List.of(
             new Envio(
-                contaA, new Evento(EVENTO_CONEXAO_CRIADA, resumoDoParceiro(conexaoId, contaB))),
+                contaA,
+                new Evento(EVENTO_CONEXAO_CRIADA, resumoDoParceiro(conexaoId, contaB, contaA))),
             new Envio(
-                contaB, new Evento(EVENTO_CONEXAO_CRIADA, resumoDoParceiro(conexaoId, contaA)))));
+                contaB,
+                new Evento(EVENTO_CONEXAO_CRIADA, resumoDoParceiro(conexaoId, contaA, contaB)))));
   }
 
-  private ConexaoCriadaEvento resumoDoParceiro(UUID conexaoId, ContaId parceiro) {
+  private ConexaoCriadaEvento resumoDoParceiro(UUID conexaoId, ContaId parceiro, ContaId quemLe) {
     Optional<PerfilPublico> perfil = perfis.publico(parceiro);
-    String apelido = perfil.map(PerfilPublico::apelido).orElse("Pessoa");
+    String apelido =
+        perfil
+            .map(PerfilPublico::apelido)
+            .orElseGet(() -> TextosDaConexao.SEM_APELIDO.em(idiomas.de(quemLe)));
     String foto = perfil.flatMap(PerfilPublico::fotoBorradaUrl).orElse(null);
     return new ConexaoCriadaEvento(conexaoId.toString(), apelido, foto);
   }

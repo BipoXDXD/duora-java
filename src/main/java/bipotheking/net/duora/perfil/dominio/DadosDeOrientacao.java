@@ -1,5 +1,6 @@
 package bipotheking.net.duora.perfil.dominio;
 
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.CodigoPerfil;
 import bipotheking.net.duora.perfil.Orientacao;
 import java.time.Instant;
@@ -54,8 +55,8 @@ public record DadosDeOrientacao(
   }
 
   /** O rótulo da orientação ou, em {@code OUTRA}, a descrição da pessoa. */
-  public String paraExibir() {
-    return descricao.map(DescricaoCurta::valor).orElseGet(orientacao::rotulo);
+  public TextoPorIdioma paraExibir() {
+    return descricao.map(d -> TextoPorIdioma.livre(d.valor())).orElseGet(orientacao::rotulo);
   }
 
   @Override

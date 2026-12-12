@@ -120,6 +120,44 @@ class ConexoesApiTest extends BancoDeTeste {
   }
 
   @Test
+  void textosFixosDaListaSaemNoIdiomaDeQuemLe() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste semPerfil = contas.criarAtiva();
+    inserirMensagem(inserir(ana.id(), semPerfil.id()), semPerfil.id(), 10, "CONVITE", null);
+
+    mvc.perform(get("/api/conexoes").cookie(cookie(ana), new Cookie("idioma", "en")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].apelido").value("Someone"))
+        .andExpect(jsonPath("$[0].ultimaMensagem").value("Invite to a hangout"));
+  }
+
+  @Test
+  void pronomesEOrientacaoSaemNoIdiomaDeQuemLe() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    UUID id = inserir(ana.id(), bia.id());
+    jdbc.sql("update perfil set pronomes = 'ELA_DELA' where conta_id = :conta")
+        .param("conta", bia.id().valor())
+        .update();
+    jdbc.sql(
+            """
+            insert into orientacao (conta_id, orientacao, mostrar, consentida_em)
+            values (:conta, 'LESBICA', true, :agora)
+            """)
+        .param("conta", bia.id().valor())
+        .param("agora", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
+        .update();
+
+    perfil(ana, id)
+        .andExpect(jsonPath("$.pronomes").value("ela/dela"))
+        .andExpect(jsonPath("$.orientacao").value("Lésbica"));
+    mvc.perform(
+            get("/api/conexoes/" + id + "/perfil").cookie(cookie(ana), new Cookie("idioma", "en")))
+        .andExpect(jsonPath("$.pronomes").value("she/her"))
+        .andExpect(jsonPath("$.orientacao").value("Lesbian"));
+  }
+
+  @Test
   void ocultasVazioAntesDaExtensao() throws Exception {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     inserir(ana.id(), contas.criar("Bia", NASCIMENTO).id());

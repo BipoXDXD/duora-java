@@ -1,5 +1,6 @@
 package bipotheking.net.duora.perfil.dominio;
 
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.CodigoPerfil;
 import bipotheking.net.duora.perfil.Pronomes;
 import java.util.Objects;
@@ -54,7 +55,7 @@ public record PronomesEscolhidos(Pronomes pronomes, Optional<DescricaoCurta> des
   }
 
   /** O que a tela mostra: a descrição, em {@code OUTROS}; senão, o rótulo dos pronomes. */
-  public String paraExibir() {
-    return descricao.map(DescricaoCurta::valor).orElse(pronomes.rotulo());
+  public TextoPorIdioma paraExibir() {
+    return descricao.map(d -> TextoPorIdioma.livre(d.valor())).orElseGet(pronomes::rotulo);
   }
 }

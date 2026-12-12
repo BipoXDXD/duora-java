@@ -93,6 +93,29 @@ class DecisaoApiTest extends BancoDeTeste {
     assertThat(evBia.getFirst().get("fotoBorradaUrl").asString()).endsWith("/borrada");
   }
 
+  /** O aviso nasce no pedido de uma pessoa e chega às duas: cada uma lê no idioma da conta dela. */
+  @Test
+  void conexaoSemPerfilAvisaCadaPessoaNoIdiomaDela() throws Exception {
+    ContaDeTeste ana = conta("Ana");
+    ContaDeTeste bia = conta("Bia");
+    contas.usarIngles(ana.id());
+    String encontroId = encontroEncerradoPorAcordo(ana, bia);
+    jdbc.sql("delete from perfil where conta_id in (:a, :b)")
+        .param("a", ana.id().valor())
+        .param("b", bia.id().valor())
+        .update();
+
+    responder(ana, encontroId, "SIM", "chave-idioma-ana").andExpect(status().isOk());
+    responder(bia, encontroId, "SIM", "chave-idioma-bia").andExpect(status().isOk());
+
+    assertThat(eventos(ana.id(), Decisoes.EVENTO_CONEXAO_CRIADA))
+        .singleElement()
+        .satisfies(evento -> assertThat(evento.get("apelido").asString()).isEqualTo("Someone"));
+    assertThat(eventos(bia.id(), Decisoes.EVENTO_CONEXAO_CRIADA))
+        .singleElement()
+        .satisfies(evento -> assertThat(evento.get("apelido").asString()).isEqualTo("Pessoa"));
+  }
+
   @Test
   void simENaoNaoCriaNadaENaoAvisa() throws Exception {
     ContaDeTeste ana = conta("Ana");

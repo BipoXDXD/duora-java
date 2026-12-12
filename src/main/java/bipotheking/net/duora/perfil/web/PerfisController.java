@@ -2,11 +2,14 @@ package bipotheking.net.duora.perfil.web;
 
 import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.perfil.AcessoAFoto;
 import bipotheking.net.duora.perfil.CodigoPerfil;
 import bipotheking.net.duora.perfil.NivelDeAcesso;
 import bipotheking.net.duora.perfil.PerfilPublico;
 import bipotheking.net.duora.perfil.Perfis;
+import bipotheking.net.duora.web.IdiomaDoPedido;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,24 +37,25 @@ class PerfisController {
   record PerfilPublicoJson(
       String apelido, @Nullable String foto, @Nullable String pronomes, boolean verificado) {
 
-    static PerfilPublicoJson de(PerfilPublico perfil) {
+    static PerfilPublicoJson de(PerfilPublico perfil, Idioma idioma) {
       return new PerfilPublicoJson(
           perfil.apelido(),
           perfil.fotoBorradaUrl().orElse(null),
-          perfil.pronomes().orElse(null),
+          perfil.pronomes().map(pronomes -> pronomes.em(idioma)).orElse(null),
           perfil.verificado());
     }
   }
 
   @GetMapping("/api/perfis/{contaId}")
-  PerfilPublicoJson ver(@ContaAtual ContaId quemVe, @PathVariable UUID contaId) {
+  PerfilPublicoJson ver(
+      @ContaAtual ContaId quemVe, @PathVariable UUID contaId, HttpServletRequest request) {
     ContaId titular = new ContaId(contaId);
     if (acesso.nivel(quemVe, titular) == NivelDeAcesso.NENHUM) {
       throw CodigoPerfil.PERFIL_INEXISTENTE.erro();
     }
     return perfis
         .publico(titular)
-        .map(PerfilPublicoJson::de)
+        .map(perfil -> PerfilPublicoJson.de(perfil, IdiomaDoPedido.de(request)))
         .orElseThrow(CodigoPerfil.PERFIL_INEXISTENTE::erro);
   }
 }

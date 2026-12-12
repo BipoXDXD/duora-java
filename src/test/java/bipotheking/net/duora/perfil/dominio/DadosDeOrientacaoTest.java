@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.CodigoPerfil;
 import bipotheking.net.duora.perfil.Orientacao;
 import java.time.Instant;
@@ -37,19 +38,19 @@ class DadosDeOrientacaoTest {
   @Test
   void lesbicaExibeORotulo() {
     assertThat(DadosDeOrientacao.de(Orientacao.LESBICA, null, true, AGORA).paraExibir())
-        .isEqualTo("Lésbica");
+        .isEqualTo(new TextoPorIdioma("Lésbica", "Lesbian"));
   }
 
   @Test
   void pansexualExibeORotulo() {
     assertThat(DadosDeOrientacao.de(Orientacao.PANSEXUAL, null, true, AGORA).paraExibir())
-        .isEqualTo("Pansexual");
+        .isEqualTo(new TextoPorIdioma("Pansexual", "Pansexual"));
   }
 
   @Test
   void outraExibeADescricao() {
     assertThat(DadosDeOrientacao.de(Orientacao.OUTRA, " sapatão ", true, AGORA).paraExibir())
-        .isEqualTo("sapatão");
+        .isEqualTo(TextoPorIdioma.livre("sapatão"));
   }
 
   @Test
