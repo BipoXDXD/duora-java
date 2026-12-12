@@ -4,7 +4,7 @@ import { ErroHttp } from "../api/http";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
 import { useConviteDaConexao } from "./useConversa";
-import { nomeDoCenario } from "../telas/encontrar/textos";
+import { nomePeloCodigo } from "../telas/encontrar/textos";
 import { CONVITE_NA_CONVERSA as TEXTOS } from "./textos";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -103,7 +103,7 @@ function ConviteRecebido({
     );
   return (
     <div className="grid gap-(--e-3) justify-items-start">
-      <p className={DICA}>{TEXTOS.recebido(nomeDoCenario(consulta.data.cenario, consulta.data.cenario))}</p>
+      <p className={DICA}>{TEXTOS.recebido(nomePeloCodigo(consulta.data.cenario))}</p>
       <button
         type="button"
         className={BOTAO_PRIMARIO}

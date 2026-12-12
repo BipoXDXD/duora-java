@@ -237,13 +237,26 @@ export const ENCERRAMENTO = emIdioma({
   en: { contaExcluida: "The other person left Duora." },
 });
 
-const CENARIOS_EM_INGLES: ReadonlyMap<string, string> = new Map([
-  ["terraco", "The Starlit Terrace"],
-  ["praia", "The Red Sunset"],
-]);
+/** Os nomes dos cenários, para quem só tem o código dele (a conversa). */
+const NOMES_DOS_CENARIOS: ReadonlyMap<string, string> = new Map(
+  emIdioma({
+    pt: [
+      ["terraco", "O Terraço Estrelado"],
+      ["praia", "O Pôr do Sol Vermelho"],
+    ],
+    en: [
+      ["terraco", "The Starlit Terrace"],
+      ["praia", "The Red Sunset"],
+    ],
+  }),
+);
+
+export function nomePeloCodigo(codigo: string): string {
+  return NOMES_DOS_CENARIOS.get(codigo) ?? codigo;
+}
 
 /** A API manda o nome em português. Um cenário sem tradução aqui aparece com esse nome. */
 export const nomeDoCenario = emIdioma({
   pt: (_id: string, nome: string) => nome,
-  en: (id: string, nome: string) => CENARIOS_EM_INGLES.get(id) ?? nome,
+  en: (id: string, nome: string) => NOMES_DOS_CENARIOS.get(id) ?? nome,
 });

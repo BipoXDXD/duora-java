@@ -66,6 +66,7 @@
 - [ ] `SeletorDeIdioma`: dois itens, o atual marcado com `aria-current`, 44 px, no topo da entrada, no rodapé e em Minha conta; ausente na fila e no encontro.
 - [ ] Perfil: grupo "Idiomas que você fala" com duas caixas, idioma do site marcado no perfil novo; erro ligado ao grupo.
 - [ ] Fila: 60 segundos seguidos com `semGenteDoIdioma` mostram a mensagem com "Criar convite" e, se couber, "Ativar avisos"; some quando alguém aparece.
+- [ ] Horários com mais gente no fuso da pessoa: a API conta em São Paulo; converter na tela e tirar "(Brasília time)". Testar com fuso de meia hora (Asia/Kolkata) e virada do dia.
 - [ ] Cartão: "Vocês dois falam inglês" / "You both speak English"; com dois, "inglês e português"; sem nenhum, "Fala português".
 
 ### Task 4: frente "testes em dois idiomas"

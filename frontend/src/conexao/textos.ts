@@ -149,7 +149,7 @@ export const OPCOES_DA_CONVERSA = emIdioma({
 /** A sugestão de um segundo encontro. O cenário chega já com o nome no idioma da página. */
 export const PROXIMO_PASSO = emIdioma({
   pt: {
-    sugestao: (cenario: string) => `Que tal um segundo encontro no ${cenario}?`,
+    sugestao: (cenario: string) => `Que tal um segundo encontro? Cenário: ${cenario}.`,
     convidar: "Convidar",
     agoraNao: "Agora não",
     falha: "Não foi possível enviar o convite. Tente de novo.",
@@ -169,7 +169,7 @@ export const CONVITE_NA_CONVERSA = emIdioma({
     carregando: "Carregando convite…",
     falhaAoCarregar: "Não foi possível carregar o convite.",
     tentarCarregar: "Tentar carregar convite",
-    recebido: (cenario: string) => `Convite para um encontro no ${cenario}.`,
+    recebido: (cenario: string) => `Convite para um encontro. Cenário: ${cenario}.`,
     entrar: "Entrar",
     falhaAoEntrar: "Não foi possível entrar no encontro. Tente de novo.",
   },

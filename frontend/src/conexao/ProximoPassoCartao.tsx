@@ -5,7 +5,7 @@ import type { Canal } from "../eventos/canal";
 import { useProximoPasso, useResumoDaConexaoEmCache } from "./useConversa";
 import { LembreteGentil } from "./LembreteGentil";
 import { guardarRecusaDaSugestao, lerRecusaDaSugestao } from "./recusaDaSugestao";
-import { nomeDoCenario } from "../telas/encontrar/textos";
+import { nomePeloCodigo } from "../telas/encontrar/textos";
 import { PROXIMO_PASSO as TEXTOS } from "./textos";
 
 /** A recusa persiste apenas referências e prazo; conteúdo privado permanece no cache da sessão. */
@@ -82,7 +82,7 @@ export function ProximoPassoCartao({
     <>
       {lembrete}
       <div className="mt-(--e-5) grid gap-(--e-3) p-(--e-4) rounded-(--raio) border border-ceu-600">
-        <p className={DICA}>{TEXTOS.sugestao(nomeDoCenario(cenario, cenario))}</p>
+        <p className={DICA}>{TEXTOS.sugestao(nomePeloCodigo(cenario))}</p>
         <div className="flex flex-wrap gap-(--e-3)">
           <button
             type="button"
