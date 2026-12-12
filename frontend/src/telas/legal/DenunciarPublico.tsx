@@ -18,6 +18,16 @@ import { useVerificacaoHumana } from "../conta/useVerificacaoHumana";
 import { aparar } from "./aparar";
 import { DENUNCIAR, textoDoContador } from "./textos";
 
+/** Na ordem da tela. */
+const MOTIVOS: readonly MotivoDaDenuncia[] = [
+  "PARECE_MENOR",
+  "ABUSO_INFANTIL",
+  "IMAGEM_INTIMA",
+  "ASSEDIO",
+  "GOLPE",
+  "OUTRO",
+];
+
 /** Os limites do servidor (C12), em caracteres (code points), depois do `strip` (ver `aparar`). */
 const DESCRICAO_MINIMA = 10;
 const DESCRICAO_MAXIMA = 2000;
@@ -74,7 +84,7 @@ function cabe(texto: string, minimo: number, maximo: number): boolean {
 }
 
 function ehMotivo(valor: FormDataEntryValue | null): valor is MotivoDaDenuncia {
-  return DENUNCIAR.motivos.some(([motivo]) => motivo === valor);
+  return MOTIVOS.some((motivo) => motivo === valor);
 }
 
 function texto(valor: FormDataEntryValue | null): string {
@@ -252,7 +262,7 @@ export function DenunciarPublico({ carregarTurnstile: carregar }: PropsDeDenunci
           aria-describedby={descricaoDo("motivo")}
         >
           <legend className={`${ROTULO} p-0 mb-(--e-2)`}>{DENUNCIAR.rotuloDoMotivo}</legend>
-          {DENUNCIAR.motivos.map(([valor, rotulo], indice) => (
+          {MOTIVOS.map((valor, indice) => (
             <label key={valor} className="flex items-center gap-(--e-3) min-h-[44px] leading-[1.45] cursor-pointer">
               <input
                 ref={indice === 0 ? primeiroMotivo : undefined}
@@ -263,7 +273,7 @@ export function DenunciarPublico({ carregarTurnstile: carregar }: PropsDeDenunci
                 aria-invalid={invalido("motivo")}
                 aria-describedby={descricaoDo("motivo")}
               />
-              {rotulo}
+              {DENUNCIAR.motivos[valor]}
             </label>
           ))}
           {erroSob("motivo")}
