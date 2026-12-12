@@ -67,7 +67,6 @@ const PENDENTES = [
   "src/notificacao/**",
   "src/piloto/**",
   "src/rotas/**",
-  "src/sessao/**",
   "src/sw/**",
   "src/telas/conta/**",
   "src/telas/encontrar/**",
