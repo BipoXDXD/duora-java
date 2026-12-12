@@ -31,6 +31,7 @@ class ContasJdbcTest extends BancoDeTeste {
   @Autowired private RepositorioDeContas repositorio;
   @Autowired private ConsultaDeContas consulta;
   @Autowired private ContasDeTeste contas;
+  @Autowired private ContasDeTesteDoAmbiente contasDeTeste;
   @Autowired private GeradorDeIds geradorDeIds;
 
   @Test
@@ -65,6 +66,19 @@ class ContasJdbcTest extends BancoDeTeste {
     for (Throwable causa = erro; causa != null; causa = causa.getCause()) {
       assertThat(String.valueOf(causa.getMessage())).doesNotContain(EMAIL.valor());
     }
+  }
+
+  /** A exclusão apaga o e-mail, e a conta continua fora das métricas do piloto. */
+  @Test
+  void contaDeTesteContinuaReconhecidaDepoisDeExcluida() {
+    ContaId deTeste =
+        repositorio.criarPendente(Email.de("smoke@teste.duora.invalid")).orElseThrow();
+    ContaId real = repositorio.criarPendente(Email.de("ana@real.duora.invalid")).orElseThrow();
+
+    repositorio.excluir(deTeste, INICIO);
+    repositorio.excluir(real, INICIO);
+
+    assertThat(contasDeTeste.contasDeTeste()).containsExactly(deTeste);
   }
 
   @Test

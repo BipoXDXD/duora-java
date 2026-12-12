@@ -52,14 +52,15 @@ class ContasJdbc implements RepositorioDeContas {
     int criadas =
         jdbc.sql(
                 """
-                insert into conta (id, email, estado, criada_em)
-                values (:id, :email, :estado, :agora)
+                insert into conta (id, email, estado, criada_em, de_teste)
+                values (:id, :email, :estado, :agora, :deTeste)
                 on conflict (email) do nothing
                 """)
             .param("id", id)
             .param("email", email.valor())
             .param("estado", EstadoConta.PENDENTE.name())
             .param("agora", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
+            .param("deTeste", email.deTeste())
             .update();
     return criadas == 1 ? Optional.of(new ContaId(id)) : Optional.empty();
   }

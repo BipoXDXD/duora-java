@@ -556,6 +556,99 @@ class CicloDePareamentoTest extends BancoDeTeste {
   }
 
   @Test
+  void voltarAFilaAntesDoCicloDepoisDoEncontroEncerradoEsperaUmParNovo() throws Exception {
+    ContaDeTeste ana = contas.criarReal("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criarReal("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+    relogio.avancar(Duration.ofSeconds(2));
+    Instant volta = relogio.instant();
+
+    assertThat(fila.entrar(bia.id(), Optional.empty()))
+        .isEqualTo(EstadoNaFila.aguardandoCompativel(volta));
+    ciclo.executar();
+
+    assertThat(fila.estado(bia.id())).contains(EstadoNaFila.aguardandoCompativel(volta));
+    assertThat(linha(ana)).isEmpty();
+    assertThat(esperas.desde(INICIO))
+        .containsExactly(new Espera(INICIO, INICIO, true), new Espera(INICIO, INICIO, true));
+  }
+
+  @Test
+  void consultaDepoisDoEncontroEncerradoDizForaDaFilaSemEsperarOCiclo() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    mvc.perform(get("/api/encontro").cookie(cookie(bia))).andExpect(status().isOk());
+    assertThat(fila.estado(bia.id()).map(EstadoNaFila::situacao)).contains(SituacaoNaFila.PAREADO);
+
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+
+    assertThat(fila.estado(ana.id())).isEmpty();
+    assertThat(fila.estado(bia.id())).isEmpty();
+  }
+
+  /** Quem chegou vai voltar a esperar no próximo ciclo: dizer "fora da fila" seria falso. */
+  @Test
+  void consultaDepoisDeOParNaoAparecerNaoDizForaDaFila() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    assertThat(fila.estado(ana.id())).isPresent();
+  }
+
+  @Test
+  void voltarAFilaDepoisDeOParNaoAparecerMantemOLugarDeQuemChegou() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(get("/api/encontro").cookie(cookie(ana))).andExpect(status().isOk());
+    relogio.avancar(Duration.ofSeconds(61));
+
+    assertThat(fila.entrar(ana.id(), Optional.empty()))
+        .isEqualTo(EstadoNaFila.aguardandoCompativel(INICIO));
+    assertThat(linha(bia)).isEmpty();
+  }
+
+  @Test
+  void voltarAFilaComOParceiroTravadoNaoFicaPresoAoEncontroEncerrado() throws Exception {
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
+    encontrosDeTeste.parear(ana, bia);
+    mvc.perform(post("/api/encontro/sair").header(MesmaOrigem.CABECALHO, "1").cookie(cookie(ana)))
+        .andExpect(status().isNoContent());
+    CountDownLatch travada = new CountDownLatch(1);
+    CountDownLatch liberar = new CountDownLatch(1);
+    Future<?> trava =
+        executor.submit(() ->
+            transacao.executeWithoutResult(_ -> {
+              jdbc.sql("select conta_id from fila_espera where conta_id = :conta for update")
+                  .param("conta", bia.id().valor())
+                  .query(UUID.class)
+                  .single();
+              travada.countDown();
+              aguardar(liberar);
+            }));
+    try {
+      aguardar(travada);
+
+      assertThat(fila.entrar(ana.id(), Optional.empty()).situacao())
+          .isEqualTo(SituacaoNaFila.AGUARDANDO_COMPATIVEL);
+    } finally {
+      liberar.countDown();
+      trava.get(10, TimeUnit.SECONDS);
+    }
+  }
+
+  @Test
   void encontroSumidoDevolveOsDois() {
     ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
     ContaDeTeste bia = contas.criar("Bia", NASCIMENTO);
