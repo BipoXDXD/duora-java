@@ -1,6 +1,5 @@
 import { idiomaDaPagina } from "../idioma/idioma";
 import { lerCenario } from "./ler";
-import { aplicarTextos } from "./textosDoCenario";
 import { ErroCenario, type CenarioFront } from "./tipos";
 
 /** O padrão inicial até a visão da sala informar outro cenário. */
@@ -15,13 +14,18 @@ export async function carregarCenario(id: string, buscar: typeof fetch = fetch):
     throw new ErroCenario(`id de cenário inválido: ${JSON.stringify(id)}`);
   }
   const base = `/assets/cenarios/${id}`;
-  const emIngles = idiomaDaPagina === "en";
-  const [cenario, geometria, textos] = await Promise.all([
+  const [cenario, geometria, traduzir] = await Promise.all([
     buscarJson(`${base}/cenario.json`, id, buscar),
     buscarJson(`${base}/cena/cena3d.json`, id, buscar),
-    emIngles ? buscarJson(`${base}/textos.en.json`, id, buscar) : undefined,
+    idiomaDaPagina === "en" ? tradutor(`${base}/textos.en.json`, id, buscar) : undefined,
   ]);
-  return lerCenario(emIngles ? aplicarTextos(cenario, textos) : cenario, geometria, id);
+  return lerCenario(traduzir ? traduzir(cenario) : cenario, geometria, id);
+}
+
+/** O módulo que aplica os textos só baixa em inglês: fica fora do JS inicial, que tem teto. */
+async function tradutor(url: string, id: string, buscar: typeof fetch): Promise<(cenario: unknown) => unknown> {
+  const [textos, { aplicarTextos }] = await Promise.all([buscarJson(url, id, buscar), import("./textosDoCenario")]);
+  return (cenario) => aplicarTextos(cenario, textos);
 }
 
 async function buscarJson(url: string, id: string, buscar: typeof fetch): Promise<unknown> {
