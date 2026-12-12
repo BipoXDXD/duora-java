@@ -5,6 +5,7 @@ import { SairDoEncontro } from "../encontro/SairDoEncontro";
 import { BloquearDialogo } from "./BloquearDialogo";
 import { DenunciarDialogo } from "./DenunciarDialogo";
 import type { ClipeDeVoz } from "../voz/clipe/ClipeDeVoz";
+import { ACOES_DE_SEGURANCA } from "./textos";
 
 export interface PropsAcoesDeSeguranca {
   contexto: ContextoDenuncia;
@@ -34,12 +35,12 @@ export function AcoesDeSeguranca({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-(--e-4)" role="group" aria-label="Ações de segurança">
+      <div className="flex flex-wrap items-center gap-(--e-4)" role="group" aria-label={ACOES_DE_SEGURANCA.rotulo}>
         {confirmarSaida ? (
           <SairDoEncontro enviando={saindo} aoConfirmar={aoSair} />
         ) : (
           <button type="button" className={BOTAO_TEXTO} onClick={aoSair}>
-            Sair
+            {ACOES_DE_SEGURANCA.sair}
           </button>
         )}
         <button
@@ -49,7 +50,7 @@ export function AcoesDeSeguranca({
             definirDialogoAberto("DENUNCIA");
           }}
         >
-          Denunciar
+          {ACOES_DE_SEGURANCA.denunciar}
         </button>
         <button
           type="button"
@@ -58,7 +59,7 @@ export function AcoesDeSeguranca({
             definirDialogoAberto("BLOQUEIO");
           }}
         >
-          Bloquear
+          {ACOES_DE_SEGURANCA.bloquear}
         </button>
       </div>
       <DenunciarDialogo
