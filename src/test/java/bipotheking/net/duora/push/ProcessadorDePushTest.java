@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContasDeTeste;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.push.EnvioDePushFalso.Enviado;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
@@ -54,6 +55,17 @@ class ProcessadorDePushTest extends BancoDeTeste {
 
     assertThat(envio.enviados()).containsExactly(new Enviado(inscricao, TipoDePush.COMPATIVEL));
     assertThat(pendentes()).isZero();
+  }
+
+  @Test
+  void avisoLevaOIdiomaDaConta() {
+    avisar();
+    despachante.despacharAgora();
+    contas.usarIngles(lia);
+    avisar();
+    despachante.despacharAgora();
+
+    assertThat(envio.idiomas()).containsExactly(Idioma.PT, Idioma.EN);
   }
 
   @Test

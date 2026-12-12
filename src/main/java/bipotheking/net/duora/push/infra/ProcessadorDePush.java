@@ -1,7 +1,9 @@
 package bipotheking.net.duora.push.infra;
 
+import bipotheking.net.duora.conta.IdiomaDaConta;
 import bipotheking.net.duora.notificacao.ProcessadorDeOutbox;
 import bipotheking.net.duora.push.CargaDePush;
+import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.EnvioDePush;
 import bipotheking.net.duora.push.InscricaoDePush;
 import bipotheking.net.duora.push.InscricoesDePush;
@@ -38,11 +40,14 @@ class ProcessadorDePush implements ProcessadorDeOutbox<CargaDePush> {
   private final InscricoesDePush inscricoes;
   private final EnvioDePush envio;
   private final Clock relogio;
+  private final IdiomaDaConta idiomas;
 
-  ProcessadorDePush(InscricoesDePush inscricoes, EnvioDePush envio, Clock relogio) {
+  ProcessadorDePush(
+      InscricoesDePush inscricoes, EnvioDePush envio, Clock relogio, IdiomaDaConta idiomas) {
     this.inscricoes = inscricoes;
     this.envio = envio;
     this.relogio = relogio;
+    this.idiomas = idiomas;
   }
 
   @Override
@@ -72,7 +77,9 @@ class ProcessadorDePush implements ProcessadorDeOutbox<CargaDePush> {
     if (inscricao.isEmpty()) {
       return;
     }
-    ResultadoDoEnvio resultado = envio.enviar(inscricao.get(), tipo.get());
+    ConteudoDePush conteudo =
+        new ConteudoDePush(tipo.get(), Optional.empty(), idiomas.de(inscricao.get().conta()));
+    ResultadoDoEnvio resultado = envio.enviar(inscricao.get(), conteudo);
     switch (resultado) {
       case ENTREGUE -> {}
       case EXPIRADA -> {

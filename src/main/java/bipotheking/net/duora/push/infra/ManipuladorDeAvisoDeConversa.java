@@ -1,6 +1,7 @@
 package bipotheking.net.duora.push.infra;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.conta.IdiomaDaConta;
 import bipotheking.net.duora.notificacao.AdiarMensagemDaOutbox;
 import bipotheking.net.duora.notificacao.AvisoDeConversa;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos;
@@ -8,6 +9,7 @@ import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.ResultadoDaTentativ
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.SituacaoDoClaim;
 import bipotheking.net.duora.notificacao.CoordenacaoDeAvisos.SituacaoDoDespacho;
 import bipotheking.net.duora.notificacao.ProcessadorDeOutbox;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.EnvioDePush;
 import bipotheking.net.duora.push.InscricoesDePush;
@@ -23,12 +25,17 @@ public class ManipuladorDeAvisoDeConversa implements ProcessadorDeOutbox<AvisoDe
   private final CoordenacaoDeAvisos coordenacao;
   private final InscricoesDePush inscricoes;
   private final EnvioDePush envio;
+  private final IdiomaDaConta idiomas;
 
   public ManipuladorDeAvisoDeConversa(
-      CoordenacaoDeAvisos coordenacao, InscricoesDePush inscricoes, EnvioDePush envio) {
+      CoordenacaoDeAvisos coordenacao,
+      InscricoesDePush inscricoes,
+      EnvioDePush envio,
+      IdiomaDaConta idiomas) {
     this.coordenacao = coordenacao;
     this.inscricoes = inscricoes;
     this.envio = envio;
+    this.idiomas = idiomas;
   }
 
   @Override
@@ -53,7 +60,9 @@ public class ManipuladorDeAvisoDeConversa implements ProcessadorDeOutbox<AvisoDe
     var reserva = claim.reserva().orElseThrow();
     var contexto = coordenacao.contexto(id);
     if (contexto.isEmpty()) return;
-    var destinos = inscricoes.daConta(new ContaId(contexto.get().destino()));
+    ContaId destinatario = new ContaId(contexto.get().destino());
+    var destinos = inscricoes.daConta(destinatario);
+    Idioma idioma = idiomas.de(destinatario);
     var despacho = coordenacao.autorizarDespacho(id, reserva.token());
     if (despacho.situacao() == SituacaoDoDespacho.TERMINAL) {
       adiarSeAindaPendente(id);
@@ -68,7 +77,7 @@ public class ManipuladorDeAvisoDeConversa implements ProcessadorDeOutbox<AvisoDe
           case LEMBRETE -> TipoDePush.LEMBRETE;
           case CHAMADA -> TipoDePush.CHAMADA;
         };
-    ConteudoDePush conteudo = new ConteudoDePush(tipo, contexto.get().conexaoId());
+    ConteudoDePush conteudo = new ConteudoDePush(tipo, contexto.get().conexaoId(), idioma);
     boolean falhou = false;
     try {
       for (var destino : destinos) {

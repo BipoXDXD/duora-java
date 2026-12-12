@@ -417,12 +417,14 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
                 .isFalse();
             assertThat(conteudo.tipo()).isEqualTo(bipotheking.net.duora.push.TipoDePush.MENSAGEM);
             assertThat(conteudo.conexaoId()).contains(c.conexao());
+            assertThat(conteudo.idioma()).isEqualTo(bipotheking.net.duora.nucleo.Idioma.EN);
             assertThat(inscricao.conta()).isEqualTo(c.destino());
             chamadas.incrementAndGet();
             return bipotheking.net.duora.push.ResultadoDoEnvio.ENTREGUE;
           }
         };
-    new bipotheking.net.duora.push.infra.ManipuladorDeAvisoDeConversa(porta, inscricoes, falso)
+    new bipotheking.net.duora.push.infra.ManipuladorDeAvisoDeConversa(
+            porta, inscricoes, falso, _ -> bipotheking.net.duora.nucleo.Idioma.EN)
         .processar(
             new bipotheking.net.duora.notificacao.AvisoDeConversa.Carga(id), UUID.randomUUID());
     assertThat(chamadas.get()).isOne();
@@ -446,7 +448,8 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
             (inscricao, tipo) -> {
               chamadas.incrementAndGet();
               return bipotheking.net.duora.push.ResultadoDoEnvio.FALHOU;
-            });
+            },
+            _ -> bipotheking.net.duora.nucleo.Idioma.PT);
     assertThatThrownBy(() ->
             handler.processar(
                 new bipotheking.net.duora.notificacao.AvisoDeConversa.Carga(id), UUID.randomUUID()))
@@ -572,7 +575,8 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
               doReturn(AGORA.plusSeconds(31)).when(coordenacao).agoraDoBanco();
               tokenNovo.set(porta.reivindicar(id).reserva().orElseThrow().token());
               return bipotheking.net.duora.push.ResultadoDoEnvio.ENTREGUE;
-            });
+            },
+            _ -> bipotheking.net.duora.nucleo.Idioma.PT);
     assertThatThrownBy(() ->
             handler.processar(
                 new bipotheking.net.duora.notificacao.AvisoDeConversa.Carga(id), UUID.randomUUID()))
@@ -808,7 +812,8 @@ class CoordenacaoDeAvisosJpaTest extends BancoDeTeste {
         new bipotheking.net.duora.push.infra.ManipuladorDeAvisoDeConversa(
             porta,
             inscricoes,
-            (inscricao, tipo) -> bipotheking.net.duora.push.ResultadoDoEnvio.FALHOU);
+            (inscricao, tipo) -> bipotheking.net.duora.push.ResultadoDoEnvio.FALHOU,
+            _ -> bipotheking.net.duora.nucleo.Idioma.PT);
     assertThatThrownBy(() ->
             handler.processar(
                 new bipotheking.net.duora.notificacao.AvisoDeConversa.Carga(id), UUID.randomUUID()))
