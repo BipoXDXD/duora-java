@@ -137,6 +137,15 @@ export function LayoutAdmin({ children }: { children?: ReactNode } = {}): ReactE
   const { dados, carregando, erro, recarregar } = useConsultaAdmin(verificarEuAdmin);
   const estado = resolverEstadoDeAcesso(carregando, dados, erro);
 
+  // O painel só existe em português, mesmo quando o resto do site está em inglês.
+  useEffect(() => {
+    const anterior = document.documentElement.lang;
+    document.documentElement.lang = "pt-BR";
+    return () => {
+      document.documentElement.lang = anterior;
+    };
+  }, []);
+
   useEffect(() => {
     if (estado.tipo === "reautenticar") {
       navegar("/entrar", { replace: true });
