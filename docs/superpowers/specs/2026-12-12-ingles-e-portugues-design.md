@@ -40,7 +40,7 @@ Trocar de idioma recarrega a página. Por isso o seletor não aparece na fila ne
 ## Servidor
 
 - Um resolvedor de idioma: cookie `idioma`, depois `Accept-Language`, depois inglês.
-- Erros: os enums `Codigo*` guardam o texto em português, como hoje. `mensagens_en.properties` traz título e mensagem em inglês por código, e `TratamentoDeErros` escolhe. Um teste percorre todos os enums e falha se faltar um texto em inglês. Mensagens escritas fora dos enums ganham chave própria.
+- Erros: os enums `Codigo*` e os demais pontos guardam o texto em português, como hoje. `idioma/mensagens.en.json` leva cada frase em português à sua versão em inglês, e a troca acontece num ponto só, na saída da resposta. Um teste percorre todos os enums, e nos testes uma frase sem tradução derruba a resposta; em produção ela sai em português e vira um aviso no log.
 - E-mails: um texto por idioma. Com conta, vale `conta.idioma`; o link de entrada usa o idioma do pedido. O alerta da fila de moderação, que vai para o dono, fica em português.
 - Push: o payload continua sem dado pessoal e ganha só o idioma; o texto segue no service worker.
 - Textos legais: `legal/en/*.md`, com a mesma versão do português; versões diferentes derrubam o boot. O aceite grava o SHA-256 do texto que a pessoa leu, como já faz, e isso identifica o idioma.
