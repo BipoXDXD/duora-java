@@ -46,7 +46,7 @@ export const RECURSO = emIdioma({
     titulo: "Submit an appeal",
     tituloDaAba: "Submit an appeal · Duora",
     semToken: "This link is incomplete or invalid. Open the full link we sent to your email.",
-    instrucao: "Tell us why you think we should reconsider closing your account.",
+    instrucao: "Tell us why you think we should reopen your account.",
     rotuloDoTexto: "Your appeal",
     ajudaDoTexto: "1 to 1,000 characters.",
     contador: (caracteres, limite) => `${caracteres.toLocaleString("en-US")} / ${limite.toLocaleString("en-US")}`,

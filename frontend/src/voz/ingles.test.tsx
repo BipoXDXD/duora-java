@@ -189,6 +189,6 @@ it("ChamadaRecebida em inglês", async () => {
   render(<ChamadaRecebida ativa caminhoAtual="/conexoes" canalEventos={CANAL} />);
 
   expect(await screen.findByRole("complementary", { name: "Incoming call" })).toBeVisible();
-  expect(nomesDosBotoes()).toEqual(["Open chat", "Decline"]);
+  expect(nomesDosBotoes()).toEqual(["Open conversation", "Decline"]);
   esperarSemPortugues();
 });

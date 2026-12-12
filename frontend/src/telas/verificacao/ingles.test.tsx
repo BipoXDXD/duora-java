@@ -164,7 +164,7 @@ describe("verificação de idade em inglês", () => {
     ["aprovada", "Age confirmed"],
     ["repetir", "We couldn't confirm your age"],
     ["analise", "Account under review"],
-    ["menor", "Sign-up not finished"],
+    ["menor", "We can't create your account"],
   ])("o desfecho %s", async (tipo, titulo) => {
     const { DesfechoDaVerificacao } = await importarEmIngles(() => import("./Desfecho"));
 
@@ -190,6 +190,7 @@ describe("verificação de idade em inglês", () => {
           frente={new Blob(["frente"])}
           {...(aviso === undefined ? {} : { aviso })}
           envios={2}
+          emailDoEncarregado={EMAIL}
           focar
           aoEscolher={vi.fn()}
           aoFazerSelfie={vi.fn()}

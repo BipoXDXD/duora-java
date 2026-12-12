@@ -3,7 +3,7 @@ import type { TextosDosComponentes } from "./textos";
 export const componentes: TextosDosComponentes = {
   COMUNS: { enviando: "Sending…", semFoto: "No photo" },
 
-  ACOES: { voltarAAjustar: "Keep adjusting", som: "Sound", ligado: "on", desligado: "off" },
+  ACOES: { voltarAAjustar: "Go back to adjusting", som: "Sound", ligado: "on", desligado: "off" },
 
   CONVITE: {
     titulo: "Invite",
@@ -46,7 +46,7 @@ export const componentes: TextosDosComponentes = {
     titulo: "Your items",
     escolhaParaAsLaterais: "Choose one of these for the sides:",
     troca: (outra, peca) => `Swaps ${outra} for ${peca}`,
-    mover: (peca, lugar) => `Move ${peca}: ${lugar}`,
+    mover: (peca, lugar) => `Move ${peca} to the ${lugar}`,
   },
 
   LINK_DA_CONTA: { entrar: "Sign in", minhaConta: "My account" },

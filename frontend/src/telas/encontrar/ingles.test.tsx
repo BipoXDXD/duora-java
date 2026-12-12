@@ -71,7 +71,7 @@ describe("encontrar em inglês", () => {
   it("catalogoTraduzido", async () => {
     const textos = await importarEmIngles(() => import("./textos"));
 
-    expect(textosDe(textos).flatMap((texto) => portuguesEm(texto))).toEqual([]);
+    expect(textosDe(textos).flatMap((texto) => portuguesEm(texto, ["Brasília"]))).toEqual([]);
     expect(textosIguais(textosEmPortugues, textos)).toEqual([]);
   });
 

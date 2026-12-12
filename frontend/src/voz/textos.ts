@@ -82,7 +82,7 @@ export const CHAMADA_RECEBIDA = emIdioma({
   en: {
     nome: "Incoming call",
     texto: "Incoming voice call.",
-    abrir: "Open chat",
+    abrir: "Open conversation",
     recusar: "Decline",
   },
 });

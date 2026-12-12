@@ -53,7 +53,7 @@ public class AvisoDeMudancaLegal {
           - A notice with the rule behind the decision and a single appeal if an account is banned;
           - Optional voice clip (a 60-second buffer, sent only with a report and explicit consent);
           - Protection against child abuse (reporting, human review, and isolated preservation for reporting to the authorities);
-          - Notice of relevant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.
+          - Notice of significant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.
 
           Read the updated documents:
           - Terms of Use: %s
@@ -87,7 +87,7 @@ public class AvisoDeMudancaLegal {
             <li>A notice with the rule behind the decision and a single appeal if an account is banned;</li>
             <li>Optional voice clip (a 60-second buffer, sent only with a report and explicit consent);</li>
             <li>Protection against child abuse (reporting, human review, and isolated preservation for reporting to the authorities);</li>
-            <li>Notice of relevant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.</li>
+            <li>Notice of significant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.</li>
           </ul>
           <p>Read the updated documents:</p>
           <ul>

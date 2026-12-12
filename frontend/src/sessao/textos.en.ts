@@ -12,8 +12,8 @@ export const sessao: TextosDaSessao = {
     manteveANoite: (parceiro) => `${parceiro} would rather keep tonight as it is.`,
     cancelouOPedido: (parceiro) => `${parceiro} canceled the request.`,
     noiteRevelada: "You both confirmed. Look up at the sky.",
-    sugeriu: (parceiro, peca, lugar) => `${parceiro} suggested moving ${peca}: ${lugar}.`,
-    voceSugeriu: (parceiro, peca, lugar) => `You suggested that ${parceiro} move ${peca}: ${lugar}.`,
+    sugeriu: (parceiro, peca, lugar) => `${parceiro} suggested moving ${peca} to the ${lugar}.`,
+    voceSugeriu: (parceiro, peca, lugar) => `You suggested that ${parceiro} move ${peca} to the ${lugar}.`,
   },
 
   INSTRUCAO: {

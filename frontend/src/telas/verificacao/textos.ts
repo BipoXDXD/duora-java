@@ -103,6 +103,9 @@ export const VERIFICACAO_DE_IDADE = emIdioma({
       titulo: "Falta pouco",
       texto:
         "A selfie não bastou para confirmar sua idade. Envie fotos do seu RG ou da sua CNH, frente e verso, e faça uma selfie nova. Nosso parceiro de verificação, a Amazon Web Services (AWS), confere a data de nascimento e se o rosto do documento é o seu. A AWS não guarda as imagens, e nós guardamos só o resultado, a data e o método.",
+      /** Em volta do e-mail do encarregado, como na análise. */
+      semDocumentoAntes: "Não tem RG nem CNH? Escreva para ",
+      semDocumentoDepois: ".",
       frente: "Frente do documento",
       verso: "Verso do documento",
       dica: "Com boa luz, sem reflexo e com as quatro pontas aparecendo.",
@@ -169,13 +172,15 @@ export const VERIFICACAO_DE_IDADE = emIdioma({
       depois: ".",
     },
     menor: {
-      titulo: "Sign-up not finished",
-      texto: "Duora is only for people 18 and older. We've closed your sign-up.",
+      titulo: "We can't create your account",
+      texto: "Duora is only for people 18 and older.",
     },
     documento: {
       titulo: "Almost there",
       texto:
-        "The selfie wasn't enough to confirm your age. Send photos of the front and back of your Brazilian ID (RG) or driver's license (CNH), and take a new selfie. Our verification partner, Amazon Web Services (AWS), checks the date of birth and whether the face on the ID is yours. AWS doesn't keep the images, and we keep only the result, the date, and the method.",
+        "The selfie wasn't enough to confirm your age. Send photos of the front and back of your Brazilian ID card (RG) or Brazilian driver's license (CNH), and take a new selfie. Our verification partner, Amazon Web Services (AWS), checks the date of birth and whether the face on the ID is yours. AWS doesn't keep the images, and we keep only the result, the date, and the method.",
+      semDocumentoAntes: "Don't have either one? Write to ",
+      semDocumentoDepois: ".",
       frente: "Front of your ID",
       verso: "Back of your ID",
       dica: "In good light, with no glare and all four corners showing.",

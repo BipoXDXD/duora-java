@@ -36,6 +36,14 @@ export function Desfecho({ titulo, focar = true, children }: PropsDoTitulo): Rea
   );
 }
 
+export function LinkDoEncarregado({ email }: { email: string }): ReactElement {
+  return (
+    <a href={`mailto:${email}`} className={LINK_EM_TEXTO}>
+      {email}
+    </a>
+  );
+}
+
 /** Página inteira: o terraço não é rota da casca. */
 export function VoltarAoTerraco(): ReactElement {
   return (
@@ -118,9 +126,7 @@ export function DesfechoDaVerificacao({
         <Desfecho titulo={VERIFICACAO_DE_IDADE.analise.titulo} focar={focar}>
           <p className={PARAGRAFO}>
             {VERIFICACAO_DE_IDADE.analise.antes}
-            <a href={`mailto:${emailDoEncarregado}`} className={LINK_EM_TEXTO}>
-              {emailDoEncarregado}
-            </a>
+            <LinkDoEncarregado email={emailDoEncarregado} />
             {VERIFICACAO_DE_IDADE.analise.depois}
           </p>
           <VoltarAoTerraco />

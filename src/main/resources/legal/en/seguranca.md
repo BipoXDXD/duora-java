@@ -30,7 +30,7 @@ You control your presence at all times:
 
 ## What happens to a report
 
-Each report joins the queue according to how serious it is, with a maximum time for a first response:
+We review reports by how serious they are, with a maximum time for a first response:
 
 - **P0 (within 12 hours):** a suspected minor, child abuse, or serious immediate risk.
 - **P1 (within 24 hours):** harassment, threats, or a sensitive image.
@@ -48,7 +48,7 @@ If you decide to meet someone outside Duora:
 - **Tell someone you trust** where you're going, who you'll be with, and when you plan to be back.
 - **Get there and back on your own**, without relying on the other person for a ride or a place to stay.
 - **Never send money**, and don't share bank details or ID documents.
-- **Trust your discomfort:** make an excuse and leave if something feels wrong.
+- **Trust your instincts:** make an excuse and leave if something feels wrong.
 
 ## Where to find help
 

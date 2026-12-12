@@ -233,7 +233,7 @@ export const PREFERENCIAS = emIdioma({
   en: {
     titulo: "Hangout preferences",
     tituloDaAba: "Hangout preferences · Duora",
-    rotuloDaIdade: "Ages you'd like to meet",
+    rotuloDaIdade: "Age range of people you'd like to meet",
     de: "From",
     ate: "To",
     idadeInvalida: 'Use ages from 18 to 99, with "From" no higher than "To."',

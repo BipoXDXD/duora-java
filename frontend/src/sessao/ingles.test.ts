@@ -89,10 +89,10 @@ describe("textos da sessão em inglês", () => {
       "Bruno confirmed this scene.",
     );
     expect(textoSinalRecebido(TERRACO, visao(), { peca: "manta", deAssento: "B", lugar: "L2" })).toBe(
-      "Bruno suggested moving the blanket: front left.",
+      "Bruno suggested moving the blanket to the front left.",
     );
     expect(textoSinalEnviado(TERRACO, visao(), "banco", "C1")).toBe(
-      "You suggested that Bruno move the blanket: front left.",
+      "You suggested that Bruno move the blanket to the front left.",
     );
   });
 

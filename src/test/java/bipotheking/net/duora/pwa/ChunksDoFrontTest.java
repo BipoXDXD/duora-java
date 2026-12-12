@@ -78,9 +78,9 @@ class ChunksDoFrontTest {
    * para a página abrir sem rede.
    */
   @ParameterizedTest
-  @CsvSource({"inicial\.en, Terms of Use", "ler, cena3d"})
+  @CsvSource({"inicial\\.en, Terms of Use", "ler, cena3d"})
   void partesSobDemandaDaPrimeiraTelaFicamNoShell(String nome, String conteudo) {
-    String chunk = chunkUnico("app/" + nome + "-[^/]+\.js");
+    String chunk = chunkUnico("app/" + nome + "-[^/]+\\.js");
 
     assertThat(Estaticos.jsInicial()).doesNotContain("/" + chunk);
     assertThat(Estaticos.shell()).contains("/" + chunk);

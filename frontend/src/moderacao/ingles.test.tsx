@@ -90,7 +90,7 @@ describe("moderação em inglês", () => {
     await usuario.click(screen.getByRole("checkbox", { name: "Send the last 60 seconds of audio I received" }));
     await usuario.click(screen.getByRole("button", { name: "Send report" }));
 
-    expect(await screen.findByText("Your report was saved, but the audio wasn't sent.")).toBeInTheDocument();
+    expect(await screen.findByText("We got your report, but the audio wasn't sent.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
     expect(portuguesNaTela(["João"])).toEqual([]);
   });

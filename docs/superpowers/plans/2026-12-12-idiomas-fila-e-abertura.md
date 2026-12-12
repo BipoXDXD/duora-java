@@ -57,6 +57,7 @@
 - [ ] Mesma tabela de casos no Vitest e no JUnit para a escolha do idioma.
 - [ ] Inverter o catálogo do JS inicial: o inglês, padrão do site, passa a ir nele, e o português vira o chunk (`idioma/inicial.pt.ts`). Hoje quem usa inglês espera um arquivo a mais.
 - [ ] `PUT /api/conta/idioma` e o campo no `GET`, com testes de API.
+- [ ] O aceite dos termos e o consentimento biométrico levam o idioma da página no corpo (validado por `Idioma.deCodigo`), e o resumo gravado é o do texto desse idioma, não o do cookie. Teste: página aberta em português com o cookie já em `en` grava o resumo do português.
 - [ ] Privacidade nos dois idiomas: o site passa a gravar o cookie `idioma`, e o texto hoje diz "dois cookies essenciais (sessão e assento no terraço)". Passa a três, com a versão nova igual nos dois arquivos.
 - [ ] `index.html` em inglês com `description`, `og:title`, `og:description`, `og:image`, `og:url`, `twitter:card`; `lang` do documento certo antes do primeiro texto. Manifest em inglês.
 

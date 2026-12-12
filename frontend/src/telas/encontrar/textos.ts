@@ -83,7 +83,7 @@ export const FILA = emIdioma({
     estado: "Queue status",
     tituloDaAbaPareado: "We found someone · Duora",
     vazioComAvisos: "No one compatible right now. If you leave, we'll notify you when someone compatible is waiting.",
-    limiteDosAvisos: "At most one notification a day, never between 10 PM and 8 AM.",
+    limiteDosAvisos: "At most one notification a day, never between 10 PM and 8 AM Brasília time.",
     vazioSemAvisos: "No one compatible right now. Stay on this page or turn on notifications.",
     vazioSemPush: "No one compatible right now. Stay on this page to meet someone.",
     pareado: "We found someone. Opening your hangout…",

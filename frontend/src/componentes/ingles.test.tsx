@@ -270,7 +270,7 @@ describe("componentes em inglês", () => {
     renderComCenario(<Inventario visao={visao()} selecionada={null} enviando={null} acoes={ACOES} />, TERRACO);
 
     expect(screen.getByText("Swaps the blanket for the blanket")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Move the blanket: front left" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move the blanket to the front left" })).toBeInTheDocument();
   });
 
   it("na tela cheia, o botão mostra o painel", async () => {

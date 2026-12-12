@@ -35,6 +35,7 @@ function abrir({ frente, verso, aviso, envios = 2 }: Opcoes = {}) {
       {...(opcoes.verso === undefined ? {} : { verso: opcoes.verso })}
       {...(opcoes.aviso === undefined ? {} : { aviso: opcoes.aviso })}
       envios={envios}
+      emailDoEncarregado="encarregado@duora.test"
       focar
       aoEscolher={aoEscolher}
       aoFazerSelfie={aoFazerSelfie}
@@ -82,6 +83,16 @@ describe("EnvioDeDocumento", () => {
     expect(TEXTOS.texto).toContain("Nosso parceiro de verificação, a Amazon Web Services (AWS)");
     expect(TEXTOS.texto).toContain("A AWS não guarda as imagens");
     expect(TEXTOS.texto).not.toContain("Didit");
+  });
+
+  it("quemNaoTemODocumentoEscreveParaOEncarregado", () => {
+    abrir();
+
+    expect(screen.getByText(/Não tem RG nem CNH\?/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "encarregado@duora.test" })).toHaveAttribute(
+      "href",
+      "mailto:encarregado@duora.test",
+    );
   });
 
   it("inputsAceitamJpegPngComCameraTraseira", () => {
