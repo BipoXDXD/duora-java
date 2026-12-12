@@ -3,13 +3,21 @@
 
 import type { ReactElement } from "react";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM } from "../../componentes/estilos";
+import { emIdioma } from "../../idioma/idioma";
 import type { PropsDoDetector } from "./CapturaDeVida";
 
-export const TEXTOS_DO_FALSO = {
-  aviso: "Modo de teste: nenhuma câmera é usada.",
-  simular: "Simular captura",
-  cancelar: "Cancelar",
-} as const;
+export const TEXTOS_DO_FALSO = emIdioma({
+  pt: {
+    aviso: "Modo de teste: nenhuma câmera é usada.",
+    simular: "Simular captura",
+    cancelar: "Cancelar",
+  },
+  en: {
+    aviso: "Test mode: no camera is used.",
+    simular: "Simulate capture",
+    cancelar: "Cancel",
+  },
+});
 
 export default function DetectorFalso({ aoConcluir, aoCancelar }: PropsDoDetector): ReactElement {
   return (

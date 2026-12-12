@@ -73,7 +73,6 @@ const PENDENTES = [
   "src/sw/**",
   "src/telas/encontrar/**",
   "src/telas/perfil/**",
-  "src/telas/verificacao/**",
   "src/voz/**",
   "src/*.{ts,tsx}",
 ];
