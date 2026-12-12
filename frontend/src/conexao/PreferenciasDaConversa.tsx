@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactElement } from "react";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, DICA } from "../componentes/estilos";
 import type { Canal } from "../eventos/canal";
 import { usePreferenciasDaConversa } from "./useConversa";
+import { OPCOES_DA_CONVERSA as TEXTOS } from "./textos";
 
 /** Divulgação simples: Tab alcança controles nativos, Escape devolve o foco ao botão. */
 export function PreferenciasDaConversa({ id, eventos }: { id: string; eventos: Canal }): ReactElement {
@@ -36,15 +37,10 @@ export function PreferenciasDaConversa({ id, eventos }: { id: string; eventos: C
           definirAberta((atual) => !atual);
         }}
       >
-        Opções da conversa
+        {TEXTOS.botao}
       </button>
       {aberta && (
-        <div
-          id={grupoId}
-          role="group"
-          aria-label="Preferências da conversa"
-          className="grid gap-(--e-3) justify-items-start"
-        >
+        <div id={grupoId} role="group" aria-label={TEXTOS.rotulo} className="grid gap-(--e-3) justify-items-start">
           <button
             type="button"
             className={BOTAO_SECUNDARIO_SEM_MARGEM}
@@ -56,7 +52,7 @@ export function PreferenciasDaConversa({ id, eventos }: { id: string; eventos: C
                 });
             }}
           >
-            {preferencias.resumo?.oculta ? "Mostrar conversa" : "Ocultar conversa"}
+            {preferencias.resumo?.oculta ? TEXTOS.mostrar : TEXTOS.ocultar}
           </button>
           <label htmlFor={avisosId} className="inline-flex items-center gap-(--e-3) min-h-[44px]">
             <input
@@ -69,10 +65,10 @@ export function PreferenciasDaConversa({ id, eventos }: { id: string; eventos: C
                 if (!indisponivel) void preferencias.alterar("avisos", evento.currentTarget.checked);
               }}
             />
-            Avisos desta conversa
+            {TEXTOS.avisos}
           </label>
-          <p className={DICA}>Ocultar conversa e receber avisos são escolhas independentes.</p>
-          {preferencias.resumo === undefined && <p className={DICA}>Carregando opções da conversa…</p>}
+          <p className={DICA}>{TEXTOS.explicacao}</p>
+          {preferencias.resumo === undefined && <p className={DICA}>{TEXTOS.carregando}</p>}
         </div>
       )}
       {preferencias.erro !== null && (

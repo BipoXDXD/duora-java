@@ -14,6 +14,7 @@ import { canal, type Canal } from "../eventos/canal";
 import { useEvento } from "../eventos/useEvento";
 import { AcoesDeSeguranca } from "../moderacao/AcoesDeSeguranca";
 import { FeedbackTela } from "../piloto/FeedbackTela";
+import { DECISAO as TEXTOS } from "./textos";
 
 export interface PropsDecisaoTela {
   encontroId: string;
@@ -96,7 +97,7 @@ export function DecisaoTela({
       if (e instanceof ErroHttp && e.mensagem) {
         definirErro(e.mensagem);
       } else {
-        definirErro("Não foi possível registrar sua resposta agora. Tente de novo.");
+        definirErro(TEXTOS.falha);
       }
     } finally {
       definirEnviando(false);
@@ -126,26 +127,24 @@ export function DecisaoTela({
       {conectada ? (
         <div className="grid gap-(--e-3)" role="status" aria-live="polite">
           <h1 id="decisao-titulo" ref={tituloRef} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
-            Vocês se conectaram.
+            {TEXTOS.conectada}
           </h1>
-          <p className="m-0 text-texto-2 text-[1.125rem] leading-[1.5]">{apelido} agora faz parte das suas conexões.</p>
+          <p className="m-0 text-texto-2 text-[1.125rem] leading-[1.5]">{TEXTOS.agoraConexao(apelido)}</p>
           <a href="/conexoes" className={LINK_DE_ACAO}>
-            Ver conexões
+            {TEXTOS.verConexoes}
           </a>
         </div>
       ) : respostaLocal !== null ? (
         <div className="grid gap-(--e-3)" role="status" aria-live="polite">
           <h1 id="decisao-titulo" ref={tituloRef} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
-            Quer continuar a conversa com {apelido}?
+            {TEXTOS.pergunta(apelido)}
           </h1>
-          <p className="m-0 text-marfim text-[1.125rem] leading-[1.5]">
-            Resposta registrada. Se for mútuo, {apelido} aparece nas suas conexões.
-          </p>
+          <p className="m-0 text-marfim text-[1.125rem] leading-[1.5]">{TEXTOS.registrada(apelido)}</p>
         </div>
       ) : (
         <div className="grid gap-(--e-5)">
           <h1 id="decisao-titulo" ref={tituloRef} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
-            Quer continuar a conversa com {apelido}?
+            {TEXTOS.pergunta(apelido)}
           </h1>
           <div className="grid gap-(--e-3) justify-items-start">
             <button
@@ -156,7 +155,7 @@ export function DecisaoTela({
                 void escolher("SIM");
               }}
             >
-              Sim, quero me conectar
+              {TEXTOS.sim}
             </button>
             <button
               type="button"
@@ -166,7 +165,7 @@ export function DecisaoTela({
                 void escolher("NAO");
               }}
             >
-              Agora não
+              {TEXTOS.nao}
             </button>
             <button
               type="button"
@@ -176,7 +175,7 @@ export function DecisaoTela({
                 void escolher("OUTRO_ENCONTRO");
               }}
             >
-              Topo outro encontro antes de decidir
+              {TEXTOS.outroEncontro}
             </button>
           </div>
           <p role="alert" aria-live="polite" className={ERRO_DE_CAMPO}>

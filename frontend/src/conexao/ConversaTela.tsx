@@ -29,6 +29,7 @@ import { useConversa, usePerfilDaConexao } from "./useConversa";
 import { PreferenciasDaConversa } from "./PreferenciasDaConversa";
 import { ProximoPassoCartao } from "./ProximoPassoCartao";
 import { CartaoDeConvite } from "./CartaoDeConvite";
+import { CONVERSA as TEXTOS } from "./textos";
 
 export function ConversaTela({
   conexaoId,
@@ -62,16 +63,16 @@ function ConversaDaConexao({
   if (conversa.indisponivel || perfil.indisponivel)
     return (
       <>
-        <title>Conexão indisponível | Duora</title>
+        <title>{TEXTOS.tituloDaAbaIndisponivel}</title>
         <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT}`}>
-          Conexão indisponível
+          {TEXTOS.indisponivel}
         </h1>
         <p role="status" className={`${DICA} mt-(--e-4)`}>
-          Esta conexão não está mais disponível.
+          {TEXTOS.explicacaoDoIndisponivel}
         </p>
         <p className="mt-(--e-6) mb-0">
           <Link to="/conexoes" className={LINK_DE_SAIDA}>
-            Voltar às conexões
+            {TEXTOS.voltar}
           </Link>
         </p>
       </>
@@ -158,9 +159,7 @@ function ConteudoDaConversa({
     if (conversa.enviando || conversa.carregando) return;
     const aparado = texto.trim();
     if (aparado === "" || Array.from(aparado).length > 1000) {
-      definirErroDeTexto(
-        aparado === "" ? "Escreva uma mensagem antes de enviar." : "A mensagem pode ter no máximo 1000 caracteres.",
-      );
+      definirErroDeTexto(aparado === "" ? TEXTOS.semTexto : TEXTOS.textoLongo);
       campo.current?.focus();
       return;
     }
@@ -183,7 +182,7 @@ function ConteudoDaConversa({
       if (erro instanceof ErroHttp && erro.status === 404) conversa.revogar();
       else {
         definirConfirmando(false);
-        definirErroDeSaida("Não foi possível desfazer a conexão. Tente de novo.");
+        definirErroDeSaida(TEXTOS.falhaAoDesfazer);
       }
     } finally {
       saindoRef.current = false;
@@ -193,24 +192,24 @@ function ConteudoDaConversa({
 
   return (
     <>
-      <title>Conversa | Duora</title>
+      <title>{TEXTOS.tituloDaAba}</title>
       <h1 ref={titulo} tabIndex={-1} className={`${TITULO_DA_CASCA} ${FOCAVEL_POR_SCRIPT} [overflow-wrap:anywhere]`}>
-        {apelido === undefined ? "Conversa" : `Conversa com ${apelido}`}
+        {apelido === undefined ? TEXTOS.titulo : TEXTOS.tituloCom(apelido)}
       </h1>
       <div className="mt-(--e-4) grid gap-(--e-4)">
         <PreferenciasDaConversa id={id} eventos={eventos} />
         <PainelDeVoz
           contexto={contextoVoz}
-          apelidoDoOutro={apelido ?? "esta pessoa"}
+          apelidoDoOutro={apelido ?? TEXTOS.semApelido}
           canalEventos={eventos}
           chamada={voz}
         />
         <Link to={`/conexoes/${encodeURIComponent(id)}/perfil`} className={LINK_DE_ACAO}>
-          Ver perfil
+          {TEXTOS.verPerfil}
         </Link>
         <AcoesDeSeguranca
           contexto={{ tipo: "CONEXAO", id }}
-          apelido={apelido ?? "esta pessoa"}
+          apelido={apelido ?? TEXTOS.semApelido}
           confirmarSaida={false}
           clipe={voz.clipe ?? undefined}
           aoRegistrarDenuncia={voz.cortarLocalmente}
@@ -229,12 +228,12 @@ function ConteudoDaConversa({
             definirConfirmando(true);
           }}
         >
-          Desfazer conexão
+          {TEXTOS.desfazer}
         </button>
       </div>
       {denunciada && (
         <p role="status" className={`${DICA} mt-(--e-4)`}>
-          Denúncia enviada.
+          {TEXTOS.denunciaEnviada}
         </p>
       )}
       <ProximoPassoCartao
@@ -248,7 +247,7 @@ function ConteudoDaConversa({
       />
       {conversa.carregando && (
         <p role="status" className={`${DICA} mt-(--e-5)`}>
-          Carregando mensagens…
+          {TEXTOS.carregando}
         </p>
       )}
       {conversa.temAnteriores && (
@@ -260,13 +259,16 @@ function ConteudoDaConversa({
             void conversa.carregarAnteriores();
           }}
         >
-          {conversa.carregandoAnteriores ? "Carregando…" : "Carregar mensagens anteriores"}
+          {conversa.carregandoAnteriores ? TEXTOS.carregandoAnteriores : TEXTOS.carregarAnteriores}
         </button>
       )}
-      {!conversa.carregando && mensagens.length === 0 && (
-        <p className={`${DICA} mt-(--e-5)`}>Nenhuma mensagem ainda.</p>
-      )}
-      <ol ref={lista} role="list" aria-label="Mensagens" className="mt-(--e-5) mb-0 p-0 list-none grid gap-(--e-3)">
+      {!conversa.carregando && mensagens.length === 0 && <p className={`${DICA} mt-(--e-5)`}>{TEXTOS.vazia}</p>}
+      <ol
+        ref={lista}
+        role="list"
+        aria-label={TEXTOS.mensagens}
+        className="mt-(--e-5) mb-0 p-0 list-none grid gap-(--e-3)"
+      >
         {mensagens.map((mensagem) => (
           <li
             key={mensagem.id}
@@ -299,7 +301,7 @@ function ConteudoDaConversa({
                   definirDenuncia({ id: mensagem.id });
                 }}
               >
-                Denunciar mensagem
+                {TEXTOS.denunciarMensagem}
               </button>
             )}
           </li>
@@ -313,7 +315,7 @@ function ConteudoDaConversa({
         }}
       >
         <label htmlFor={campoId} className="text-texto-2">
-          Mensagem
+          {TEXTOS.mensagem}
         </label>
         {/* maxlength mede UTF-16; a validação abaixo respeita os 1000 code points do contrato. */}
         <textarea
@@ -334,14 +336,14 @@ function ConteudoDaConversa({
         />
         <div className="flex items-center justify-between gap-(--e-3)">
           <span id={contadorId} className={DICA}>
-            {Array.from(texto).length} / 1000
+            {TEXTOS.contador(Array.from(texto).length)}
           </span>
           <button
             type="submit"
             className={BOTAO_PRIMARIO}
             aria-disabled={conversa.enviando || conversa.carregando || undefined}
           >
-            {conversa.enviando ? "Enviando…" : "Enviar"}
+            {conversa.enviando ? TEXTOS.enviando : TEXTOS.enviar}
           </button>
         </div>
         <p id={erroId} role="alert" className={ERRO_DE_CAMPO}>
@@ -353,20 +355,20 @@ function ConteudoDaConversa({
             className={`${BOTAO_SECUNDARIO_SEM_MARGEM} justify-self-start`}
             onClick={conversa.tentarDeNovo}
           >
-            Tentar de novo
+            {TEXTOS.tentarDeNovo}
           </button>
         )}
       </form>
       <p className="mt-(--e-7) mb-0">
         <Link to="/conexoes" className={LINK_DE_SAIDA}>
-          Voltar às conexões
+          {TEXTOS.voltar}
         </Link>
       </p>
       <DialogoDeConfirmacao
         aberto={confirmando}
-        titulo="Desfazer conexão?"
-        texto="A conversa e o perfil deixam de ficar disponíveis para vocês."
-        acao={saindo ? "Desfazendo…" : "Desfazer"}
+        titulo={TEXTOS.tituloDoDesfazer}
+        texto={TEXTOS.textoDoDesfazer}
+        acao={saindo ? TEXTOS.desfazendo : TEXTOS.acaoDoDesfazer}
         enviando={saindo}
         aoConfirmar={() => {
           void desfazer();
