@@ -1,6 +1,7 @@
 // Textos montados no cliente a partir dos códigos e dados estruturados da API.
 
 import type { CenarioFront } from "../cenario/tipos";
+import { DESPEDIDA, ERROS, TEXTOS, textosDoLocal } from "./textos";
 import type { Assento, Visao } from "./visao";
 
 /** O que as mensagens leem de um erro da API (o ErroApi do cliente satisfaz este tipo). */
@@ -14,68 +15,37 @@ export interface ErroComCodigo {
  * O nome do parceiro num texto, no começo da frase. Sem parceiro na visão (a invariante quebrou ou
  * a visão é de transição), "A outra pessoa": o texto nunca diz "undefined".
  */
-export const nomeDoParceiro = (visao: Visao | null | undefined): string => visao?.parceiro?.nome ?? "A outra pessoa";
+export const nomeDoParceiro = (visao: Visao | null | undefined): string => visao?.parceiro?.nome ?? TEXTOS.outraPessoa;
 
 /** O mesmo nome no meio da frase: o substituto vem em minúscula. */
 export const nomeDoParceiroNoMeio = (visao: Visao | null | undefined): string =>
-  visao?.parceiro?.nome ?? "a outra pessoa";
+  visao?.parceiro?.nome ?? TEXTOS.outraPessoaNoMeio;
 
-export const localNoTexto = (c?: CenarioFront): string => (c ? c.textos.noLocal.toLowerCase() : "no terraço");
+export const localNoTexto = (c?: CenarioFront): string => (c ? c.textos.noLocal.toLowerCase() : TEXTOS.noTerraco);
 
-export const doLocalTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "da praia" : "do terraço");
-
-export const aoLocalTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "à praia" : "ao terraço");
-
-export const itensAberturaTexto = (c?: CenarioFront): string => (c?.id === "praia" ? "as tochas" : "as lanternas");
+export const aoLocalTexto = (c?: CenarioFront): string => textosDoLocal(c?.id).aoLocal;
 
 /** Mensagem curta para um ErroApi: diz o que aconteceu e o que fazer. */
 export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefined, c?: CenarioFront): string {
-  const parceiro = nomeDoParceiro(visao);
   switch (erro.codigo) {
-    case "REDE":
-      return "Sem conexão com o servidor. Confira se ele está rodando e tente de novo.";
-    case "SERVIDOR":
-    case "RESPOSTA_INVALIDA":
-      return "O servidor falhou ao responder. Tente de novo em instantes.";
-    case "SEM_ASSENTO":
-      return "Este navegador não está em nenhum terraço. Crie um ou abra um convite.";
-    case "CONVITE_INVALIDO":
-      return "Este convite não vale mais. Peça um link novo ou crie seu próprio terraço.";
     case "PECA_ALHEIA":
-      return `Essa peça é de ${nomeDoParceiroNoMeio(visao)}. Toque nela ${localNoTexto(c)} para sugerir que mova.`;
-    case "ORIGEM_RECUSADA":
-      return "O servidor recusou o pedido. Recarregue a página e tente de novo.";
+      return TEXTOS.pecaAlheia(nomeDoParceiroNoMeio(visao), localNoTexto(c));
     case "LUGAR_OCUPADO":
-      return `${parceiro} acabou de usar este lugar. Escolha outro.`;
-    case "VERSAO_OBSOLETA":
-      return "A composição mudou; veja a versão atual.";
+      return TEXTOS.lugarOcupado(nomeDoParceiro(visao));
     case "ESPERE_PRIMEIRA_PECA":
       return textoBloqueio("ESPERE_PRIMEIRA_PECA", visao);
     case "FASE_INVALIDA":
-      return c?.id === "praia"
-        ? "Essa ação não vale nesta etapa. A praia foi atualizada."
-        : "Essa ação não vale nesta etapa. O terraço foi atualizado.";
-    case "ACAO_DE_ENCONTRO_INVALIDA":
-      return "Essa ação não vale neste momento do encontro.";
+      return textosDoLocal(c?.id).faseInvalida;
     case "ABERTURA_EM_ANDAMENTO":
-      // O mesmo texto do detalhe do servidor: as peças esperam a abertura acabar.
-      return `Espere ${itensAberturaTexto(c)} acenderem.`;
+      return textosDoLocal(c?.id).abertura;
     case "INCOMPLETA":
-      return `Ainda faltam peças ${localNoTexto(c)} para confirmar.`;
-    case "LUGAR_INVALIDO":
-      return "Esse lugar não serve para essa peça. Escolha um dos lugares marcados.";
-    case "PECA_INVALIDA":
-      return "Peça desconhecida. Recarregue a página.";
-    case "APELIDO_INVALIDO":
-      return "Use de 1 a 20 caracteres no apelido.";
-    case "LIMITE_SALAS":
-      return "O servidor já tem 20 terraços abertos. Tente de novo em alguns minutos.";
-    case "SALA_ENCERRADA":
-      return "Este terraço terminou. Crie outro ou abra um convite.";
-    case "SALA_INEXISTENTE":
-      return "Este terraço não existe mais. Crie outro ou abra um convite.";
+      return TEXTOS.incompleta(localNoTexto(c));
     default:
-      return `O servidor não aceitou o pedido (${String(erro.status)}). Tente de novo.`;
+      // Só chaves próprias: um código "toString" não é um erro conhecido.
+      return (
+        (Object.hasOwn(ERROS, erro.codigo) ? ERROS[erro.codigo] : undefined) ??
+        TEXTOS.erroDesconhecido(String(erro.status))
+      );
   }
 }
 
@@ -86,9 +56,9 @@ export function mensagemDeErro(erro: ErroComCodigo, visao: Visao | null | undefi
 export function textoRecusaDoSinal(erro: ErroComCodigo, visao: Visao | null, c?: CenarioFront): string {
   switch (erro.codigo) {
     case "PECA_ALHEIA":
-      return "Esta peça é sua. Para mover, escolha a peça em Suas peças.";
+      return TEXTOS.sinalNaPropriaPeca;
     case "LUGAR_OCUPADO":
-      return "Este lugar não está mais livre. Escolha outro.";
+      return TEXTOS.sinalEmLugarOcupado;
     default:
       return mensagemDeErro(erro, visao, c);
   }
@@ -96,17 +66,16 @@ export function textoRecusaDoSinal(erro: ErroComCodigo, visao: Visao | null, c?:
 
 /** Texto de estado para uma peça própria que não pode ser colocada agora. */
 export function textoBloqueio(codigo: string, visao: Visao | null | undefined): string {
-  if (codigo === "ESPERE_PRIMEIRA_PECA") {
-    return `Espere ${nomeDoParceiroNoMeio(visao)} colocar a primeira peça.`;
-  }
-  return "Indisponível agora.";
+  return codigo === "ESPERE_PRIMEIRA_PECA"
+    ? TEXTOS.esperePrimeiraPeca(nomeDoParceiroNoMeio(visao))
+    : TEXTOS.indisponivel;
 }
 
 /** Aviso e ação do bloco que confirma a saída; sem parceiro, só o próprio terraço acaba. */
 export function textoConfirmarSaida(nomeParceiro: string | null | undefined): { aviso: string; acao: string } {
   return nomeParceiro
-    ? { aviso: `Isso encerra o terraço para ${nomeParceiro} também.`, acao: "Encerrar para as duas pessoas" }
-    : { aviso: "Isso encerra o terraço.", acao: "Encerrar o terraço" };
+    ? { aviso: DESPEDIDA.sairComParceiro(nomeParceiro), acao: DESPEDIDA.encerrarParaOsDois }
+    : { aviso: DESPEDIDA.sairSemParceiro, acao: DESPEDIDA.encerrar };
 }
 
 /**
@@ -118,22 +87,19 @@ export function textoEncerrado(motivo: string, nomeParceiro?: string | null): { 
   switch (motivo) {
     case "SAIU":
       return {
-        titulo: "O encontro terminou",
-        texto: `Que bom montar o terraço ${nomeParceiro ? `com ${nomeParceiro}` : "a dois"}.`,
+        titulo: DESPEDIDA.encontroTerminou,
+        texto: nomeParceiro ? DESPEDIDA.montaramCom(nomeParceiro) : DESPEDIDA.montaramADois,
       };
     case "VOCE_SAIU":
-      return { titulo: "Você saiu do terraço", texto: "O encontro terminou para as duas pessoas." };
+      return { titulo: DESPEDIDA.voceSaiu, texto: DESPEDIDA.terminouParaOsDois };
     case "SEM_ENCONTRO":
-      return { titulo: "Terraço encerrado", texto: "Ninguém chegou a entrar. Crie outro quando quiser." };
+      return { titulo: DESPEDIDA.terracoEncerrado, texto: DESPEDIDA.ninguemEntrou };
     case "CONTA_EXCLUIDA":
-      return { titulo: "O encontro terminou", texto: "A outra pessoa saiu do Duora." };
+      return { titulo: DESPEDIDA.encontroTerminou, texto: DESPEDIDA.saiuDoDuora };
     case "EXPIROU":
-      return { titulo: "Terraço encerrado", texto: "O terraço expirou depois de 30 minutos sem ações." };
+      return { titulo: DESPEDIDA.terracoEncerrado, texto: DESPEDIDA.expirou };
     default:
-      return {
-        titulo: "Terraço encerrado",
-        texto: "Este terraço não existe mais (o servidor reiniciou ou ele expirou).",
-      };
+      return { titulo: DESPEDIDA.terracoEncerrado, texto: DESPEDIDA.inexistente };
   }
 }
 
@@ -141,13 +107,13 @@ export function textoMotivoConfirmacao(visao: Visao, c?: CenarioFront): string {
   const { faltam } = visao.confirmacao;
   if (faltam > 0) {
     const local = localNoTexto(c);
-    return faltam === 1 ? `Falta 1 peça ${local}.` : `Faltam ${String(faltam)} peças ${local}.`;
+    return faltam === 1 ? TEXTOS.falta1(local) : TEXTOS.faltam(String(faltam), local);
   }
   if (visao.prontos.voce && !visao.prontos.parceiro) {
-    return `Você confirmou. Esperando ${nomeDoParceiroNoMeio(visao)}.`;
+    return TEXTOS.voceConfirmou(nomeDoParceiroNoMeio(visao));
   }
   if (visao.prontos.parceiro && !visao.prontos.voce) {
-    return `${nomeDoParceiro(visao)} já confirmou esta composição.`;
+    return TEXTOS.parceiroConfirmou(nomeDoParceiro(visao));
   }
   return "";
 }
@@ -192,9 +158,9 @@ export function textoPecasDoParceiro(c: CenarioFront, anterior: Visao, visao: Vi
     }
     const { artigo } = c.peca(p.peca);
     if (!agora) {
-      frases.push(`${nome} tirou ${artigo} ${doLocalTexto(c)}.`);
+      frases.push(textosDoLocal(c.id).tirou(nome, artigo));
     } else {
-      frases.push(`${nome} ${antes ? "moveu" : "colocou"} ${artigo}: ${c.lugar(agora).nome}.`);
+      frases.push((antes ? TEXTOS.moveu : TEXTOS.colocou)(nome, artigo, c.lugar(agora).nome));
     }
   }
   return frases.length ? frases.join(" ") : null;
@@ -205,5 +171,5 @@ export function textoConexaoDoParceiro(anterior: Visao, visao: Visao): string | 
   if (!anterior.parceiro || !visao.parceiro || anterior.parceiro.conectado === visao.parceiro.conectado) {
     return null;
   }
-  return visao.parceiro.conectado ? `${visao.parceiro.nome} está de volta.` : `${visao.parceiro.nome} ficou sem sinal.`;
+  return (visao.parceiro.conectado ? TEXTOS.voltou : TEXTOS.caiu)(visao.parceiro.nome);
 }

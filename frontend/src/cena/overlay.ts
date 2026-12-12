@@ -6,6 +6,7 @@ import type { AberturaDoCenario, CenarioFront, Efeito } from "../cenario/tipos";
 import type { Ponto } from "../dominio/dados";
 import { type Assento, sinalDaMontagem, type Visao, type VisaoAbertura, type VisaoPeca } from "../dominio/visao";
 import { type CamadaDoEfeito, criarElementosDoEfeito } from "./efeitos";
+import { CENA } from "./textos";
 
 export interface OpcoesOverlay {
   palco: HTMLElement;
@@ -197,14 +198,14 @@ export function criarOverlay({
       const emDestaque = destaques.includes(p.peca);
       const sugerivel = !minha && (p.destinosSugeriveis?.length ?? 0) > 0;
       const complementos = [
-        minha ? "Você colocou" : null,
-        sinalizada ? "Sugerido mover" : null,
-        sugerivel ? "Ative para sugerir que mova" : null,
-        emDestaque ? "Mudou agora" : null,
+        minha ? CENA.voceColocou : null,
+        sinalizada ? CENA.sugeridoMover : null,
+        sugerivel ? CENA.ativeParaSugerir : null,
+        emDestaque ? CENA.mudouAgora : null,
       ].filter((c): c is string => c !== null);
       botao.setAttribute(
         "aria-label",
-        [`${cenario.peca(p.peca).nome} de ${dono}, ${cenario.lugar(p.lugar).nome}`, ...complementos].join(". "),
+        [CENA.pecaNoLugar(cenario.peca(p.peca).nome, dono, cenario.lugar(p.lugar).nome), ...complementos].join(". "),
       );
       if (minha) {
         botao.setAttribute("aria-pressed", String(selecionada === p.peca));
@@ -228,14 +229,14 @@ export function criarOverlay({
 
       const selo = document.createElement("span");
       selo.className = "selo";
-      selo.textContent = minha ? "Você" : dono;
+      selo.textContent = minha ? CENA.voce : dono;
       selo.setAttribute("aria-hidden", "true");
       botao.append(selo);
 
       if (sinalizada) {
         const seloSinal = document.createElement("span");
         seloSinal.className = "selo selo-sinal";
-        seloSinal.textContent = "Sugerido mover";
+        seloSinal.textContent = CENA.sugeridoMover;
         seloSinal.setAttribute("aria-hidden", "true");
         botao.append(seloSinal);
       }
@@ -265,7 +266,7 @@ export function criarOverlay({
 
     const selo = document.createElement("span");
     selo.className = "selo selo-mudou";
-    selo.textContent = "Mudou";
+    selo.textContent = CENA.mudou;
     selo.setAttribute("aria-hidden", "true");
     return [anel, selo];
   }
@@ -294,7 +295,9 @@ export function criarOverlay({
     const zona = cenario.peca(selecionada).zona;
     for (const p of visao.pecas.filter(colocada)) {
       if (p.assento !== visao.voce.assento && cenario.peca(p.peca).zona === zona) {
-        camadaLugares.append(criarLugar(p.lugar, selecionada, `ocupado por ${visao.parceiro?.nome ?? "outra pessoa"}`));
+        camadaLugares.append(
+          criarLugar(p.lugar, selecionada, CENA.ocupadoPor(visao.parceiro?.nome ?? CENA.outraPessoa)),
+        );
       }
     }
   }
@@ -319,10 +322,10 @@ export function criarOverlay({
     botao.className = "lugar";
     botao.dataset.sugestao = "true";
     posicionarNoLugar(botao, id);
-    botao.setAttribute("aria-label", `Que tal aqui? Sugerir ${cenario.peca(peca).artigo}: ${cenario.lugar(id).nome}`);
+    botao.setAttribute("aria-label", CENA.sugerir(cenario.peca(peca).artigo, cenario.lugar(id).nome));
     const etiqueta = document.createElement("span");
     etiqueta.className = "rotulo-lugar";
-    etiqueta.textContent = "Que tal aqui?";
+    etiqueta.textContent = CENA.queTalAqui;
     etiqueta.setAttribute("aria-hidden", "true");
     botao.append(etiqueta);
     botao.addEventListener("click", () => {
@@ -337,11 +340,11 @@ export function criarOverlay({
     botao.type = "button";
     botao.className = "lugar";
     posicionarNoLugar(botao, id);
-    const rotulo = `Colocar ${cenario.peca(peca).artigo}: ${nomeLugar}`;
+    const rotulo = CENA.colocar(cenario.peca(peca).artigo, nomeLugar);
     if (bloqueio) {
       botao.setAttribute("aria-disabled", "true");
       botao.setAttribute("aria-label", `${nomeLugar}, ${bloqueio}`);
-      botao.title = `Este lugar está ${bloqueio}`;
+      botao.title = CENA.lugarOcupado(bloqueio);
     } else {
       botao.setAttribute("aria-label", rotulo);
       const etiqueta = document.createElement("span");

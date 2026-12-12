@@ -17,6 +17,7 @@ import {
 import { criarClipeDeVoz, type ClipeDeVoz, type ClipeDeVozControlavel } from "./clipe/ClipeDeVoz";
 import { criarConexaoDeVoz } from "./ConexaoDeVoz";
 import type { ConexaoDeVoz, ContextoDeVoz, SinalDeVoz, VisaoDaChamada } from "./tipos";
+import { VOZ } from "./textos";
 
 const TEMPO_NEGOCIACAO_MS = 15_000;
 const BASE_BACKOFF_MS = 2_000;
@@ -29,12 +30,11 @@ const LIMITE_SEM_REDE_MS = 60_000;
 const MAX_SINAIS_GUARDADOS = 64;
 const BATIMENTO_MS = 10_000;
 
-export const TEXTO_MIC_DESLIGADO = "Seu microfone está desligado.";
-export const TEXTO_MIC_NEGADO = "O navegador não liberou o microfone. Você continua ouvindo.";
-export const TEXTO_FALHA_CONEXAO = "Não deu para conectar a voz.";
-export const TEXTO_VOZ_FORA_DO_AR = "A voz está fora do ar agora. Vocês podem continuar pelo chat.";
-export const TEXTO_VOZ_VOLTOU = "A voz voltou. Ligue o microfone de novo para falar.";
-export const TEXTO_VOZ_INDISPONIVEL = "A voz não está disponível neste navegador.";
+export const TEXTO_MIC_NEGADO = VOZ.microfoneNegado;
+export const TEXTO_FALHA_CONEXAO = VOZ.falhaAoConectar;
+export const TEXTO_VOZ_FORA_DO_AR = VOZ.foraDoAr;
+export const TEXTO_VOZ_VOLTOU = VOZ.voltou;
+export const TEXTO_VOZ_INDISPONIVEL = VOZ.semSuporte;
 
 export type SituacaoDaVoz = "conectando" | "conectada" | "reconectando" | "indisponivel" | "falhou";
 export type FimDaChamada = "encerrada" | "nao-atendida";
@@ -739,9 +739,7 @@ export function useChamadaDeVoz(contexto: ContextoDeVoz, opcoes: OpcoesUseChamad
           definirErro(TEXTO_VOZ_FORA_DO_AR);
           return;
         }
-        definirErro(
-          falha instanceof ErroHttp && falha.mensagem !== null ? falha.mensagem : "Não foi possível continuar a voz.",
-        );
+        definirErro(falha instanceof ErroHttp && falha.mensagem !== null ? falha.mensagem : VOZ.falhaAoContinuar);
       } finally {
         if (geracaoRef.current === genAtivo) {
           definirOcupado(false);

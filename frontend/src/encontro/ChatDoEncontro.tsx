@@ -15,6 +15,7 @@ import { AvisoDeSaida } from "./AvisoDeSaida";
 import { ImagemBorrada } from "./ImagemBorrada";
 import { ImagensDoEncontro } from "./ImagensDoEncontro";
 import { MensagemComLinks } from "./MensagemComLinks";
+import { CHAT } from "./textosDaConversa";
 
 const LIMITE_CODE_POINTS = 500;
 const LIMITE_PAGINA = 100;
@@ -116,7 +117,7 @@ export function ChatDoEncontro({
     const controlador = new AbortController();
     void buscarPaginasDepois(0, controlador.signal, mesclar).catch((falha: unknown) => {
       if (!controlador.signal.aborted && falha instanceof ErroHttp) {
-        definirErro(falha.mensagem ?? "Não foi possível carregar as mensagens.");
+        definirErro(falha.mensagem ?? CHAT.falhaAoCarregar);
       }
     });
     return () => {
@@ -161,11 +162,11 @@ export function ChatDoEncontro({
       return;
     }
     if (tamanhoAparado === 0) {
-      definirErro("Escreva uma mensagem antes de enviar.");
+      definirErro(CHAT.semTexto);
       return;
     }
     if (acimaDoLimite) {
-      definirErro("A mensagem pode ter no máximo 500 caracteres.");
+      definirErro(CHAT.longa);
       return;
     }
 
@@ -182,9 +183,9 @@ export function ChatDoEncontro({
       mesclar([criada]);
     } catch (falha: unknown) {
       if (falha instanceof ErroHttp) {
-        definirErro(falha.mensagem ?? "Não foi possível enviar a mensagem.");
+        definirErro(falha.mensagem ?? CHAT.falhaAoEnviar);
       } else {
-        definirErro("Não foi possível enviar a mensagem.");
+        definirErro(CHAT.falhaAoEnviar);
       }
     } finally {
       definirEnviando(false);
@@ -192,9 +193,9 @@ export function ChatDoEncontro({
   }
 
   return (
-    <section aria-label="Conversa" className="grid gap-(--e-4)">
+    <section aria-label={CHAT.nome} className="grid gap-(--e-4)">
       {mensagens.length === 0 ? (
-        <p className={DICA}>Nenhuma mensagem ainda.</p>
+        <p className={DICA}>{CHAT.vazio}</p>
       ) : (
         <ul className="m-0 p-0 list-none grid gap-(--e-3)">
           {mensagens.map((mensagem) => (
@@ -240,7 +241,7 @@ export function ChatDoEncontro({
         }}
       >
         <label htmlFor={campoId} className="sr-only">
-          Mensagem
+          {CHAT.campo}
         </label>
         <textarea
           id={campoId}
@@ -250,7 +251,7 @@ export function ChatDoEncontro({
           aria-describedby={`${contadorId} ${erroId}`}
           aria-invalid={erro !== null || acimaDoLimite ? true : undefined}
           className={ENTRADA_DE_TEXTO}
-          placeholder="Escreva uma mensagem"
+          placeholder={CHAT.dica}
           onChange={(evento) => {
             definirTexto(evento.target.value);
             if (erro !== null) {
@@ -263,7 +264,7 @@ export function ChatDoEncontro({
             {tamanho} / {LIMITE_CODE_POINTS}
           </span>
           <button type="submit" className={BOTAO_PRIMARIO} aria-disabled={enviando ? true : undefined}>
-            {enviando ? "Enviando…" : "Enviar"}
+            {enviando ? CHAT.enviando : CHAT.enviar}
           </button>
         </div>
         <p id={erroId} role="alert" className={ERRO_DE_CAMPO}>

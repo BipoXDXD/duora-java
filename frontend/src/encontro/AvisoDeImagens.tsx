@@ -1,5 +1,6 @@
 import { type ReactElement, type RefObject, type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM, seDisponivel } from "../componentes/estilos";
+import { AVISO_DE_IMAGENS } from "./textosDaConversa";
 
 export interface PropsAvisoDeImagens {
   aberto: boolean;
@@ -28,8 +29,7 @@ function ConteudoDoAviso({
   return (
     <>
       <p id={idDoTexto} className="mt-(--e-3) mb-0 text-texto-2 leading-[1.5]">
-        As imagens só ligam quando os dois aceitam, chegam borradas para proteger você, podem ser desligadas a qualquer
-        hora e qualquer imagem pode ser denunciada.
+        {AVISO_DE_IMAGENS.regras}
       </p>
       <label htmlFor={idDaCaixa} className="mt-(--e-4) flex items-start gap-(--e-3) cursor-pointer">
         <input
@@ -41,11 +41,11 @@ function ConteudoDoAviso({
           }}
           className="mt-1 h-[20px] w-[20px] accent-ambar cursor-pointer"
         />
-        <span>Entendi as regras</span>
+        <span>{AVISO_DE_IMAGENS.entendi}</span>
       </label>
       <div className="mt-(--e-6) flex flex-wrap justify-end gap-(--e-3)">
         <button ref={cancelarRef} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={aoCancelar}>
-          Cancelar
+          {AVISO_DE_IMAGENS.cancelar}
         </button>
         <button
           type="button"
@@ -53,7 +53,7 @@ function ConteudoDoAviso({
           aria-disabled={indisponivel ? true : undefined}
           onClick={seDisponivel(indisponivel, aoPermitir)}
         >
-          {enviando ? "Permitindo…" : "Permitir"}
+          {enviando ? AVISO_DE_IMAGENS.permitindo : AVISO_DE_IMAGENS.permitir}
         </button>
       </div>
     </>
@@ -115,7 +115,7 @@ export function AvisoDeImagens({ aberto, enviando = false, aoPermitir, aoFechar 
       ].join(" ")}
     >
       <h2 id={idDoTitulo} className="m-0 font-titulo font-semibold text-[1.5rem] leading-[1.2]">
-        Permitir envio de imagens
+        {AVISO_DE_IMAGENS.titulo}
       </h2>
       {aberto && (
         <ConteudoDoAviso

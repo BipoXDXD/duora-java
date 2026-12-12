@@ -43,7 +43,7 @@ export async function iniciarEncontro(
       try {
         cenario = await carregar(CENARIO_PADRAO);
       } catch (erroPadrao) {
-        console.error("Não foi possível carregar o cenário:", erroPadrao);
+        console.error("Falha ao carregar o cenario.json:", erroPadrao);
         root.render(
           <StrictMode>
             <ErroDeCenario />
@@ -52,7 +52,7 @@ export async function iniciarEncontro(
         return root;
       }
     } else {
-      console.error("Não foi possível carregar o cenário:", erro);
+      console.error("Falha ao carregar o cenario.json:", erro);
       root.render(
         <StrictMode>
           <ErroDeCenario />

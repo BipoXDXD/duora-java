@@ -9,6 +9,7 @@ import { ErroHttp } from "../api/http";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, DICA, ERRO_DE_CAMPO, seDisponivel } from "../componentes/estilos";
 import type { VisaoImagens } from "../dominio/visao";
 import { AvisoDeImagens } from "./AvisoDeImagens";
+import { IMAGENS } from "./textosDaConversa";
 
 export interface PropsImagensDoEncontro {
   imagens: VisaoImagens;
@@ -40,9 +41,9 @@ export function ImagensDoEncontro({
       aoAtualizarConsentimento?.(novo);
     } catch (falha: unknown) {
       if (falha instanceof ErroHttp) {
-        definirErro(falha.mensagem ?? "Não foi possível atualizar a permissão de imagens.");
+        definirErro(falha.mensagem ?? IMAGENS.falhaAoPermitir);
       } else {
-        definirErro("Não foi possível atualizar a permissão de imagens.");
+        definirErro(IMAGENS.falhaAoPermitir);
       }
     } finally {
       definirAlterando(false);
@@ -62,9 +63,9 @@ export function ImagensDoEncontro({
       aoEnviarImagem?.(criada);
     } catch (falha: unknown) {
       if (falha instanceof ErroHttp) {
-        definirErro(falha.mensagem ?? "Não foi possível enviar a imagem.");
+        definirErro(falha.mensagem ?? IMAGENS.falhaAoEnviar);
       } else {
-        definirErro("Não foi possível enviar a imagem.");
+        definirErro(IMAGENS.falhaAoEnviar);
       }
     } finally {
       definirEnviando(false);
@@ -83,12 +84,10 @@ export function ImagensDoEncontro({
               definirAvisoAberto(true);
             })}
           >
-            Permitir imagens
+            {IMAGENS.permitir}
           </button>
         )}
-        {imagens.voce && !imagens.habilitadas && (
-          <p className={DICA}>Você permitiu imagens. Esperando a outra pessoa aceitar.</p>
-        )}
+        {imagens.voce && !imagens.habilitadas && <p className={DICA}>{IMAGENS.esperando}</p>}
         {imagens.voce && (
           <button
             type="button"
@@ -98,7 +97,7 @@ export function ImagensDoEncontro({
               void definirConsentimento(false);
             })}
           >
-            Desligar imagens
+            {IMAGENS.desligar}
           </button>
         )}
         {imagens.habilitadas && (
@@ -107,7 +106,7 @@ export function ImagensDoEncontro({
               ref={entradaRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              aria-label="Escolher imagem"
+              aria-label={IMAGENS.escolher}
               className="sr-only"
               onChange={(evento) => {
                 void aoEscolherArquivo(evento);
@@ -123,7 +122,7 @@ export function ImagensDoEncontro({
                 }
               }}
             >
-              {enviando ? "Enviando imagem…" : "Enviar imagem"}
+              {enviando ? IMAGENS.enviando : IMAGENS.enviar}
             </button>
           </>
         )}

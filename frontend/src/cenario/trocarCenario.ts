@@ -45,7 +45,7 @@ export function useTrocaDeCenario(
       })
       .catch((erro: unknown) => {
         if (!cancelado) {
-          console.error("Não foi possível trocar para o cenário:", erro);
+          console.error("Falha ao baixar o novo cenario.json:", erro);
           setIdComFalha(destino);
         }
       });

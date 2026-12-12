@@ -187,7 +187,7 @@ export function criarClipeDeVoz(opcoes: OpcoesClipeDeVoz = {}): ClipeDeVozContro
     estado.descartado = true;
     estado.ativo = false;
     estado.disponivel = false;
-    cancelarPedidoEmVoo("Buffer de áudio descartado.");
+    cancelarPedidoEmVoo("Gravador descartado.");
     if (estado.worklet !== null) {
       try {
         estado.worklet.port.postMessage({ tipo: "descartar" } satisfies PedidoAoGravador);

@@ -1,0 +1,58 @@
+{
+  "nome": "The Starlit Terrace",
+  "textos": {
+    "noLocal": "On the terrace",
+    "retirar": "Remove from the terrace",
+    "tituloCena": "Terrace",
+    "acaoAbertura": "Light your lantern",
+    "pronto": "Ready to watch the sky"
+  },
+  "zonas": {
+    "centro": {
+      "descricao": "Goes in the stargazing area, in the center",
+      "instrucao": "in the stargazing area, in the center",
+      "checklist": "{nome} in the center"
+    },
+    "lateral": {
+      "descricao": "Goes in one of the side spots",
+      "instrucao": "in one of the side spots",
+      "checklist": ""
+    }
+  },
+  "lugares": {
+    "C1": { "nome": "center left" },
+    "C2": { "nome": "center right" },
+    "L1": { "nome": "back left" },
+    "L2": { "nome": "front left" },
+    "R1": { "nome": "back right" },
+    "R2": { "nome": "front right" }
+  },
+  "pecas": {
+    "telescopio": { "nome": "Telescope", "artigo": "the telescope" },
+    "manta": { "nome": "Blanket", "artigo": "the blanket" },
+    "radio": { "nome": "Radio", "artigo": "the radio" },
+    "banco": { "nome": "Bench", "artigo": "the bench" },
+    "lanterna": { "nome": "Lantern", "artigo": "the lantern" },
+    "garrafa": { "nome": "Thermos", "artigo": "the thermos" }
+  },
+  "legenda": {
+    "titulo": "One night, a {secundariaA.nomeMinusculo}, and a {secundariaB.nomeMinusculo}",
+    "texto": "{nomeA}'s telescope points to the {ladoTelescopio} side of the sky, and that's where the meteors cross. {nomeA} brought {secundariaA.artigo}; {nomeB} brought the bench and {secundariaB.artigo}."
+  },
+  "relacoes": [
+    { "perto": "The blanket lies beside the bench, ready to share." },
+    { "perto": "The radio sits near the bench, playing softly." },
+    { "perto": "The lantern glows close to the telescope." },
+    { "perto": "The thermos is within reach of whoever is at the telescope." },
+    { "perto": "The blanket waits by the telescope, for the long hours." },
+    { "perto": "The radio keeps the telescope company with a quiet tune." },
+    { "perto": "The lantern lights up the bench." },
+    { "perto": "The thermos stands beside the bench, close at hand." },
+    { "perto": "Blanket and lantern together: a warm, bright corner." },
+    { "perto": "Blanket and thermos, side by side: no one gets cold." },
+    {
+      "perto": "The radio and the lantern turn their corner into a small party."
+    },
+    { "perto": "Radio and thermos, side by side: music and something warm." }
+  ]
+}

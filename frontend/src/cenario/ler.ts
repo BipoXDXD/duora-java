@@ -224,29 +224,31 @@ function validar<E extends v.GenericSchema>(esquema: E, valor: unknown, arquivo:
 /** Coerência entre as partes do cenario.json e dele com o cena3d.json. */
 function conferir(c: CenarioLido, g: Geometria3D, id: string): void {
   if (c.id !== id) {
-    falha("id", `esperado "${id}", veio "${c.id}"`);
+    throw new ErroCenario(`cenario.json inválido em id: esperado "${id}", veio "${c.id}"`);
   }
   if (c.sons.evento === undefined && c.sons.meteoro === undefined) {
-    falha("sons", "precisa de sons.evento ou sons.meteoro");
+    throw new ErroCenario("cenario.json inválido em sons: precisa de sons.evento ou sons.meteoro");
   }
   for (const [peca, dados] of Object.entries(c.pecas)) {
     if (!Object.hasOwn(c.zonas, dados.zona)) {
-      falha(`pecas.${peca}.zona`, `a zona "${dados.zona}" não está em zonas`);
+      throw new ErroCenario(`cenario.json inválido em pecas.${peca}.zona: a zona "${dados.zona}" não está em zonas`);
     }
     if (!Object.hasOwn(g.props, peca)) {
-      falha(`pecas.${peca}`, `a peça "${peca}" não tem prop no cena3d.json (props.${peca})`);
+      throw new ErroCenario(
+        `cenario.json inválido em pecas.${peca}: a peça "${peca}" não tem prop no cena3d.json (props.${peca})`,
+      );
     }
   }
   for (const peca of Object.keys(c.revelacao)) {
     if (!Object.hasOwn(c.pecas, peca)) {
-      falha(`revelacao.${peca}`, "não é uma peça");
+      throw new ErroCenario(`cenario.json inválido em revelacao.${peca}: não é uma peça`);
     }
   }
   conferirRelacoes(c);
   conferirAbertura(c, g);
   for (const lugar of Object.keys(c.lugares)) {
     if (!Object.hasOwn(g.lugares, lugar)) {
-      falha(`lugares.${lugar}`, `sem ponto no cena3d.json (lugares.${lugar})`);
+      throw new ErroCenario(`cenario.json inválido em lugares.${lugar}: sem ponto no cena3d.json (lugares.${lugar})`);
     }
   }
 }
@@ -254,16 +256,18 @@ function conferir(c: CenarioLido, g: Geometria3D, id: string): void {
 /** Cada relação liga duas peças diferentes do cenário, e relações exigem o raioPerto. */
 function conferirRelacoes(c: CenarioLido): void {
   if (c.relacoes.length > 0 && c.raioPerto === undefined) {
-    falha("raioPerto", "obrigatório quando há relacoes");
+    throw new ErroCenario("cenario.json inválido em raioPerto: obrigatório quando há relacoes");
   }
   c.relacoes.forEach(({ pecas }, i) => {
     for (const [j, peca] of pecas.entries()) {
       if (!Object.hasOwn(c.pecas, peca)) {
-        falha(`relacoes.${String(i)}.pecas.${String(j)}`, `"${peca}" não é uma peça`);
+        throw new ErroCenario(
+          `cenario.json inválido em relacoes.${String(i)}.pecas.${String(j)}: "${peca}" não é uma peça`,
+        );
       }
     }
     if (pecas[0] === pecas[1]) {
-      falha(`relacoes.${String(i)}.pecas`, "as duas peças são iguais");
+      throw new ErroCenario(`cenario.json inválido em relacoes.${String(i)}.pecas: as duas peças são iguais`);
     }
   });
 }
@@ -274,17 +278,15 @@ function conferirAbertura(c: CenarioLido, g: Geometria3D): void {
     return;
   }
   if (!Object.hasOwn(g.props, c.abertura.modelo)) {
-    falha("abertura.modelo", `o modelo "${c.abertura.modelo}" não tem entrada em props no cena3d.json`);
+    throw new ErroCenario(
+      `cenario.json inválido em abertura.modelo: o modelo "${c.abertura.modelo}" não tem entrada em props no cena3d.json`,
+    );
   }
   for (const [assento, lugar] of Object.entries(c.abertura.lugares)) {
     if (!Object.hasOwn(c.lugares, lugar)) {
-      falha(`abertura.lugares.${assento}`, `"${lugar}" não é um lugar`);
+      throw new ErroCenario(`cenario.json inválido em abertura.lugares.${assento}: "${lugar}" não é um lugar`);
     }
   }
-}
-
-function falha(caminho: string, motivo: string): never {
-  throw new ErroCenario(`cenario.json inválido em ${caminho}: ${motivo}`);
 }
 
 /** Só chaves próprias: "toString" ou "__proto__" não são peças. */

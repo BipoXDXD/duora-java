@@ -25,6 +25,7 @@ import { useTelaCheia } from "../useTelaCheia";
 import { CabecalhoDoEncontro } from "./CabecalhoDoEncontro";
 import { ChatDoEncontro } from "./ChatDoEncontro";
 import { useEncontro } from "./useEncontro";
+import { TELA } from "./textosDaConversa";
 
 export interface PropsTelaDoEncontro {
   cenario: CenarioFront;
@@ -152,7 +153,7 @@ export function TelaDoEncontro({
           <div className="border-b border-ceu-600/40 bg-noite-900 px-(--e-5) py-(--e-2) celular:px-(--e-4)">
             <PainelDeVoz
               contexto={contextoVoz}
-              apelidoDoOutro={visao.parceiro?.nome ?? "esta pessoa"}
+              apelidoDoOutro={visao.parceiro?.nome ?? TELA.estaPessoa}
               canalEventos={canalEventos}
               chamada={voz}
             />
@@ -163,7 +164,7 @@ export function TelaDoEncontro({
           <div
             className="hidden max-[640px]:flex items-center gap-(--e-3) border-b border-ceu-600/40 bg-noite-900 px-(--e-4) py-(--e-2)"
             role="tablist"
-            aria-label="Seções do encontro"
+            aria-label={TELA.secoes}
           >
             <button
               type="button"
@@ -175,7 +176,7 @@ export function TelaDoEncontro({
                 definirAbaCelular("cenario");
               }}
             >
-              Cenário
+              {TELA.cenario}
             </button>
             <button
               type="button"
@@ -188,7 +189,7 @@ export function TelaDoEncontro({
                 definirNaoLidas(0);
               }}
             >
-              {naoLidas > 0 ? `Conversa (${String(naoLidas)})` : "Conversa"}
+              {naoLidas > 0 ? TELA.conversaComNaoLidas(String(naoLidas)) : TELA.conversa}
             </button>
           </div>
         )}
@@ -251,7 +252,7 @@ export function TelaDoEncontro({
           {visao !== null && (
             <aside
               id={painelConversaId}
-              aria-label="Conversa do encontro"
+              aria-label={TELA.conversaDoEncontro}
               className={`border-l border-ceu-600/40 bg-noite-900 p-(--e-4) min-w-0 max-[640px]:border-l-0 ${
                 abaCelular === "conversa" ? "" : "max-[640px]:hidden"
               }`}
