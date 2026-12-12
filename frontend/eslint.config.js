@@ -74,7 +74,6 @@ const PENDENTES = [
   "src/telas/encontrar/**",
   "src/telas/perfil/**",
   "src/voz/**",
-  "src/*.{ts,tsx}",
 ];
 
 export default defineConfig([
@@ -105,6 +104,7 @@ export default defineConfig([
     files: ["**/*.{ts,tsx}"],
     // Os clientes de perfil (Etapa 3) e de fila, encontros e push (Etapa 4) leem as respostas com
     // valibot; não importam a casca.
+    ignores: ["src/cenario/ler.ts", CLIENTES_COM_VALIBOT, "src/rotas/**", "src/telas/**", ...CASCA_DE_CONEXOES],
     rules: {
       "no-restricted-imports": [
         "error",
