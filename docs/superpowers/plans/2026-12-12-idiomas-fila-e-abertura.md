@@ -62,7 +62,7 @@
 
 **Files:** `frontend/src/componentes/{SeletorDeIdioma,Rodape,Entrada}.tsx`, `frontend/src/telas/{perfil,encontrar,conta}/`, cartões da outra pessoa em `frontend/src/{encontro,conexao}/`.
 
-- [ ] Design antes do código: Mobbin + frontend-design, impeccable e ui-ux-pro-max, dentro dos tokens que já existem.
+- [ ] Seguir "Visual das telas novas" do desenho: textos, ordem e estados estão fechados lá.
 - [ ] `SeletorDeIdioma`: dois itens, o atual marcado com `aria-current`, 44 px, no topo da entrada, no rodapé e em Minha conta; ausente na fila e no encontro.
 - [ ] Perfil: grupo "Idiomas que você fala" com duas caixas, idioma do site marcado no perfil novo; erro ligado ao grupo.
 - [ ] Fila: 60 segundos seguidos com `semGenteDoIdioma` mostram a mensagem com "Criar convite" e, se couber, "Ativar avisos"; some quando alguém aparece.
