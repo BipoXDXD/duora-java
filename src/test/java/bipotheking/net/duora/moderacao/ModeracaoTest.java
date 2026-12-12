@@ -17,6 +17,7 @@ import bipotheking.net.duora.moderacao.dominio.AcaoDeModeracao.ResolverDenunciaP
 import bipotheking.net.duora.moderacao.dominio.Nota;
 import bipotheking.net.duora.moderacao.dominio.TipoDeAcao;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.perfil.FotoId;
 import bipotheking.net.duora.perfil.FotosDeTeste;
 import bipotheking.net.duora.web.ArmazemDeImagens;
@@ -240,7 +241,8 @@ class ModeracaoTest extends BancoDeTeste {
   @Test
   void resolverDenunciaPublicaAuditaERecusaDuplicada() {
     ContaDeTeste admin = contas.criar("Mod", NASCIMENTO);
-    denunciasPublicas.registrar("ASSEDIO", "Relato publico", null, null, "tok", "127.0.0.1");
+    denunciasPublicas.registrar(
+        "ASSEDIO", "Relato publico", null, null, "tok", "127.0.0.1", Idioma.PT);
     UUID id = denunciasPublicas.pendentes(0, 10).getFirst().id();
 
     assertThat(

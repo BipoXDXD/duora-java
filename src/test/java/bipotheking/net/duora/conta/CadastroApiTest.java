@@ -201,7 +201,7 @@ class CadastroApiTest extends BancoDeTeste {
           threads.submit(() ->
               new TransactionTemplate(transacoes)
                   .executeWithoutResult(status -> {
-                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio));
+                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT);
                     pedidoGravou.countDown();
                     aguardar(soltarPedido);
                   }));
@@ -258,8 +258,8 @@ class CadastroApiTest extends BancoDeTeste {
         recusaEsperou = travaEmEspera("transactionid");
         pedido =
             threads.submit(() ->
-                transacao.executeWithoutResult(
-                    status -> pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio))));
+                transacao.executeWithoutResult(status ->
+                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT)));
         pedidoEsperou = travaEmEspera("advisory");
       } finally {
         soltarLinha.countDown();
@@ -494,7 +494,7 @@ class CadastroApiTest extends BancoDeTeste {
     Token token = Token.novo(aleatorio);
     new TransactionTemplate(transacoes)
         .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token));
+            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token, Idioma.PT));
     return token.valor();
   }
 

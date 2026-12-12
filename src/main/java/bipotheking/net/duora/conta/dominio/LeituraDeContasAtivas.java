@@ -1,6 +1,7 @@
 package bipotheking.net.duora.conta.dominio;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.Idioma;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -11,5 +12,5 @@ public interface LeituraDeContasAtivas {
       @Nullable ContaId depoisDe, String tipoOutbox, String prefixoTitular, int limite);
 
   /** Dados mínimos da conta ativa necessários para enfileirar o aviso legal. */
-  record ContaAtiva(ContaId id, Email email) {}
+  record ContaAtiva(ContaId id, Email email, Idioma idioma) {}
 }

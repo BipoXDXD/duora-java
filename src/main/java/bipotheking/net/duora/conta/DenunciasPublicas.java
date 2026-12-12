@@ -7,6 +7,8 @@ import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.Outbox;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.nucleo.Idioma;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,11 +32,14 @@ public class DenunciasPublicas {
 
   private static final String LIMITE_POR_IP = "denuncia-publica-ip";
   private static final String TITULAR = "denuncia:";
-  private static final String ASSUNTO = "Duora: denúncia pública recebida";
+  private static final TextoPorIdioma ASSUNTO =
+      new TextoPorIdioma("Duora: denúncia pública recebida", "Duora: public report received");
+  private static final TextoPorIdioma MOTIVO = new TextoPorIdioma("Motivo: ", "Reason: ");
   private static final String CAMINHO_DO_PAINEL = "/admin";
-  private static final RespostaDeDenuncia RESPOSTA =
-      new RespostaDeDenuncia(
-          "Recebemos sua denúncia. Se você deixou um e-mail, respondemos por lá.");
+  private static final TextoPorIdioma RESPOSTA =
+      new TextoPorIdioma(
+          "Recebemos sua denúncia. Se você deixou um e-mail, respondemos por lá.",
+          "We received your report. If you left an email, we'll reply there.");
 
   private static final Logger LOG = LoggerFactory.getLogger(DenunciasPublicas.class);
 
@@ -73,7 +78,8 @@ public class DenunciasPublicas {
   public record RespostaDeDenuncia(String mensagem) {}
 
   /**
-   * Registra a denúncia e avisa o contato do Duora pela outbox.
+   * Registra a denúncia e avisa o contato do Duora pela outbox. A resposta e o aviso saem no {@code
+   * idioma} do pedido: o do aviso diz em que idioma responder à pessoa.
    *
    * @throws ErroDeNegocio {@code LIMITE_DE_TAXA}, {@code DENUNCIA_PUBLICA_INVALIDA} ou {@code
    *     VERIFICACAO_HUMANA_FALHOU}
@@ -84,7 +90,8 @@ public class DenunciasPublicas {
       @Nullable String referencia,
       @Nullable String emailContato,
       @Nullable String tokenVerificacao,
-      String ip) {
+      String ip,
+      Idioma idioma) {
     limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, ip);
     DenunciaPublica denuncia = DenunciaPublica.de(motivo, descricao, referencia, emailContato);
     if (!verificacaoHumana.verificar(tokenVerificacao, ip)) {
@@ -95,10 +102,10 @@ public class DenunciasPublicas {
     UUID id = geradorDeIds.novo();
     transacao.executeWithoutResult(status -> {
       denuncias.gravar(id, denuncia, relogio.instant());
-      outbox.registrar(Outbox.EMAIL, TITULAR + id, aviso(denuncia));
+      outbox.registrar(Outbox.EMAIL, TITULAR + id, aviso(denuncia, idioma));
     });
     LOG.info("Denúncia pública {} registrada: {}", id, denuncia);
-    return RESPOSTA;
+    return new RespostaDeDenuncia(RESPOSTA.em(idioma));
   }
 
   public List<DenunciaPublicaPendente> pendentes(int offset, int limite) {
@@ -123,11 +130,11 @@ public class DenunciasPublicas {
   }
 
   /** O motivo é um nome de enum e o endereço do site não tem consulta: o HTML dispensa escape. */
-  private MensagemDeEmail aviso(DenunciaPublica denuncia) {
-    String motivo = "Motivo: " + denuncia.motivo().name();
+  private MensagemDeEmail aviso(DenunciaPublica denuncia, Idioma idioma) {
+    String motivo = MOTIVO.em(idioma) + denuncia.motivo().name();
     String painel = site.endereco(CAMINHO_DO_PAINEL);
     String texto = motivo + "\n\n" + painel;
     String html = "<p>" + motivo + "</p>\n<p><a href=\"" + painel + "\">" + painel + "</a></p>";
-    return new MensagemDeEmail(contato, ASSUNTO, texto, html);
+    return new MensagemDeEmail(contato, ASSUNTO.em(idioma), texto, html);
   }
 }

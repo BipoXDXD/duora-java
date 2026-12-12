@@ -12,6 +12,7 @@ import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
 import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
+import jakarta.servlet.http.Cookie;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -66,6 +67,31 @@ class DenunciaPublicaApiTest extends BancoDeTeste {
                 .single()
                 .toInstant())
         .isEqualTo(INICIO);
+  }
+
+  @Test
+  void respostaEAvisoSaemNoIdiomaDoPedido() throws Exception {
+    mvc.perform(
+            post("/api/denuncias-publicas")
+                .with(OrigemDeTeste.ipAleatorio())
+                .header(MesmaOrigem.CABECALHO, "1")
+                .cookie(new Cookie("idioma", "en"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(corpo("GOLPE", DESCRICAO, null, null, TOKEN_BOM)))
+        .andExpect(status().isAccepted())
+        .andExpect(
+            jsonPath("$.mensagem")
+                .value("We received your report. If you left an email, we'll reply there."));
+    despachante.despacharAgora();
+
+    String painel = urlPublica + "/admin";
+    assertThat(emailNoLog.ultimaPara(contato))
+        .contains(
+            new MensagemDeEmail(
+                contato,
+                "Duora: public report received",
+                "Reason: GOLPE\n\n" + painel,
+                "<p>Reason: GOLPE</p>\n<p><a href=\"" + painel + "\">" + painel + "</a></p>"));
   }
 
   @Test

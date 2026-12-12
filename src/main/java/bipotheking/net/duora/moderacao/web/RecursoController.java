@@ -1,7 +1,9 @@
 package bipotheking.net.duora.moderacao.web;
 
 import bipotheking.net.duora.moderacao.Recursos;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.web.CodigoWeb;
+import bipotheking.net.duora.web.IdiomaDoPedido;
 import bipotheking.net.duora.web.OrigemDaRequisicao;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Objects;
@@ -16,8 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class RecursoController {
 
-  private static final String MENSAGEM_ACEITE =
-      "Recebemos seu pedido. A revisão leva até 48 horas e a resposta chega por e-mail.";
+  private static final TextoPorIdioma MENSAGEM_ACEITE =
+      new TextoPorIdioma(
+          "Recebemos seu pedido. A revisão leva até 48 horas e a resposta chega por e-mail.",
+          "We received your appeal. The review takes up to 48 hours, and we'll reply by email.");
 
   private final Recursos recursos;
   private final OrigemDaRequisicao origem;
@@ -43,6 +47,6 @@ class RecursoController {
       throw CodigoWeb.corpoInvalido();
     }
     recursos.enviarPedido(corpo.token(), corpo.texto(), origem.de(request).ip());
-    return new RespostaRecursoJson(MENSAGEM_ACEITE);
+    return new RespostaRecursoJson(MENSAGEM_ACEITE.em(IdiomaDoPedido.de(request)));
   }
 }

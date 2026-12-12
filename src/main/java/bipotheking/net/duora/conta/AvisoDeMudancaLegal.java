@@ -5,6 +5,8 @@ import bipotheking.net.duora.conta.dominio.LeituraDeContasAtivas;
 import bipotheking.net.duora.conta.dominio.LeituraDeContasAtivas.ContaAtiva;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.Outbox;
+import bipotheking.net.duora.nucleo.Idioma;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -15,13 +17,85 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Enfileira na outbox, sob demanda, o aviso único de atualização dos Termos e da Política de
- * privacidade v2 para todas as contas {@code ATIVA}. Nunca é executado no startup.
+ * privacidade v2 para todas as contas {@code ATIVA}, no idioma de cada uma. Nunca é executado no
+ * startup.
  */
 @Service
 public class AvisoDeMudancaLegal {
 
   public static final String PREFIXO_TITULAR = "legal-v2:";
-  public static final String ASSUNTO = "Os termos e a privacidade do Duora mudaram";
+  private static final TextoPorIdioma ASSUNTO =
+      new TextoPorIdioma(
+          "Os termos e a privacidade do Duora mudaram",
+          "Duora's Terms of Use and Privacy Policy have changed");
+  private static final TextoPorIdioma TEXTO =
+      new TextoPorIdioma(
+          """
+          Olá! Atualizamos os Termos de uso e a Política de privacidade do Duora e publicamos nossa Central de segurança.
+
+          Principais novidades:
+          - Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;
+          - Aviso com motivo da regra e pedido único de recurso em caso de banimento;
+          - Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);
+          - Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);
+          - Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.
+
+          Leia os documentos atualizados:
+          - Termos de uso: %s
+          - Política de privacidade: %s
+          - Central de segurança: %s\
+          """,
+          """
+          We've updated Duora's Terms of Use and Privacy Policy and published our Safety Center.
+
+          What's new:
+          - Removal after a report (including through the public channel, without an account), with priority for intimate content shared without consent;
+          - A notice with the rule behind the decision and a single appeal if an account is banned;
+          - Optional voice clip (a 60-second buffer, sent only with a report and explicit consent);
+          - Protection against child abuse (reporting, human review, and isolated preservation for reporting to the authorities);
+          - Notice of relevant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.
+
+          Read the updated documents:
+          - Terms of Use: %s
+          - Privacy Policy: %s
+          - Safety Center: %s\
+          """);
+  private static final TextoPorIdioma HTML =
+      new TextoPorIdioma(
+          """
+          <p>Olá! Atualizamos os Termos de uso e a Política de privacidade do Duora e publicamos nossa Central de segurança.</p>
+          <p>Principais novidades:</p>
+          <ul>
+            <li>Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;</li>
+            <li>Aviso com motivo da regra e pedido único de recurso em caso de banimento;</li>
+            <li>Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);</li>
+            <li>Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);</li>
+            <li>Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.</li>
+          </ul>
+          <p>Leia os documentos atualizados:</p>
+          <ul>
+            <li><a href="%s">Termos de uso</a></li>
+            <li><a href="%s">Política de privacidade</a></li>
+            <li><a href="%s">Central de segurança</a></li>
+          </ul>\
+          """,
+          """
+          <p>We've updated Duora's Terms of Use and Privacy Policy and published our Safety Center.</p>
+          <p>What's new:</p>
+          <ul>
+            <li>Removal after a report (including through the public channel, without an account), with priority for intimate content shared without consent;</li>
+            <li>A notice with the rule behind the decision and a single appeal if an account is banned;</li>
+            <li>Optional voice clip (a 60-second buffer, sent only with a report and explicit consent);</li>
+            <li>Protection against child abuse (reporting, human review, and isolated preservation for reporting to the authorities);</li>
+            <li>Notice of relevant incidents to Brazil's data protection authority (ANPD) and to the people affected within 3 business days.</li>
+          </ul>
+          <p>Read the updated documents:</p>
+          <ul>
+            <li><a href="%s">Terms of Use</a></li>
+            <li><a href="%s">Privacy Policy</a></li>
+            <li><a href="%s">Safety Center</a></li>
+          </ul>\
+          """);
   private static final int LOTE_PADRAO = 200;
 
   private static final Logger LOG = LoggerFactory.getLogger(AvisoDeMudancaLegal.class);
@@ -66,7 +140,9 @@ public class AvisoDeMudancaLegal {
       }
       for (ContaAtiva conta : pagina) {
         outbox.registrar(
-            Outbox.EMAIL, PREFIXO_TITULAR + conta.id().valor(), mensagem(conta.email()));
+            Outbox.EMAIL,
+            PREFIXO_TITULAR + conta.id().valor(),
+            mensagem(conta.email(), conta.idioma()));
         enviados++;
       }
       if (pagina.size() < tamanhoLote) {
@@ -78,49 +154,13 @@ public class AvisoDeMudancaLegal {
     return enviados;
   }
 
-  private MensagemDeEmail mensagem(Email para) {
+  private MensagemDeEmail mensagem(Email para, Idioma idioma) {
     String urlTermos = site.endereco("/termos");
     String urlPrivacidade = site.endereco("/privacidade");
     String urlSeguranca = site.endereco("/seguranca");
 
-    String texto =
-        """
-        Olá! Atualizamos os Termos de uso e a Política de privacidade do Duora e publicamos nossa Central de segurança.
-
-        Principais novidades:
-        - Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;
-        - Aviso com motivo da regra e pedido único de recurso em caso de banimento;
-        - Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);
-        - Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);
-        - Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.
-
-        Leia os documentos atualizados:
-        - Termos de uso: %s
-        - Política de privacidade: %s
-        - Central de segurança: %s\
-        """
-            .formatted(urlTermos, urlPrivacidade, urlSeguranca);
-
-    String html =
-        """
-        <p>Olá! Atualizamos os Termos de uso e a Política de privacidade do Duora e publicamos nossa Central de segurança.</p>
-        <p>Principais novidades:</p>
-        <ul>
-          <li>Remoção após notificação (inclusive pelo canal público sem conta) e prioridade para conteúdo íntimo sem consentimento;</li>
-          <li>Aviso com motivo da regra e pedido único de recurso em caso de banimento;</li>
-          <li>Clipe de voz opcional (buffer de 60 segundos enviado apenas com denúncia e consentimento explícito);</li>
-          <li>Proteção contra abuso infantil (denúncia, revisão humana e preservação isolada para reporte às autoridades);</li>
-          <li>Comunicação de incidentes relevantes à ANPD e às pessoas afetadas em até 3 dias úteis.</li>
-        </ul>
-        <p>Leia os documentos atualizados:</p>
-        <ul>
-          <li><a href="%s">Termos de uso</a></li>
-          <li><a href="%s">Política de privacidade</a></li>
-          <li><a href="%s">Central de segurança</a></li>
-        </ul>\
-        """
-            .formatted(urlTermos, urlPrivacidade, urlSeguranca);
-
-    return new MensagemDeEmail(para.valor(), ASSUNTO, texto, html);
+    String texto = TEXTO.em(idioma).formatted(urlTermos, urlPrivacidade, urlSeguranca);
+    String html = HTML.em(idioma).formatted(urlTermos, urlPrivacidade, urlSeguranca);
+    return new MensagemDeEmail(para.valor(), ASSUNTO.em(idioma), texto, html);
   }
 }

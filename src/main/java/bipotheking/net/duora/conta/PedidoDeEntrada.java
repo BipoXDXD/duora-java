@@ -10,6 +10,8 @@ import bipotheking.net.duora.conta.dominio.VerificacaoHumana;
 import bipotheking.net.duora.notificacao.Outbox;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.nucleo.Idioma;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.Idempotencia.Reserva;
 import bipotheking.net.duora.web.LimiteDeTaxa;
@@ -38,8 +40,10 @@ public class PedidoDeEntrada {
   private static final String LIMITE_POR_IP = "entrar-ip";
   private static final String LIMITE_POR_EMAIL = "entrar-email";
   private static final Duration VALIDADE_DO_LINK = Duration.ofMinutes(15);
-  private static final RespostaDeEntrada RESPOSTA =
-      new RespostaDeEntrada("Enviamos um link para o seu e-mail. Ele vale por 15 minutos.");
+  private static final TextoPorIdioma RESPOSTA =
+      new TextoPorIdioma(
+          "Enviamos um link para o seu e-mail. Ele vale por 15 minutos.",
+          "We sent a link to your email. It expires in 15 minutes.");
 
   private static final Logger LOG = LoggerFactory.getLogger(PedidoDeEntrada.class);
 
@@ -96,7 +100,8 @@ public class PedidoDeEntrada {
   public record RespostaDeEntrada(String mensagem) {}
 
   /**
-   * Pede um link de entrada para o e-mail.
+   * Pede um link de entrada para o e-mail. A resposta e o e-mail saem no {@code idioma} do pedido,
+   * mesmo se a conta usa outro: é o que a pessoa está lendo agora.
    *
    * @throws ErroDeNegocio {@code LIMITE_DE_TAXA}, {@code EMAIL_INVALIDO}, {@code
    *     EMAIL_DESCARTAVEL}, {@code VERIFICACAO_HUMANA_FALHOU} ou um dos erros da {@link
@@ -106,11 +111,12 @@ public class PedidoDeEntrada {
       @Nullable String emailBruto,
       @Nullable String tokenVerificacao,
       String ip,
-      Optional<String> chaveDeIdempotencia) {
+      Optional<String> chaveDeIdempotencia,
+      Idioma idioma) {
     limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, ip);
     Email email = Email.de(emailBruto);
     if (chaveDeIdempotencia.isEmpty()) {
-      return efetuar(email, tokenVerificacao, ip, null);
+      return efetuar(email, tokenVerificacao, ip, null, idioma);
     }
     String chave = chaveDeIdempotencia.get();
     Reserva<RespostaDeEntrada> reserva =
@@ -119,7 +125,7 @@ public class PedidoDeEntrada {
     return switch (reserva) {
       case Reserva.JaRespondida<RespostaDeEntrada>(RespostaDeEntrada resposta) -> resposta;
       case Reserva.Tua<RespostaDeEntrada>(UUID dono) ->
-          efetuarComChave(email, tokenVerificacao, ip, new ChaveReservada(chave, dono));
+          efetuarComChave(email, tokenVerificacao, ip, new ChaveReservada(chave, dono), idioma);
     };
   }
 
@@ -134,31 +140,35 @@ public class PedidoDeEntrada {
    * commitar e gravar depois dela um link e uma mensagem com o e-mail do menor. Depois da trava, a
    * leitura em READ COMMITTED já vê o bloqueio commitado.
    */
-  void registrarNaTransacao(Email email, Token token) {
+  void registrarNaTransacao(Email email, Token token, Idioma idioma) {
     String resumo = resumoDeEmail.hex(email);
     links.travarEmail(resumo);
     if (bloqueios.bloqueado(resumoDeEmail.de(email))) {
-      outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeBloqueio(email));
+      outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeBloqueio(email, idioma));
     } else if (!portao.aceitaNovaConta(email.deTeste()) && !contas.existePorEmail(email)) {
-      outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeCadastroFechado(email));
+      outbox.registrar(Outbox.EMAIL, resumo, mensagens.avisoDeCadastroFechado(email, idioma));
     } else {
-      gravarLinkEMensagem(email, resumo, token);
+      gravarLinkEMensagem(email, resumo, token, idioma);
     }
   }
 
   /** Só com a trava do e-mail já tomada por {@link #registrarNaTransacao}. */
-  private void gravarLinkEMensagem(Email email, String resumo, Token token) {
+  private void gravarLinkEMensagem(Email email, String resumo, Token token, Idioma idioma) {
     Instant agora = relogio.instant();
     links.invalidarAbertos(email, agora);
     links.gravar(geradorDeIds.novo(), email, token.resumo(), agora, agora.plus(VALIDADE_DO_LINK));
-    outbox.registrar(Outbox.EMAIL, resumo, mensagens.link(email, token.valor()));
+    outbox.registrar(Outbox.EMAIL, resumo, mensagens.link(email, token.valor(), idioma));
   }
 
   /** Qualquer falha depois da reserva libera a chave, para a mesma chave tentar de novo. */
   private RespostaDeEntrada efetuarComChave(
-      Email email, @Nullable String tokenVerificacao, String ip, ChaveReservada chave) {
+      Email email,
+      @Nullable String tokenVerificacao,
+      String ip,
+      ChaveReservada chave,
+      Idioma idioma) {
     try {
-      return efetuar(email, tokenVerificacao, ip, chave);
+      return efetuar(email, tokenVerificacao, ip, chave, idioma);
     } catch (RuntimeException erro) {
       try {
         idempotencia.liberar(ESCOPO_DE_IDEMPOTENCIA, chave.chave(), chave.dono());
@@ -170,7 +180,11 @@ public class PedidoDeEntrada {
   }
 
   private RespostaDeEntrada efetuar(
-      Email email, @Nullable String tokenVerificacao, String ip, @Nullable ChaveReservada chave) {
+      Email email,
+      @Nullable String tokenVerificacao,
+      String ip,
+      @Nullable ChaveReservada chave,
+      Idioma idioma) {
     limiteDeTaxa.consumir(LIMITE_POR_EMAIL, email.chaveDeBloqueio());
     if (!verificacaoHumana.verificar(tokenVerificacao, ip)) {
       throw new ErroDeNegocio(
@@ -180,14 +194,15 @@ public class PedidoDeEntrada {
     if (descartaveis.contem(email.dominio())) {
       throw new ErroDeNegocio(CodigoEmail.EMAIL_DESCARTAVEL, "Use um e-mail permanente.");
     }
+    RespostaDeEntrada resposta = new RespostaDeEntrada(RESPOSTA.em(idioma));
     transacao.executeWithoutResult(status -> {
-      registrarNaTransacao(email, Token.novo(aleatorio));
+      registrarNaTransacao(email, Token.novo(aleatorio), idioma);
       if (chave != null) {
-        idempotencia.concluir(ESCOPO_DE_IDEMPOTENCIA, chave.chave(), chave.dono(), RESPOSTA);
+        idempotencia.concluir(ESCOPO_DE_IDEMPOTENCIA, chave.chave(), chave.dono(), resposta);
       }
     });
     LOG.info("Pedido de entrada registrado para {}", email);
-    return RESPOSTA;
+    return resposta;
   }
 
   /** A chave de idempotência e o dono da reserva, que conclui ou libera. */

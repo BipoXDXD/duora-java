@@ -389,8 +389,9 @@ class ExclusaoApiTest extends BancoDeTeste {
   /** Grava o link como o pedido grava, com a mensagem pendente na outbox. */
   private void pedirLink(String email) {
     new TransactionTemplate(transacoes)
-        .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), Token.novo(aleatorio)));
+        .executeWithoutResult(status ->
+            pedidoDeEntrada.registrarNaTransacao(
+                Email.de(email), Token.novo(aleatorio), Idioma.PT));
   }
 
   private String tokenDaUltimaMensagemPara(String email) {
