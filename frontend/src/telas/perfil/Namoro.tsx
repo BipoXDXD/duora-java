@@ -17,6 +17,7 @@ import {
   TEXTO_SECUNDARIO,
   TITULO_DA_CASCA,
 } from "../../componentes/estilos";
+import { idiomaDaPagina, localeDe } from "../../idioma/idioma";
 import { consultaDoMeuPerfil, consultaDoNamoro } from "../../rotas/consultas";
 import {
   deDadosDeNamoro,
@@ -50,7 +51,7 @@ const OPCAO = "flex items-center gap-(--e-3) min-h-[44px] leading-[1.45] cursor-
 const MARCA = "size-5 flex-none accent-ambar cursor-pointer";
 const STATUS = "m-0 text-[1.0625rem] leading-[1.5] text-marfim empty:hidden";
 
-const DATA_DO_CONSENTIMENTO = new Intl.DateTimeFormat("pt-BR", {
+const DATA_DO_CONSENTIMENTO = new Intl.DateTimeFormat(localeDe(idiomaDaPagina), {
   dateStyle: "long",
   timeZone: "America/Sao_Paulo",
 });

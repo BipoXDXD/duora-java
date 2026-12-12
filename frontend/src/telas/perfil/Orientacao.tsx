@@ -20,6 +20,7 @@ import {
   seDisponivel,
   TITULO_DA_CASCA,
 } from "../../componentes/estilos";
+import { idiomaDaPagina, localeDe } from "../../idioma/idioma";
 import { consultaDaOrientacao } from "../../rotas/consultas";
 import { semEspacosNasPontas, textoCurtoCabe } from "./textoDigitado";
 import { useTravaDeEnvio } from "./useTravaDeEnvio";
@@ -55,7 +56,7 @@ const MARCA = "size-5 flex-none accent-ambar cursor-pointer";
 const STATUS = "m-0 text-[1.0625rem] leading-[1.5] text-marfim empty:hidden";
 const ALERTA = "m-0 text-[0.9375rem] leading-[1.45] text-coral empty:hidden focus:[outline:none]";
 
-const DATA_DO_CONSENTIMENTO = new Intl.DateTimeFormat("pt-BR", {
+const DATA_DO_CONSENTIMENTO = new Intl.DateTimeFormat(localeDe(idiomaDaPagina), {
   dateStyle: "long",
   timeZone: "America/Sao_Paulo",
 });
