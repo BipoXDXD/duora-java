@@ -4,6 +4,7 @@ import bipotheking.net.duora.conta.ConsultaDeContas;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.ContaResumo;
 import bipotheking.net.duora.conta.EstadoConta;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import bipotheking.net.duora.perfil.dominio.DadosDeNamoro;
 import bipotheking.net.duora.perfil.dominio.DadosDeOrientacao;
 import bipotheking.net.duora.perfil.dominio.EdicaoDoPerfil;
@@ -208,7 +209,7 @@ public class Perfis {
     return ficha.perfil().dados().apelido().valor();
   }
 
-  private static Optional<String> pronomes(FichaDoPerfil ficha) {
+  private static Optional<TextoPorIdioma> pronomes(FichaDoPerfil ficha) {
     return ficha.perfil().dados().pronomes().map(PronomesEscolhidos::paraExibir);
   }
 

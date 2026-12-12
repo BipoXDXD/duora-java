@@ -44,7 +44,7 @@ const THREE = {
 // (throw new Error, ou o super de uma classe de erro) e diagnóstico no console não são lidos por ela. O painel de
 // administração fica em português.
 const FORA_DO_CATALOGO = [
-  "CallExpression[callee.name='emIdioma'] *",
+  "CallExpression[callee.name=/^(emIdioma|escolherTextos)$/] *",
   "NewExpression *",
   "CallExpression[callee.type='Super'] *",
   "CallExpression[callee.object.name='console'] *",
@@ -67,9 +67,6 @@ const TEXTO_CEDO_DEMAIS = {
     ":matches(Program > VariableDeclaration, Program > ExportNamedDeclaration > VariableDeclaration) MemberExpression[object.name=/^(ACOES|APELIDO|CENA|COMUNS|CONVITE|DESPEDIDA|ENCERRADO|ENCONTRO|ENTRADA|ERRO_DE_CENARIO|ERROS|FALTA|INSTRUCAO|INVENTARIO|LINK_DA_CONTA|NOVIDADE|PAINEL|PAR|RESULTADO|RODAPE|SESSAO|TEXTOS|TOPO)$/]:not(:function *)",
   message: "Leia o texto dentro de uma função: no topo do módulo ele ainda está em português.",
 };
-/** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
-const PENDENTES = ["src/sw/**"];
-
 export default defineConfig([
   // O frontend-maven-plugin instala o Node em node/; nada ali é código do projeto.
   globalIgnores(["node/", "node_modules/", "pnpm-lock.yaml"]),
@@ -149,7 +146,7 @@ export default defineConfig([
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/admin/**", "src/teste/**", "**/*.test.{ts,tsx}", ...PENDENTES],
+    ignores: ["src/admin/**", "src/teste/**", "**/*.test.{ts,tsx}"],
     rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO] },
   },
   {

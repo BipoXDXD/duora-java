@@ -540,8 +540,8 @@ class RevogacaoDeVozTest extends BancoDeTeste {
   @Test
   void cadastroRecusadoPreparaAntesDoEmail() throws Exception {
     ContaDeTeste menor = contas.criar(EstadoConta.PENDENTE, null);
-    String termos = documentos.atual(DocumentoLegal.TERMOS).versao();
-    String priv = documentos.atual(DocumentoLegal.PRIVACIDADE).versao();
+    String termos = documentos.atual(DocumentoLegal.TERMOS, Idioma.PT).versao();
+    String priv = documentos.atual(DocumentoLegal.PRIVACIDADE, Idioma.PT).versao();
     LocalDate quinzeAnos = LocalDate.now(relogio).minusYears(15);
 
     try (var executor = Executors.newSingleThreadExecutor();
@@ -751,7 +751,7 @@ class RevogacaoDeVozTest extends BancoDeTeste {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(
                         "{\"consentimentoBiometrico\":true,\"versaoConsentimento\":\""
-                            + documentos.atual(DocumentoLegal.BIOMETRIA).versao()
+                            + documentos.atual(DocumentoLegal.BIOMETRIA, Idioma.PT).versao()
                             + "\",\"finalidade\":\""
                             + finalidade
                             + "\"}"))

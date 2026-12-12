@@ -1,6 +1,7 @@
 package bipotheking.net.duora.perfil;
 
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.TextoPorIdioma;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -19,8 +20,8 @@ public record PerfilCompleto(
     Set<Intencao> intencao,
     String bio,
     Optional<String> fotoUrl,
-    Optional<String> pronomes,
-    Optional<String> orientacao,
+    Optional<TextoPorIdioma> pronomes,
+    Optional<TextoPorIdioma> orientacao,
     boolean verificado) {
 
   public PerfilCompleto {

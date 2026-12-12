@@ -3,6 +3,7 @@ package bipotheking.net.duora.conta.web;
 import bipotheking.net.duora.conta.PedidoDeEntrada;
 import bipotheking.net.duora.conta.PedidoDeEntrada.RespostaDeEntrada;
 import bipotheking.net.duora.nucleo.EmailMascarado;
+import bipotheking.net.duora.web.IdiomaDoPedido;
 import bipotheking.net.duora.web.OrigemDaRequisicao;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
@@ -62,7 +63,8 @@ class PedidoDeEntradaController {
         corpo.email(),
         corpo.tokenVerificacao(),
         origem.de(request).ip(),
-        Optional.ofNullable(chave));
+        Optional.ofNullable(chave),
+        IdiomaDoPedido.de(request));
   }
 
   /** A chave do site é pública: vai no widget do Turnstile, no navegador. */

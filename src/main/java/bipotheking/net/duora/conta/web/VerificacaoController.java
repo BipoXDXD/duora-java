@@ -12,6 +12,8 @@ import bipotheking.net.duora.conta.dominio.CredencialCurta;
 import bipotheking.net.duora.conta.dominio.FinalidadeDaTentativa;
 import bipotheking.net.duora.conta.dominio.ModoDeCaptura;
 import bipotheking.net.duora.conta.dominio.ResultadoDaVerificacao;
+import bipotheking.net.duora.web.IdiomaDoPedido;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.util.Locale;
@@ -104,13 +106,16 @@ class VerificacaoController {
    */
   @PostMapping("/sessao")
   ResponseEntity<SessaoJson> iniciar(
-      @ContaAtual(cadastroConcluido = false) ContaId conta, @RequestBody PedidoDeSessaoJson corpo) {
+      @ContaAtual(cadastroConcluido = false) ContaId conta,
+      @RequestBody PedidoDeSessaoJson corpo,
+      HttpServletRequest request) {
     SessaoDeCaptura sessao =
         verificacao.iniciar(
             conta,
             corpo.finalidadeOuSelfie(),
             Boolean.TRUE.equals(corpo.consentimentoBiometrico()),
-            corpo.versaoConsentimento());
+            corpo.versaoConsentimento(),
+            IdiomaDoPedido.de(request));
     HttpHeaders cabecalhos = new HttpHeaders();
     cabecalhos.setDate(relogio.millis());
     return ResponseEntity.status(HttpStatus.CREATED)

@@ -50,6 +50,30 @@ class RecursosAdminApiTest extends BancoDeTeste {
   }
 
   @Test
+  void pedidoDeRevisaoRespondeNoIdiomaDoPedido() throws Exception {
+    ContaDeTeste admin = contas.criarAdmin("chefe@real.example", "Mod");
+    ContaDeTeste alvo = contas.criar("Alvo", NASCIMENTO);
+    banimentos.banir(alvo.id(), MotivoBanimento.FOTO_SENSIVEL, Optional.empty(), admin.id());
+    outbox.despacharAgora();
+    String corpoEmail =
+        emailNoLog.ultimaPara(alvo.id().valor() + "@teste.duora.invalid").orElseThrow().texto();
+    String token = corpoEmail.substring(corpoEmail.indexOf("#t=") + 3).strip();
+
+    mvc.perform(
+            post("/api/recursos")
+                .header(MesmaOrigem.CABECALHO, "1")
+                .cookie(new Cookie("idioma", "en"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("token", token, "texto", "Please"))))
+        .andExpect(status().isAccepted())
+        .andExpect(
+            jsonPath("$.mensagem")
+                .value(
+                    "We received your appeal. The review takes up to 48 hours, and we'll reply by"
+                        + " email."));
+  }
+
+  @Test
   void fluxoPublicoDoRecursoEDecisaoAdminApos24h() throws Exception {
     ContaDeTeste admin = contas.criarAdmin("chefe@real.example", "Mod");
     ContaDeTeste alvo = contas.criar("Alvo", NASCIMENTO);

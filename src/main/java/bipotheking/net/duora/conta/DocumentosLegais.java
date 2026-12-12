@@ -1,5 +1,6 @@
 package bipotheking.net.duora.conta;
 
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Resumos;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,10 +21,11 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
 /**
- * Termos e privacidade publicados: lê os Markdown de {@code <diretorio>/<caminho>.md} uma vez, na
- * construção, troca os marcadores {@code {{contato}}}, {@code {{encarregado}}} (e-mail) e {@code
- * {{nome-do-encarregado}}} e guarda a versão do front matter, o SHA-256 do texto já trocado e o
- * HTML. Qualquer arquivo inválido derruba o boot, porque um aceite precisa apontar para um texto
+ * Termos e privacidade publicados: lê os Markdown de {@code <diretorio>/<caminho>.md} (português) e
+ * {@code <diretorio>/en/<caminho>.md} (inglês) uma vez, na construção, troca os marcadores {@code
+ * {{contato}}}, {@code {{encarregado}}} (e-mail) e {@code {{nome-do-encarregado}}} e guarda a
+ * versão do front matter, o SHA-256 do texto já trocado e o HTML. Qualquer arquivo inválido, ou com
+ * versão diferente entre os idiomas, derruba o boot, porque um aceite precisa apontar para um texto
  * exato.
  */
 public class DocumentosLegais {
@@ -35,41 +37,69 @@ public class DocumentosLegais {
 
   private final String contato;
   private final EncarregadoDeDados encarregado;
-  private final Map<DocumentoLegal, Publicado> publicados = new EnumMap<>(DocumentoLegal.class);
+  private final Map<Idioma, Map<DocumentoLegal, Publicado>> publicados =
+      new EnumMap<>(Idioma.class);
 
   public DocumentosLegais(
       ResourceLoader carregador, String diretorio, String contato, EncarregadoDeDados encarregado) {
     this.contato = contato;
     this.encarregado = encarregado;
-    Map<String, String> marcadores =
-        Map.of(
-            "contato", contato,
-            "encarregado", encarregado.email(),
-            "nome-do-encarregado", encarregado.nome());
     Parser parser = Parser.builder().extensions(EXTENSOES).build();
     HtmlRenderer renderer =
         HtmlRenderer.builder().extensions(EXTENSOES).escapeHtml(true).sanitizeUrls(true).build();
     String base = diretorio.endsWith("/") ? diretorio : diretorio + "/";
-    for (DocumentoLegal documento : DocumentoLegal.values()) {
-      String arquivo = base + documento.caminho() + ".md";
-      String texto =
-          trocarMarcadores(ler(carregador.getResource(arquivo), arquivo), marcadores, arquivo);
-      Node arvore = parser.parse(texto);
-      String versao = versao(arvore, arquivo);
-      publicados.put(
-          documento,
-          new Publicado(
-              new VersaoDeDocumento(versao, Resumos.sha256Hex(texto)), renderer.render(arvore)));
+    for (Idioma idioma : Idioma.values()) {
+      Map<String, String> marcadores =
+          Map.of(
+              "contato", contato,
+              "encarregado", encarregado.email(),
+              "nome-do-encarregado", encarregado.nome(idioma));
+      Map<DocumentoLegal, Publicado> textos = new EnumMap<>(DocumentoLegal.class);
+      for (DocumentoLegal documento : DocumentoLegal.values()) {
+        String arquivo = base + pasta(idioma) + documento.caminho() + ".md";
+        String texto =
+            trocarMarcadores(ler(carregador.getResource(arquivo), arquivo), marcadores, arquivo);
+        Node arvore = parser.parse(texto);
+        VersaoDeDocumento versao =
+            new VersaoDeDocumento(versao(arvore, arquivo), Resumos.sha256Hex(texto));
+        exigirMesmaVersao(documento, versao, arquivo);
+        textos.put(documento, new Publicado(versao, renderer.render(arvore)));
+      }
+      publicados.put(idioma, textos);
     }
   }
 
-  public VersaoDeDocumento atual(DocumentoLegal documento) {
-    return publicados.get(documento).versao();
+  private static String pasta(Idioma idioma) {
+    return switch (idioma) {
+      case PT -> "";
+      case EN -> "en/";
+    };
+  }
+
+  /** O aceite guarda só a versão e o resumo: a mesma data precisa valer para todos os idiomas. */
+  private void exigirMesmaVersao(
+      DocumentoLegal documento, VersaoDeDocumento versao, String arquivo) {
+    for (Map<DocumentoLegal, Publicado> jaLidos : publicados.values()) {
+      String outra = jaLidos.get(documento).versao().versao();
+      if (!outra.equals(versao.versao())) {
+        throw new IllegalStateException(
+            "Documento legal com versões diferentes entre os idiomas: "
+                + arquivo
+                + " tem "
+                + versao.versao()
+                + ", e o outro, "
+                + outra);
+      }
+    }
+  }
+
+  public VersaoDeDocumento atual(DocumentoLegal documento, Idioma idioma) {
+    return publicados.get(idioma).get(documento).versao();
   }
 
   /** HTML com o HTML bruto do Markdown escapado e os links perigosos saneados. */
-  public String html(DocumentoLegal documento) {
-    return publicados.get(documento).html();
+  public String html(DocumentoLegal documento, Idioma idioma) {
+    return publicados.get(idioma).get(documento).html();
   }
 
   /** E-mail de contato e de pedidos de privacidade. */

@@ -30,7 +30,7 @@ class TratamentoDeErros extends ResponseEntityExceptionHandler {
   private static final Logger LOG = LoggerFactory.getLogger(TratamentoDeErros.class);
   private static final String ROTA_DO_DOCUMENTO = "/api/conta/verificacao/documento";
   private static final String MENSAGEM_DOCUMENTO_GRANDE_DEMAIS =
-      "Cada foto do documento pode ter até 6 MB.";
+      "Cada foto do documento pode ter até 5 MB.";
   private static final URI SEM_TIPO = URI.create("about:blank");
 
   static HttpStatus status(TipoDeErro tipo) {
@@ -92,8 +92,8 @@ class TratamentoDeErros extends ResponseEntityExceptionHandler {
   }
 
   /**
-   * O 413 do multipart vale para o maior arquivo que o servidor aceita (6 MB): na foto do perfil, o
-   * limite que conta é o da imagem (5 MB); nas fotos do documento, é o próprio teto do multipart.
+   * O teto do multipart (6 MB) tem folga sobre o limite de cada imagem (5 MB), no perfil e no
+   * documento: a mensagem diz o limite da imagem, que é o que a pessoa precisa cumprir.
    */
   private static String mensagem(CodigoWeb codigo, WebRequest request) {
     if (codigo == CodigoWeb.IMAGEM_GRANDE_DEMAIS

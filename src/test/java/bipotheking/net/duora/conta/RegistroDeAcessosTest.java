@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import bipotheking.net.duora.conta.ContasDeTeste.ContaDeTeste;
 import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.Token;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Origem;
 import bipotheking.net.duora.retencao.PoliticaDeRetencao;
 import bipotheking.net.duora.web.BancoDeTeste;
@@ -177,7 +178,7 @@ class RegistroDeAcessosTest extends BancoDeTeste {
     Token token = Token.novo(aleatorio);
     new TransactionTemplate(transacoes)
         .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token));
+            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token, Idioma.PT));
     return token.valor();
   }
 

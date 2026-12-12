@@ -1,5 +1,6 @@
 package bipotheking.net.duora.push.infra;
 
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.push.ConteudoDePush;
 import bipotheking.net.duora.push.EnderecoDePush;
 import bipotheking.net.duora.push.EnvioDePush;
@@ -26,7 +27,8 @@ import org.slf4j.LoggerFactory;
  * Web Push pela interaso (ADR 0009): a biblioteca só cifra o payload (RFC 8291) e monta os
  * cabeçalhos VAPID (RFC 8292); o envio é do nosso {@link HttpClient}, sem seguir redirecionamento e
  * com timeouts curtos. O endpoint passa de novo pela allowlist antes de cada envio. O payload leva
- * só o tipo (H4). Logs citam só o id da inscrição, nunca o endpoint.
+ * só o tipo (H4), a referência da conversa e o idioma. Logs citam só o id da inscrição, nunca o
+ * endpoint.
  */
 final class WebPushInterasoAdapter implements EnvioDePush, AutoCloseable {
 
@@ -64,7 +66,7 @@ final class WebPushInterasoAdapter implements EnvioDePush, AutoCloseable {
 
   @Override
   public ResultadoDoEnvio enviar(InscricaoDePush inscricao, TipoDePush tipo) {
-    return enviar(inscricao, new ConteudoDePush(tipo, Optional.empty()));
+    return enviar(inscricao, new ConteudoDePush(tipo, Optional.empty(), Idioma.PT));
   }
 
   @Override
@@ -117,7 +119,11 @@ final class WebPushInterasoAdapter implements EnvioDePush, AutoCloseable {
 
   private static byte[] payload(ConteudoDePush conteudo) {
     String conexao = conteudo.conexaoId().map(id -> ",\"conexaoId\":\"" + id + "\"").orElse("");
-    return ("{\"tipo\":\"" + conteudo.tipo().valor() + "\"" + conexao + "}")
+    // O português fica de fora: é o padrão do worker, e o payload continua o que os antigos
+    // entendem.
+    String idioma =
+        conteudo.idioma() == Idioma.PT ? "" : ",\"idioma\":\"" + conteudo.idioma().codigo() + "\"";
+    return ("{\"tipo\":\"" + conteudo.tipo().valor() + "\"" + conexao + idioma + "}")
         .getBytes(StandardCharsets.UTF_8);
   }
 

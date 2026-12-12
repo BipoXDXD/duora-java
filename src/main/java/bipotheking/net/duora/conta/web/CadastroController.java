@@ -6,6 +6,8 @@ import bipotheking.net.duora.conta.ContaAtual;
 import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.EstadoConta;
 import bipotheking.net.duora.conta.dominio.ResultadoDoCadastro;
+import bipotheking.net.duora.web.IdiomaDoPedido;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
 import org.jspecify.annotations.Nullable;
@@ -62,6 +64,7 @@ class CadastroController {
   ResponseEntity<RespostaDeCadastro> cadastrar(
       @ContaAtual(cadastroConcluido = false) ContaId conta,
       @RequestBody PedidoDeCadastroJson corpo,
+      HttpServletRequest request,
       HttpServletResponse response) {
     ResultadoDoCadastro resultado =
         cadastro.concluir(
@@ -69,7 +72,8 @@ class CadastroController {
             corpo.dataDeNascimento(),
             corpo.versaoTermos(),
             corpo.versaoPrivacidade(),
-            Boolean.TRUE.equals(corpo.aceito()));
+            Boolean.TRUE.equals(corpo.aceito()),
+            IdiomaDoPedido.de(request));
     return switch (resultado) {
       case ResultadoDoCadastro.Concluido _ -> ResponseEntity.ok(AGUARDANDO_VERIFICACAO);
       case ResultadoDoCadastro.RecusadoPorIdade _ -> {

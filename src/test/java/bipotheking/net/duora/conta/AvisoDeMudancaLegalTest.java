@@ -7,6 +7,7 @@ import bipotheking.net.duora.conta.dominio.LeituraDeContasAtivas;
 import bipotheking.net.duora.conta.dominio.LeituraDeContasAtivas.ContaAtiva;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.Outbox;
+import bipotheking.net.duora.nucleo.Idioma;
 import jakarta.annotation.PostConstruct;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -34,7 +35,8 @@ class AvisoDeMudancaLegalTest {
       ativas.add(
           new ContaAtiva(
               new ContaId(UUID.fromString("00000000-0000-0000-0000-00000000000" + i)),
-              Email.de("ativa" + i + "@exemplo.com")));
+              Email.de("ativa" + i + "@exemplo.com"),
+              Idioma.PT));
     }
     ativas.sort(Comparator.comparing(c -> c.id().valor()));
 
@@ -72,6 +74,35 @@ class AvisoDeMudancaLegalTest {
                   "abuso infantil")
               .doesNotContain("CSAM Scanning Tool");
         });
+  }
+
+  @Test
+  void cadaContaRecebeNoSeuIdioma() {
+    ContaAtiva conta =
+        new ContaAtiva(new ContaId(UUID.randomUUID()), Email.de("ana@exemplo.com"), Idioma.EN);
+    OutboxEmMemoria outbox = new OutboxEmMemoria();
+
+    new AvisoDeMudancaLegal(new LeituraEmMemoria(List.of(conta), outbox), outbox, SITE, 2).enviar();
+
+    MensagemDeEmail mensagem = outbox.registros().getFirst().mensagem();
+    assertThat(mensagem.assunto())
+        .isEqualTo("Duora's Terms of Use and Privacy Policy have changed");
+    assertThat(mensagem.texto())
+        .contains(
+            "- Terms of Use: https://meetduora.com/termos",
+            "- Privacy Policy: https://meetduora.com/privacidade",
+            "- Safety Center: https://meetduora.com/seguranca",
+            "60-second",
+            "child abuse",
+            "3 business days")
+        .doesNotContainPattern("[áàâãéêíóôõúç]");
+    assertThat(mensagem.html())
+        .contains(
+            "<a href=\"https://meetduora.com/termos\">Terms of Use</a>",
+            "<a href=\"https://meetduora.com/privacidade\">Privacy Policy</a>",
+            "<a href=\"https://meetduora.com/seguranca\">Safety Center</a>",
+            "3 business days")
+        .doesNotContainPattern("[áàâãéêíóôõúç]");
   }
 
   @Test

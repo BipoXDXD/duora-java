@@ -16,8 +16,10 @@ import bipotheking.net.duora.conta.dominio.Token;
 import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
 import bipotheking.net.duora.notificacao.infra.EmailNoLog;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
+import jakarta.servlet.http.Cookie;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -96,6 +98,40 @@ class PedidoDeEntradaApiTest extends BancoDeTeste {
         .isEqualTo(INICIO.plus(Duration.ofMinutes(15)));
   }
 
+  /** Review Focus 4: o link segue o idioma de quem pede agora, não o da conta. */
+  @Test
+  void linkERespostaSeguemOIdiomaDoPedidoENaoODaConta() throws Exception {
+    String emailDaConta = contas.criarAtiva().id().valor() + "@teste.duora.invalid";
+    jdbc.sql("update conta set idioma = 'en' where email = :email")
+        .param("email", emailDaConta)
+        .update();
+
+    entrar(emailDaConta).andExpect(jsonPath("$.mensagem").value(MENSAGEM));
+    despachante.despacharAgora();
+    assertThat(emailNoLog.ultimaPara(emailDaConta).orElseThrow().assunto())
+        .isEqualTo("Seu link para entrar no Duora");
+
+    mvc.perform(
+            post("/api/conta/entrar")
+                .with(OrigemDeTeste.ipAleatorio())
+                .header(MesmaOrigem.CABECALHO, "1")
+                .cookie(new Cookie("idioma", "en"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"email\":\""
+                        + emailDaConta
+                        + "\",\"tokenVerificacao\":\""
+                        + TOKEN_BOM
+                        + "\"}"))
+        .andExpect(status().isAccepted())
+        .andExpect(
+            jsonPath("$.mensagem")
+                .value("We sent a link to your email. It expires in 15 minutes."));
+    despachante.despacharAgora();
+    assertThat(emailNoLog.ultimaPara(emailDaConta).orElseThrow().assunto())
+        .isEqualTo("Your link to sign in to Duora");
+  }
+
   @Test
   void linkEEmailNaMesmaTransacao() {
     Email email = Email.de(emailNovo());
@@ -103,7 +139,7 @@ class PedidoDeEntradaApiTest extends BancoDeTeste {
 
     assertThatThrownBy(() ->
             transacao.executeWithoutResult(status -> {
-              pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio));
+              pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT);
               throw new IllegalStateException("falha forçada depois da outbox");
             }))
         .hasMessage("falha forçada depois da outbox");
@@ -231,7 +267,7 @@ class PedidoDeEntradaApiTest extends BancoDeTeste {
       Future<?> primeiro =
           threads.submit(() ->
               transacao.executeWithoutResult(status -> {
-                pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio));
+                pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT);
                 primeiroGravou.countDown();
                 aguardar(soltarPrimeiro);
               }));
@@ -240,8 +276,8 @@ class PedidoDeEntradaApiTest extends BancoDeTeste {
         assertThat(primeiroGravou.await(ESPERA.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
         segundo =
             threads.submit(() ->
-                transacao.executeWithoutResult(
-                    status -> pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio))));
+                transacao.executeWithoutResult(status ->
+                    pedidoDeEntrada.registrarNaTransacao(email, Token.novo(aleatorio), Idioma.PT)));
         segundoEsperou = travaEmEspera();
       } finally {
         soltarPrimeiro.countDown();
@@ -271,8 +307,8 @@ class PedidoDeEntradaApiTest extends BancoDeTeste {
 
     falharNoCommitDaOutboxPara(email);
     try {
-      assertThatThrownBy(
-              () -> pedidoDeEntrada.pedir(email, TOKEN_BOM, "10.9.9.9", Optional.of(chave)))
+      assertThatThrownBy(() ->
+              pedidoDeEntrada.pedir(email, TOKEN_BOM, "10.9.9.9", Optional.of(chave), Idioma.PT))
           .isInstanceOf(RuntimeException.class);
     } finally {
       removerFalhaNoCommit();

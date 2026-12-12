@@ -17,6 +17,7 @@ import bipotheking.net.duora.conta.dominio.ResultadoDaVerificacao;
 import bipotheking.net.duora.conta.dominio.SessaoDeProva;
 import bipotheking.net.duora.conta.dominio.Tentativa;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.Idempotencia;
 import bipotheking.net.duora.web.LimiteDeTaxa;
 import java.time.Clock;
@@ -98,6 +99,7 @@ public class VerificacaoDeIdade {
    * credencial. Se o fornecedor falhar, a tentativa é descartada e não conta no limite do dia.
    *
    * @param versaoConsentimento a versão do texto exibido; ausente conta como desatualizada
+   * @param idioma o do texto exibido, para o aceite guardar o resumo dele
    * @throws ErroDeNegocio {@code LIMITE_DE_TAXA}, {@code CONSENTIMENTO_BIOMETRICO_NECESSARIO},
    *     {@code CONSENTIMENTO_DESATUALIZADO}, {@code VERIFICACAO_FORA_DE_ORDEM}, {@link
    *     LimiteDeVerificacaoExcedido} ou {@code PROVA_DE_VIDA_INDISPONIVEL}
@@ -106,12 +108,13 @@ public class VerificacaoDeIdade {
       ContaId conta,
       FinalidadeDaTentativa finalidade,
       boolean consentimento,
-      @Nullable String versaoConsentimento) {
+      @Nullable String versaoConsentimento,
+      Idioma idioma) {
     limiteDeTaxa.consumir(LIMITE_POR_CONTA, conta.toString());
     if (!consentimento) {
       throw CodigoVerificacao.CONSENTIMENTO_BIOMETRICO_NECESSARIO.erro();
     }
-    VersaoDeDocumento versao = documentos.atual(DocumentoLegal.BIOMETRIA);
+    VersaoDeDocumento versao = documentos.atual(DocumentoLegal.BIOMETRIA, idioma);
     if (!versao.versao().equals(versaoConsentimento)) {
       throw CodigoVerificacao.CONSENTIMENTO_DESATUALIZADO.erro();
     }

@@ -92,4 +92,21 @@ describe("LayoutAdmin", () => {
     expect(screen.getByRole("link", { name: "Piloto" })).toHaveAttribute("href", "/admin/piloto");
     expect(screen.getByRole("link", { name: "Métricas" })).toHaveAttribute("href", "/admin/metricas");
   });
+
+  // O painel só existe em português, mesmo quando o resto do site está em inglês.
+  it("declaraPortuguesEnquantoOPainelEstaAberto", async () => {
+    document.documentElement.lang = "en-US";
+    stubarFetchAdmin({ "/api/admin/eu": { status: 200, corpo: { admin: true } } });
+
+    const { unmount } = render(
+      <LayoutAdmin>
+        <p>Conteúdo</p>
+      </LayoutAdmin>,
+    );
+    expect(await screen.findByText("Conteúdo")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("pt-BR");
+
+    unmount();
+    expect(document.documentElement.lang).toBe("en-US");
+  });
 });

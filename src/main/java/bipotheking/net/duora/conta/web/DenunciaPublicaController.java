@@ -2,6 +2,7 @@ package bipotheking.net.duora.conta.web;
 
 import bipotheking.net.duora.conta.DenunciasPublicas;
 import bipotheking.net.duora.conta.DenunciasPublicas.RespostaDeDenuncia;
+import bipotheking.net.duora.web.IdiomaDoPedido;
 import bipotheking.net.duora.web.OrigemDaRequisicao;
 import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
@@ -54,6 +55,7 @@ class DenunciaPublicaController {
         corpo.referencia(),
         corpo.emailContato(),
         corpo.tokenVerificacao(),
-        origem.de(request).ip());
+        origem.de(request).ip(),
+        IdiomaDoPedido.de(request));
   }
 }

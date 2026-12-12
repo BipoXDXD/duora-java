@@ -22,6 +22,7 @@ import bipotheking.net.duora.notificacao.MensagemDeEmail;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
 import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -381,15 +382,16 @@ class ExclusaoApiTest extends BancoDeTeste {
 
   private void aceitar(ContaDeTeste conta) {
     for (DocumentoLegal documento : DocumentoLegal.aceitaveis()) {
-      aceites.gravar(conta.id(), documento, documentos.atual(documento), INICIO);
+      aceites.gravar(conta.id(), documento, documentos.atual(documento, Idioma.PT), INICIO);
     }
   }
 
   /** Grava o link como o pedido grava, com a mensagem pendente na outbox. */
   private void pedirLink(String email) {
     new TransactionTemplate(transacoes)
-        .executeWithoutResult(
-            status -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), Token.novo(aleatorio)));
+        .executeWithoutResult(status ->
+            pedidoDeEntrada.registrarNaTransacao(
+                Email.de(email), Token.novo(aleatorio), Idioma.PT));
   }
 
   private String tokenDaUltimaMensagemPara(String email) {

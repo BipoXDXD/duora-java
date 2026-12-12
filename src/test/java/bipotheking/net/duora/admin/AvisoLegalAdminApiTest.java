@@ -12,6 +12,7 @@ import bipotheking.net.duora.moderacao.Auditoria;
 import bipotheking.net.duora.moderacao.RegistroDeAuditoria;
 import bipotheking.net.duora.moderacao.dominio.TipoDeAcao;
 import bipotheking.net.duora.notificacao.infra.DespachanteDaOutbox;
+import bipotheking.net.duora.notificacao.infra.EmailNoLog;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -35,6 +36,7 @@ class AvisoLegalAdminApiTest extends BancoDeTeste {
   @Autowired private ContasDeTeste contas;
   @Autowired private Auditoria auditoria;
   @Autowired private DespachanteDaOutbox outbox;
+  @Autowired private EmailNoLog emailNoLog;
 
   @BeforeEach
   void sincronizarRelogio() {
@@ -44,7 +46,10 @@ class AvisoLegalAdminApiTest extends BancoDeTeste {
   @Test
   void disparaAvisoParaContasAtivasSemDuplicarEAudita() throws Exception {
     ContaDeTeste admin = contas.criarAdmin("chefe@real.example", "Mod");
-    contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste ana = contas.criar("Ana", NASCIMENTO);
+    jdbc.sql("update conta set idioma = 'en' where id = :id")
+        .param("id", ana.id().valor())
+        .update();
     contas.criar(EstadoConta.SUSPENSA, NASCIMENTO);
 
     mvc.perform(
@@ -55,6 +60,14 @@ class AvisoLegalAdminApiTest extends BancoDeTeste {
         .andExpect(jsonPath("$.enviados").value(2));
 
     assertThat(outbox.despacharAgora()).isEqualTo(2);
+    assertThat(emailNoLog.ultimaPara("chefe@real.example").orElseThrow().assunto())
+        .isEqualTo("Os termos e a privacidade do Duora mudaram");
+    assertThat(
+            emailNoLog
+                .ultimaPara(ana.id().valor() + "@teste.duora.invalid")
+                .orElseThrow()
+                .assunto())
+        .isEqualTo("Duora's Terms of Use and Privacy Policy have changed");
 
     mvc.perform(
             post("/api/admin/legal/avisar-mudanca")

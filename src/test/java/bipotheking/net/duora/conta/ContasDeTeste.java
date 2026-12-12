@@ -177,4 +177,9 @@ public class ContasDeTeste {
         .param("agora", OffsetDateTime.ofInstant(relogio.instant(), ZoneOffset.UTC))
         .update();
   }
+
+  /** Troca o idioma dos e-mails e avisos da conta para inglês. */
+  public void usarIngles(ContaId conta) {
+    jdbc.sql("update conta set idioma = 'en' where id = :id").param("id", conta.valor()).update();
+  }
 }

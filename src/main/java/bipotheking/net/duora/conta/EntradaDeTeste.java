@@ -157,11 +157,11 @@ public class EntradaDeTeste {
       }
     }
     aceites.gravar(
-        conta.id(), DocumentoLegal.TERMOS, documentos.atual(DocumentoLegal.TERMOS), agora);
+        conta.id(), DocumentoLegal.TERMOS, documentos.atual(DocumentoLegal.TERMOS, idioma), agora);
     aceites.gravar(
         conta.id(),
         DocumentoLegal.PRIVACIDADE,
-        documentos.atual(DocumentoLegal.PRIVACIDADE),
+        documentos.atual(DocumentoLegal.PRIVACIDADE, idioma),
         agora);
     if (conta.estado() != EstadoConta.ATIVA) {
       contas.ativar(conta.id(), agora);

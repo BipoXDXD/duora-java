@@ -1,5 +1,6 @@
 package bipotheking.net.duora.push;
 
+import bipotheking.net.duora.nucleo.Idioma;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -19,6 +20,7 @@ public class EnvioDePushFalso implements EnvioDePush {
   public record Enviado(UUID inscricao, TipoDePush tipo) {}
 
   private final List<Enviado> enviados = new CopyOnWriteArrayList<>();
+  private final List<Idioma> idiomas = new CopyOnWriteArrayList<>();
   private volatile ResultadoDoEnvio resultado = ResultadoDoEnvio.ENTREGUE;
 
   /** O que os próximos envios respondem. */
@@ -31,9 +33,15 @@ public class EnvioDePushFalso implements EnvioDePush {
     return List.copyOf(enviados);
   }
 
+  /** O idioma de cada envio, na mesma ordem. */
+  public List<Idioma> idiomas() {
+    return List.copyOf(idiomas);
+  }
+
   /** Volta ao estado inicial: nada anotado, todo envio entregue. */
   public void esquecer() {
     enviados.clear();
+    idiomas.clear();
     resultado = ResultadoDoEnvio.ENTREGUE;
   }
 
@@ -41,5 +49,11 @@ public class EnvioDePushFalso implements EnvioDePush {
   public ResultadoDoEnvio enviar(InscricaoDePush inscricao, TipoDePush tipo) {
     enviados.add(new Enviado(inscricao.id(), tipo));
     return resultado;
+  }
+
+  @Override
+  public ResultadoDoEnvio enviar(InscricaoDePush inscricao, ConteudoDePush conteudo) {
+    idiomas.add(conteudo.idioma());
+    return enviar(inscricao, conteudo.tipo());
   }
 }

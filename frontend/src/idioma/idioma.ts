@@ -2,27 +2,12 @@
 // o servidor também lê (IdiomaDoPedido). Trocar de idioma recarrega a página, então os textos podem
 // ser constantes de módulo.
 
-export type Idioma = "pt" | "en";
+import { escolherTextos, type Catalogos, type Idioma, type MesmaForma } from "./catalogo";
+
+export { escolherTextos, type Idioma } from "./catalogo";
 
 const PADRAO: Idioma = "pt";
 const NOME_DO_COOKIE = "idioma";
-
-/** O mesmo formato de `T`, com qualquer texto no lugar de cada texto. */
-type MesmaForma<T> = T extends string
-  ? string
-  : T extends (...argumentos: infer A) => string
-    ? (...argumentos: A) => string
-    : { readonly [K in keyof T]: MesmaForma<T[K]> };
-
-/** Recusa na compilação as chaves de `E` que `T` não tem, em qualquer nível. */
-type SemSobra<T, E> = T extends string | ((...argumentos: never) => string)
-  ? unknown
-  : { readonly [K in keyof E]: K extends keyof T ? SemSobra<T[K], E[K]> : never };
-
-interface Catalogos<T, E> {
-  pt: T;
-  en: E & MesmaForma<T> & SemSobra<T, E>;
-}
 
 /** Como no servidor: vale o primeiro cookie `idioma`; ausente ou desconhecido dá português. */
 export function lerIdioma(cookies: string): Idioma {
@@ -40,10 +25,6 @@ export const idiomaDaPagina: Idioma = typeof document === "undefined" ? PADRAO :
 /** O locale das datas e números e do `<html lang>`. */
 export function localeDe(idioma: Idioma): "pt-BR" | "en-US" {
   return idioma === "en" ? "en-US" : "pt-BR";
-}
-
-export function escolherTextos<const T, const E>(idioma: Idioma, catalogos: Catalogos<T, E>): MesmaForma<T> {
-  return idioma === "en" ? catalogos.en : (catalogos.pt as MesmaForma<T>);
 }
 
 /** Os textos no idioma da página. Texto faltando ou sobrando em um dos idiomas não compila. */

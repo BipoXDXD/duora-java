@@ -44,17 +44,31 @@ class EncarregadoDeDadosTest {
     contexto
         .withPropertyValues(
             "duora.encarregado.nome=Pessoa encarregada",
+            "duora.encarregado.nome-em-ingles=Person in charge",
             "duora.encarregado.email=dpo@exemplo.invalid")
         .run(ctx ->
             assertThat(ctx.getBean(EncarregadoDeDados.class))
-                .isEqualTo(new EncarregadoDeDados("Pessoa encarregada", "dpo@exemplo.invalid")));
+                .isEqualTo(
+                    new EncarregadoDeDados(
+                        "Pessoa encarregada", "Person in charge", "dpo@exemplo.invalid")));
+  }
+
+  /** Sem o nome em inglês, a política em inglês sairia com um trecho em português. */
+  @Test
+  void semNomeEmInglesOContextoFalha() {
+    contexto
+        .withPropertyValues(
+            "duora.encarregado.nome=Pessoa encarregada",
+            "duora.encarregado.email=dpo@exemplo.invalid")
+        .run(ctx -> assertThat(ctx).hasFailed());
   }
 
   @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(strings = {"   ", "${DUORA_EMAIL_ENCARREGADO}"})
   void emailAusenteOuMarcadorNaoResolvidoERecusado(String email) {
-    assertThatThrownBy(() -> new EncarregadoDeDados("Pessoa encarregada", email))
+    assertThatThrownBy(
+            () -> new EncarregadoDeDados("Pessoa encarregada", "Person in charge", email))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("duora.encarregado.email");
   }

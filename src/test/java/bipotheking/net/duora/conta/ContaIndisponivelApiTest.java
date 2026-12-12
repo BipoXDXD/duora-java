@@ -11,6 +11,7 @@ import bipotheking.net.duora.conta.dominio.Token;
 import bipotheking.net.duora.moderacao.MotivoDenuncia;
 import bipotheking.net.duora.moderacao.TextosDeMotivo;
 import bipotheking.net.duora.moderacao.dominio.MotivoBanimento;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
 import jakarta.servlet.http.Cookie;
@@ -188,7 +189,8 @@ class ContaIndisponivelApiTest extends BancoDeTeste {
   private String pedirLink(String email) {
     Token token = Token.novo(aleatorio);
     new TransactionTemplate(transacoes)
-        .executeWithoutResult(_ -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token));
+        .executeWithoutResult(
+            _ -> pedidoDeEntrada.registrarNaTransacao(Email.de(email), token, Idioma.PT));
     return token.valor();
   }
 

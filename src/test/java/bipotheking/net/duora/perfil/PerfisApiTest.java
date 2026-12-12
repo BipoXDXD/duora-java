@@ -96,6 +96,29 @@ class PerfisApiTest extends BancoDeTeste {
   }
 
   @Test
+  void pronomesSaemNoIdiomaDeQuemLeEADescricaoPassaIntacta() throws Exception {
+    ContaDeTeste titular = contas.criar("Ana", NASCIMENTO);
+    ContaDeTeste terceiro = contas.criarAtiva();
+    Cookie ingles = new Cookie("idioma", "en");
+    jdbc.sql("update perfil set pronomes = 'ELA_DELA' where conta_id = :conta")
+        .param("conta", titular.id().valor())
+        .update();
+
+    pedir(terceiro, titular.id().valor().toString())
+        .andExpect(jsonPath("$.pronomes").value("ela/dela"));
+    mvc.perform(get("/api/perfis/" + titular.id().valor()).cookie(cookieDe(terceiro), ingles))
+        .andExpect(jsonPath("$.pronomes").value("she/her"));
+
+    jdbc.sql(
+            "update perfil set pronomes = 'OUTROS', descricao_pronomes = 'ile/dile' where conta_id ="
+                + " :conta")
+        .param("conta", titular.id().valor())
+        .update();
+    mvc.perform(get("/api/perfis/" + titular.id().valor()).cookie(cookieDe(terceiro), ingles))
+        .andExpect(jsonPath("$.pronomes").value("ile/dile"));
+  }
+
+  @Test
   void perfilPublicoNuncaTrazBioNemNamoro() throws Exception {
     ContaDeTeste titular = contas.criarVerificada();
     servicoDePerfil.salvar(

@@ -4,6 +4,7 @@ import bipotheking.net.duora.conta.ContaId;
 import bipotheking.net.duora.conta.EstadoConta;
 import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.LeituraDeContasAtivas;
+import bipotheking.net.duora.nucleo.Idioma;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -30,7 +31,7 @@ class ContasAtivasJdbc implements LeituraDeContasAtivas {
     var consulta =
         jdbc.sql(
                 """
-                select conta.id, conta.email
+                select conta.id, conta.email, conta.idioma
                 from conta
                 where conta.estado = :ativa
                   and conta.email is not null
@@ -54,7 +55,9 @@ class ContasAtivasJdbc implements LeituraDeContasAtivas {
     return consulta
         .query((rs, linha) ->
             new ContaAtiva(
-                new ContaId(rs.getObject("id", UUID.class)), new Email(rs.getString("email"))))
+                new ContaId(rs.getObject("id", UUID.class)),
+                new Email(rs.getString("email")),
+                Idioma.deCodigo(rs.getString("idioma")).orElseThrow()))
         .list();
   }
 }

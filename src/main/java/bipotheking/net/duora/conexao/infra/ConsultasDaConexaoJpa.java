@@ -3,10 +3,12 @@ package bipotheking.net.duora.conexao.infra;
 import bipotheking.net.duora.conexao.ConexaoResumo;
 import bipotheking.net.duora.conexao.ConsultasDaConexao;
 import bipotheking.net.duora.conexao.PerfilDaConexao;
+import bipotheking.net.duora.conexao.TextosDaConexao;
 import bipotheking.net.duora.conexao.dominio.Lembrete;
 import bipotheking.net.duora.conexao.dominio.LembreteDeConversa;
 import bipotheking.net.duora.conexao.dominio.UltimaMensagem;
 import bipotheking.net.duora.conta.ContaId;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.perfil.ConexaoParaFoto;
 import bipotheking.net.duora.perfil.FotoId;
 import bipotheking.net.duora.perfil.Intencao;
@@ -56,10 +58,9 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
 
   private static final String SQL_LISTAR_BASE =
       """
-      select c.id as id, coalesce(p.apelido, 'Pessoa') as apelido, f.id as foto,
+      select c.id as id, p.apelido as apelido, f.id as foto,
         coalesce(n.total, 0) as nao_lidas, u.criada_em as ultima_em,
-        case when u.tipo = 'CONVITE' then 'Convite para um encontro'
-             else left(u.texto, 80) end as ultima,
+        left(u.texto, 80) as ultima, u.tipo as ultimo_tipo,
         preferencia.oculta_em is not null as oculta, coalesce(preferencia.avisos, true) as avisos,
         c.criada_em as conexao_criada_em,u.autor as ultima_autor
       from conexao c
@@ -133,7 +134,7 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
   }
 
   @Override
-  public List<ConexaoResumo> listar(ContaId conta, boolean ocultas) {
+  public List<ConexaoResumo> listar(ContaId conta, boolean ocultas, Idioma idioma) {
     return entidades
         .unwrap(Session.class)
         .createNativeQuery(ocultas ? SQL_LISTAR_OCULTAS : SQL_LISTAR, Object[].class)
@@ -147,17 +148,20 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         .addScalar("avisos", Boolean.class)
         .addScalar("conexao_criada_em", Instant.class)
         .addScalar("ultima_autor", UUID.class)
+        .addScalar("ultimo_tipo", String.class)
         .setParameter("conta", conta.valor())
         .getResultList()
         .stream()
         .map(linha ->
             new ConexaoResumo(
                 (UUID) linha[0],
-                (String) linha[1],
+                linha[1] == null ? TextosDaConexao.SEM_APELIDO.em(idioma) : (String) linha[1],
                 foto(linha[2]),
                 (Integer) linha[3],
                 (Instant) linha[4],
-                (String) linha[5],
+                "CONVITE".equals(linha[10])
+                    ? TextosDaConexao.CONVITE.em(idioma)
+                    : (String) linha[5],
                 (Boolean) linha[6],
                 (Boolean) linha[7],
                 new LembreteDeConversa()
@@ -212,7 +216,7 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
   }
 
   @Override
-  public Optional<PerfilDaConexao> perfil(UUID conexaoId, ContaId participante) {
+  public Optional<PerfilDaConexao> perfil(UUID conexaoId, ContaId participante, Idioma idioma) {
     return entidades
         .unwrap(Session.class)
         .createNativeQuery(SQL_PERFIL, Object[].class)
@@ -222,7 +226,7 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         .getResultList()
         .stream()
         .findFirst()
-        .map(this::perfil);
+        .map(linha -> perfil(linha, idioma));
   }
 
   @Override
@@ -235,7 +239,7 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         .getSingleResult();
   }
 
-  private PerfilDaConexao perfil(Object[] linha) {
+  private static PerfilDaConexao perfil(Object[] linha, Idioma idioma) {
     EnumSet<Intencao> intencao = EnumSet.noneOf(Intencao.class);
     if ((Boolean) linha[2]) {
       intencao.add(Intencao.AMIZADE);
@@ -253,12 +257,14 @@ class ConsultasDaConexaoJpa implements ConsultasDaConexao, ConexaoParaFoto {
         foto(linha[5]),
         pronomes == null
             ? null
-            : pronomes.equals("OUTROS") ? (String) linha[7] : Pronomes.valueOf(pronomes).rotulo(),
+            : pronomes.equals("OUTROS")
+                ? (String) linha[7]
+                : Pronomes.valueOf(pronomes).rotulo().em(idioma),
         orientacao == null
             ? null
             : orientacao.equals("OUTRA")
                 ? (String) linha[9]
-                : Orientacao.valueOf(orientacao).rotulo(),
+                : Orientacao.valueOf(orientacao).rotulo().em(idioma),
         (Boolean) linha[10]);
   }
 
