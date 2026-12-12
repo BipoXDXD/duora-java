@@ -40,6 +40,44 @@ const THREE = {
   allowTypeImports: true,
 };
 
+// Texto que a pessoa lê vem de um catálogo `emIdioma({ pt, en })` (src/idioma/idioma.ts). Erro de programação
+// (throw new Error) não é lido por ela. O painel de administração fica em português.
+const FORA_DO_CATALOGO = ":not(CallExpression[callee.name='emIdioma'] *):not(NewExpression *)";
+const MENSAGEM_DO_IDIOMA = "Texto só em um catálogo emIdioma({ pt, en }), em português e inglês.";
+const TEXTO_SOLTO = [
+  "JSXText[value=/\\p{L}{2,}/u]",
+  `Literal[value=/[À-ÿ]/]${FORA_DO_CATALOGO}`,
+  `TemplateElement[value.raw=/[À-ÿ]/]${FORA_DO_CATALOGO}`,
+  "JSXAttribute[name.name=/^(aria-label|aria-description|alt|title|placeholder|label)$/] > Literal[value=/\\p{L}{2,}/u]",
+].map((selector) => ({ selector, message: MENSAGEM_DO_IDIOMA }));
+/** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
+const PENDENTES = [
+  "src/api/**",
+  "src/cena/**",
+  "src/cenario/**",
+  "src/componentes/**",
+  "src/conexao/**",
+  "src/conta/**",
+  "src/dominio/**",
+  "src/encontro/**",
+  "src/eventos/**",
+  "src/geo/**",
+  "src/moderacao/**",
+  "src/motor3d/**",
+  "src/notificacao/**",
+  "src/piloto/**",
+  "src/rotas/**",
+  "src/sessao/**",
+  "src/sw/**",
+  "src/telas/conta/**",
+  "src/telas/encontrar/**",
+  "src/telas/legal/**",
+  "src/telas/perfil/**",
+  "src/telas/verificacao/**",
+  "src/voz/**",
+  "src/*.{ts,tsx}",
+];
+
 export default defineConfig([
   // O frontend-maven-plugin instala o Node em node/; nada ali é código do projeto.
   globalIgnores(["node/", "node_modules/", "pnpm-lock.yaml"]),
@@ -116,6 +154,11 @@ export default defineConfig([
     rules: {
       "@typescript-eslint/only-throw-error": ["error", { allow: [{ from: "lib", name: "Response" }] }],
     },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/admin/**", "src/teste/**", "**/*.test.{ts,tsx}", ...PENDENTES],
+    rules: { "no-restricted-syntax": ["error", ...TEXTO_SOLTO] },
   },
   {
     files: ["**/*.js"],
