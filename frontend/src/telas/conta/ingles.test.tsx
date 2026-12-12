@@ -95,7 +95,12 @@ describe("telas de conta em inglês", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send link" }));
 
     expect(
-      await screen.findByText("We couldn't confirm that the link was sent. Try again in a moment."),
+      // A tela repete o envio depois de 1 s, e só então avisa.
+      await screen.findByText(
+        "We couldn't confirm that the link was sent. Try again in a moment.",
+        {},
+        { timeout: 3_000 },
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Sign in to Duora" })).toBeInTheDocument();
     esperarSoIngles();
