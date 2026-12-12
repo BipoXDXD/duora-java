@@ -76,3 +76,27 @@ Cada PR vai para produção ao ser mesclado. Até o último, o inglês só apare
 1. **Base:** módulo de idioma, resolvedor no servidor, `conta.idioma`, mensagens de erro.
 2. **Textos:** telas, encontro, voz, cenários, e-mails, push e páginas legais.
 3. **Fila e abertura:** idiomas falados, pareamento, seletor, detecção pelo navegador e jornadas em inglês.
+
+## Decisões do questionário (2026-12-12, todas aceitas pelo dono)
+
+PR 2:
+- **Distâncias:** o valor continua em km; em inglês aparece com as milhas ao lado ("Within 5 km (3 mi)", "20 km (12 mi)", "50 km (31 mi)").
+- **Central de segurança em inglês:** primeiro a emergência local, depois diretórios internacionais de ajuda, e o Brasil numa seção curta. Nenhum telefone por país. Cada link é aberto e conferido antes de publicar.
+- **Termos e privacidade:** os dois textos têm a mesma versão, e vale o texto que a pessoa leu e aceitou. A frase entra nos dois idiomas, com versão nova.
+- **Aviso no aparelho:** o payload só leva `idioma` quando é inglês. O de português não muda, e um service worker antigo continua abrindo a conversa certa.
+
+PR 3:
+- **Horário dos avisos:** "alguém compatível" sai das 8h às 22h no fuso da pessoa, guardado quando ela liga ou renova os avisos. Sem fuso conhecido, vale São Paulo.
+- **Idioma falado:** vem marcado com o idioma do site, e só vale depois de salvar o perfil.
+- **Espera sem ninguém do idioma:** depois de 60 segundos sem outra pessoa do mesmo idioma na fila, a tela diz isso e oferece o convite privado e os avisos. A regra da fila não afrouxa.
+- **No encontro:** o cartão da outra pessoa mostra os idiomas em comum. Sem nenhum em comum (só no convite privado), mostra os que ela fala.
+- **Seletor:** também no topo da página de entrada, discreto. Continua fora da fila e do encontro.
+- **Título, prévia do link e app instalado:** em inglês, com descrição curta; o título da aba troca para português quando for o caso.
+
+## Abordagens para entregar em paralelo
+
+| | Vantagem | Desvantagem |
+|---|---|---|
+| **A. Frentes por área da tela (escolhida)** | Cada arquivo tem um dono; quem traduz vê a tela inteira e mantém o tom | Termos comuns precisam de glossário fechado antes |
+| B. Uma frente por camada (textos, testes, servidor) | Especialização | Todas mexem nos mesmos arquivos |
+| C. Extrair tudo primeiro e traduzir depois | Duas revisões menores | Cada tela é aberta duas vezes |
