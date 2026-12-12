@@ -3,6 +3,7 @@ import { enviarFeedback, type RespostaDeFeedback } from "../api/feedback";
 import { ErroHttp, novaChaveDeIdempotencia } from "../api/http";
 import { BOTAO_PRIMARIO, BOTAO_TEXTO, ENTRADA_DE_TEXTO, ERRO_DE_CAMPO, ROTULO } from "../componentes/estilos";
 import { TITULO_DE_SECAO } from "../componentes/estilosDaCasca";
+import { FEEDBACK } from "./textos";
 
 export interface PropsFeedbackTela {
   encontroId: string;
@@ -16,9 +17,9 @@ interface OpcaoDeResposta {
 }
 
 const OPCOES: OpcaoDeResposta[] = [
-  { valor: "SIM", rotulo: "Sim" },
-  { valor: "TALVEZ", rotulo: "Talvez" },
-  { valor: "NAO", rotulo: "Não" },
+  { valor: "SIM", rotulo: FEEDBACK.sim },
+  { valor: "TALVEZ", rotulo: FEEDBACK.talvez },
+  { valor: "NAO", rotulo: FEEDBACK.nao },
 ];
 
 const LIMITE_COMENTARIO = 500;
@@ -48,14 +49,12 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
   if (enviado) {
     return (
       <section
-        aria-label="Agradecimento pelo feedback"
+        aria-label={FEEDBACK.tituloDoAgradecimento}
         role="status"
         aria-live="polite"
         className="p-(--e-5) rounded-(--raio) border border-ceu-600 bg-noite-800 grid gap-(--e-2)"
       >
-        <p className="m-0 font-titulo text-[1.125rem] font-semibold text-marfim">
-          Recebemos sua resposta. Ela ajuda a melhorar o Duora.
-        </p>
+        <p className="m-0 font-titulo text-[1.125rem] font-semibold text-marfim">{FEEDBACK.agradecimento}</p>
       </section>
     );
   }
@@ -66,7 +65,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
       return;
     }
     if (resposta === null) {
-      definirErro("Escolha uma opção antes de enviar.");
+      definirErro(FEEDBACK.semResposta);
       return;
     }
     definirEnviando(true);
@@ -81,7 +80,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
       if (e instanceof ErroHttp && e.mensagem !== null) {
         definirErro(e.mensagem);
       } else {
-        definirErro("Não foi possível registrar seu feedback agora. Tente de novo.");
+        definirErro(FEEDBACK.falha);
       }
     } finally {
       definirEnviando(false);
@@ -110,7 +109,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
       >
         <div className="grid gap-(--e-3)">
           <h2 id={idPergunta} className={`${TITULO_DE_SECAO} text-marfim`}>
-            Você gostaria de fazer algo assim de novo com alguém?
+            {FEEDBACK.pergunta}
           </h2>
           <div
             role="radiogroup"
@@ -158,7 +157,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
         <div className="grid gap-(--e-2)">
           <div className="flex items-baseline justify-between gap-(--e-2)">
             <label htmlFor={idComentario} className={`${ROTULO} text-[0.9375rem] text-texto-2`}>
-              Quer contar mais?
+              {FEEDBACK.rotuloDoComentario}
             </label>
             <span id={idContador} className="text-[0.8125rem] text-texto-3 tabular-nums" aria-live="polite">
               {String(comentario.length)}/{String(LIMITE_COMENTARIO)}
@@ -171,7 +170,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
             value={comentario}
             readOnly={enviando}
             aria-describedby={idContador}
-            placeholder="Opcional — ajuda a melhorar os próximos encontros."
+            placeholder={FEEDBACK.dicaDoComentario}
             className={`${ENTRADA_DE_TEXTO} resize-y`}
             onChange={(evento) => {
               chaveRef.current = null;
@@ -186,7 +185,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
 
         <div className="flex flex-wrap items-center justify-between gap-(--e-3)">
           <button type="submit" className={BOTAO_PRIMARIO} aria-disabled={enviando ? true : undefined}>
-            {enviando ? "Enviando…" : "Enviar"}
+            {enviando ? FEEDBACK.enviando : FEEDBACK.enviar}
           </button>
           <button
             type="button"
@@ -194,7 +193,7 @@ export function FeedbackTela({ encontroId, aoPular, aoEnviar }: PropsFeedbackTel
             aria-disabled={enviando ? true : undefined}
             onClick={pular}
           >
-            Pular
+            {FEEDBACK.pular}
           </button>
         </div>
       </form>

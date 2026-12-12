@@ -60,11 +60,9 @@ const TEXTO_SOLTO = [
 ].map((selector) => ({ selector, message: MENSAGEM_DO_IDIOMA }));
 /** Pastas ainda só em português. Cada frente apaga a sua linha ao traduzir. */
 const PENDENTES = [
-  "src/api/**",
   "src/cena/**",
   "src/cenario/**",
   "src/conexao/**",
-  "src/conta/**",
   "src/dominio/**",
   "src/encontro/**",
   "src/eventos/**",
@@ -72,8 +70,6 @@ const PENDENTES = [
   "src/moderacao/**",
   "src/motor3d/**",
   "src/notificacao/**",
-  "src/piloto/**",
-  "src/rotas/**",
   "src/sw/**",
   "src/telas/encontrar/**",
   "src/telas/legal/**",
@@ -111,7 +107,6 @@ export default defineConfig([
     files: ["**/*.{ts,tsx}"],
     // Os clientes de perfil (Etapa 3) e de fila, encontros e push (Etapa 4) leem as respostas com
     // valibot; não importam a casca.
-    ignores: ["src/cenario/ler.ts", CLIENTES_COM_VALIBOT, "src/rotas/**", "src/telas/**", ...CASCA_DE_CONEXOES],
     rules: {
       "no-restricted-imports": [
         "error",

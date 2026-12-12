@@ -15,25 +15,10 @@ import {
 } from "../componentes/estilos";
 import { useFocoNaChegada } from "../rotas/useFocoNaChegada";
 import { textoDeEspera } from "../telas/conta/textos";
+import { RECURSO } from "./textos";
 
 const LIMITE_TEXTO = 1000;
 const NULO = "\u0000";
-
-const RECURSO = {
-  titulo: "Pedir revisão",
-  tituloDaAba: "Pedir revisão · Duora",
-  semToken: "Este link está incompleto ou é inválido. Abra o link completo enviado para o seu e-mail.",
-  instrucao: "Explique por que você acha que o encerramento da conta deve ser revisto.",
-  rotuloDoTexto: "Seu pedido de revisão",
-  ajudaDoTexto: "De 1 a 1000 caracteres.",
-  enviar: "Enviar pedido",
-  enviando: "Enviando…",
-  semTexto: "Escreva o motivo do seu pedido de revisão.",
-  textoLongo: "O texto pode ter até 1000 caracteres.",
-  indisponivel: "Este link de revisão não é válido ou já expirou.",
-  falha: "Não conseguimos enviar seu pedido agora. Tente de novo em instantes.",
-  voltarAoTerraco: "Voltar ao terraço",
-} as const;
 
 export interface PropsPedirRevisaoTela {
   token: string | null;
@@ -209,7 +194,7 @@ export function PedirRevisaoTela({ token }: PropsPedirRevisaoTela): ReactElement
                     caracteres > LIMITE_TEXTO ? "text-coral" : "text-texto-3"
                   }`}
                 >
-                  {caracteres} / {LIMITE_TEXTO}
+                  {RECURSO.contador(caracteres, LIMITE_TEXTO)}
                 </p>
               </div>
               <p id={erroCampoId} role={erroDeCampo !== "" ? "alert" : undefined} className={ERRO_DE_CAMPO}>
