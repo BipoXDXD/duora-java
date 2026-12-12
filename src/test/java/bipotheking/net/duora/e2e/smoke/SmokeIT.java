@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import bipotheking.net.duora.e2e.RegexDoNavegador;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.microsoft.playwright.APIRequest;
@@ -507,7 +508,8 @@ class SmokeIT {
             .filter(
                 new Locator.FilterOptions()
                     .setHasText(
-                        Pattern.compile("^" + Pattern.quote(apelidoDoPar) + "( · sem sinal)?$")));
+                        Pattern.compile(
+                            "^" + RegexDoNavegador.literal(apelidoDoPar) + "( · sem sinal)?$")));
     assertThat(parceiro).isVisible();
   }
 

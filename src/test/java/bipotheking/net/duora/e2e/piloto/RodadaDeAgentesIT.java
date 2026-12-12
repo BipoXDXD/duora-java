@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import bipotheking.net.duora.e2e.RegexDoNavegador;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.Agente;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EspecificacaoDePerfil;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EstadoFilaJson;
@@ -672,7 +673,9 @@ class RodadaDeAgentesIT {
                     new com.microsoft.playwright.Locator.FilterOptions()
                         .setHasText(
                             Pattern.compile(
-                                "^" + Pattern.quote(apelidoDoPar) + "( · sem sinal)?$"))))
+                                "^"
+                                    + RegexDoNavegador.literal(apelidoDoPar)
+                                    + "( · sem sinal)?$"))))
         .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(ESPERA_CICLO.toMillis()));
   }
 
