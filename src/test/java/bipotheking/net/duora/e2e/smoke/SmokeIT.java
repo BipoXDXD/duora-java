@@ -315,10 +315,13 @@ class SmokeIT {
                 AriaRole.HEADING,
                 new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
         .isVisible();
+    assertThat(pageB).hasURL(Pattern.compile("/encontros/.+/decisao"));
     assertThat(
             pageB.getByRole(
                 AriaRole.HEADING,
-                new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
+                new Page.GetByRoleOptions()
+                    .setName("Quer continuar a conversa com Smoke A?")
+                    .setExact(true)))
         .isVisible();
   }
 
@@ -349,7 +352,8 @@ class SmokeIT {
       List<String> cachesCredenciais = new CopyOnWriteArrayList<>();
       List<String> corposCredenciais = new CopyOnWriteArrayList<>();
       pageA.onResponse(resp -> {
-        if (resp.url().endsWith("/credenciais")) {
+        // Quando B entra, a negociação muda: o pedido de A com a anterior recebe 404 e é refeito.
+        if (resp.url().endsWith("/credenciais") && resp.ok()) {
           cachesCredenciais.add(resp.headerValue("cache-control"));
           corposCredenciais.add(resp.text());
         }
