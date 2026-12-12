@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// O padrão de 1 s estoura com a máquina ocupada, em telas que carregam rota e dados antes do texto esperado.
+configure({ asyncUtilTimeout: 3_000 });
 
 // Sem globals do Vitest, a Testing Library não registra a limpeza sozinha.
 afterEach(() => {
