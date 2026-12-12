@@ -110,7 +110,8 @@ final class TerracoPagina {
     return page.getByRole(AriaRole.LISTITEM)
         .filter(
             new Locator.FilterOptions()
-                .setHasText(Pattern.compile("^" + literal(apelido) + "( · sem sinal)?$")));
+                .setHasText(
+                    Pattern.compile("^" + RegexDoNavegador.literal(apelido) + "( · sem sinal)?$")));
   }
 
   boolean temPecaNoInventario(PecaDoCenario peca) {
@@ -140,7 +141,8 @@ final class TerracoPagina {
     return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Suas peças"))
         .getByRole(
             AriaRole.BUTTON,
-            new Locator.GetByRoleOptions().setName(Pattern.compile("^" + literal(peca.nome()))));
+            new Locator.GetByRoleOptions()
+                .setName(Pattern.compile("^" + RegexDoNavegador.literal(peca.nome()))));
   }
 
   /** A sua lanterna na abertura: tocá-la conta o seu toque. */
@@ -202,7 +204,9 @@ final class TerracoPagina {
         new Page.GetByRoleOptions()
             .setName(
                 Pattern.compile(
-                    "^" + literal(peca.nome() + " de " + dono + ", " + lugar.nome) + "(\\.|$)")));
+                    "^"
+                        + RegexDoNavegador.literal(peca.nome() + " de " + dono + ", " + lugar.nome)
+                        + "(\\.|$)")));
   }
 
   Locator pecaDeNoTerraco(Peca peca, String dono) {
@@ -213,7 +217,9 @@ final class TerracoPagina {
     return page.getByRole(
         AriaRole.BUTTON,
         new Page.GetByRoleOptions()
-            .setName(Pattern.compile("^" + literal(peca.nome() + " de " + dono + ", "))));
+            .setName(
+                Pattern.compile(
+                    "^" + RegexDoNavegador.literal(peca.nome() + " de " + dono + ", "))));
   }
 
   /** Escolhe a peça no inventário e depois o lugar na cena; espera a cena confirmar. */
@@ -345,11 +351,6 @@ final class TerracoPagina {
   Locator botao(String nome) {
     return page.getByRole(
         AriaRole.BUTTON, new Page.GetByRoleOptions().setName(nome).setExact(true));
-  }
-
-  /** Escapa para regex JS: o Playwright repassa o padrão ao navegador, que não entende \Q…\E. */
-  private static String literal(String texto) {
-    return texto.replaceAll("[\\\\^$.|?*+()\\[\\]{}]", "\\\\$0");
   }
 
   /** Captura para inspeção visual nos dois tamanhos; não é assertion. */

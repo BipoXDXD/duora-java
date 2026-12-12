@@ -455,33 +455,37 @@ final class PerfisDaRodada {
 
   Agente criarAgente(Playwright playwright, List<Agente> rastreados, EspecificacaoDePerfil spec) {
     APIRequestContext req = novoRequestContext(playwright);
+    String contaId;
     try {
       String email = "piloto-" + UUID.randomUUID() + "@teste.duora.invalid";
-      String contaId = abrirSessao(req, email, spec.nascimento());
-      configurarPerfil(req, spec);
-      Agente agente = new Agente(this, req, null, contaId, spec.apelido(), spec.grupo());
-      rastreados.add(agente);
-      return agente;
+      contaId = abrirSessao(req, email, spec.nascimento());
     } catch (RuntimeException | Error falha) {
       req.dispose();
       throw falha;
     }
+    // Rastreado antes do perfil: se ele falhar, a limpeza ainda exclui a conta já criada.
+    Agente agente = new Agente(this, req, null, contaId, spec.apelido(), spec.grupo());
+    rastreados.add(agente);
+    configurarPerfil(req, spec);
+    return agente;
   }
 
   Agente criarAgenteNoBrowser(
       Browser browser, List<Agente> rastreados, EspecificacaoDePerfil spec) {
     BrowserContext ctx = novoContexto(browser);
+    String contaId;
     try {
       String email = "piloto-" + UUID.randomUUID() + "@teste.duora.invalid";
-      String contaId = abrirSessao(ctx.request(), email, spec.nascimento());
-      configurarPerfil(ctx.request(), spec);
-      Agente agente = new Agente(this, ctx.request(), ctx, contaId, spec.apelido(), spec.grupo());
-      rastreados.add(agente);
-      return agente;
+      contaId = abrirSessao(ctx.request(), email, spec.nascimento());
     } catch (RuntimeException | Error falha) {
       ctx.close();
       throw falha;
     }
+    // Rastreado antes do perfil: se ele falhar, a limpeza ainda exclui a conta já criada.
+    Agente agente = new Agente(this, ctx.request(), ctx, contaId, spec.apelido(), spec.grupo());
+    rastreados.add(agente);
+    configurarPerfil(ctx.request(), spec);
+    return agente;
   }
 
   Agente abrirSessaoAdmin(Playwright playwright, String emailAdmin, List<Agente> rastreados) {

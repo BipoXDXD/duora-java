@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import bipotheking.net.duora.e2e.RegexDoNavegador;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import com.microsoft.playwright.APIRequest;
@@ -143,6 +144,10 @@ class SmokeIT {
     playwright = Playwright.create();
   }
 
+  /**
+   * A exclusão das contas usa a sessão de cada contexto: nenhum teste fecha o navegador, que só cai
+   * com o {@code playwright.close()} daqui, depois da limpeza.
+   */
   @AfterEach
   void limparContasEContextos() {
     Throwable falha = null;
@@ -178,29 +183,25 @@ class SmokeIT {
   @Test
   void paginaInicialEInstalavel() {
     Browser browser = ambiente.abrirChromium(playwright);
+    BrowserContext ctx = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.ALLOW));
+    Page page = ctx.newPage();
+    Response resposta = page.navigate(ambiente.url(""));
+    assertThat(resposta).isNotNull();
+    assertThat(resposta.status()).isEqualTo(200);
+
+    String hrefManifest = page.locator("link[rel=manifest]").getAttribute("href");
+    assertThat(hrefManifest).isNotBlank();
+    APIResponse manifestResp = ctx.request().get(ambiente.url(hrefManifest));
     try {
-      BrowserContext ctx = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.ALLOW));
-      Page page = ctx.newPage();
-      Response resposta = page.navigate(ambiente.url(""));
-      assertThat(resposta).isNotNull();
-      assertThat(resposta.status()).isEqualTo(200);
-
-      String hrefManifest = page.locator("link[rel=manifest]").getAttribute("href");
-      assertThat(hrefManifest).isNotBlank();
-      APIResponse manifestResp = ctx.request().get(ambiente.url(hrefManifest));
-      try {
-        assertThat(manifestResp.status()).isEqualTo(200);
-        DocumentContext manifest = JsonPath.parse(manifestResp.text());
-        assertThat(manifest.<String>read("$.name")).isEqualTo("Duora");
-        assertThat(manifest.<String>read("$.display")).isEqualTo("standalone");
-      } finally {
-        manifestResp.dispose();
-      }
-
-      page.evaluate(ESPERAR_SERVICE_WORKER);
+      assertThat(manifestResp.status()).isEqualTo(200);
+      DocumentContext manifest = JsonPath.parse(manifestResp.text());
+      assertThat(manifest.<String>read("$.name")).isEqualTo("Duora");
+      assertThat(manifest.<String>read("$.display")).isEqualTo("standalone");
     } finally {
-      browser.close();
+      manifestResp.dispose();
     }
+
+    page.evaluate(ESPERAR_SERVICE_WORKER);
   }
 
   @Test
@@ -285,44 +286,32 @@ class SmokeIT {
   @Test
   void encontroPrivadoDeDuasContasDeTeste() {
     Browser browser = ambiente.abrirChromium(playwright);
-    try {
-      BrowserContext ctxA = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
-      BrowserContext ctxB = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
-      ContaDeSmoke contaA = registrar(ambiente.novaConta(ctxA));
-      ContaDeSmoke contaB = registrar(ambiente.novaConta(ctxB));
-      contaA.prepararPerfil("Smoke A");
-      contaB.prepararPerfil("Smoke B");
+    BrowserContext ctxA = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
+    BrowserContext ctxB = registrar(ambiente.novoContexto(browser, ServiceWorkerPolicy.BLOCK));
+    ContaDeSmoke contaA = registrar(ambiente.novaConta(ctxA));
+    ContaDeSmoke contaB = registrar(ambiente.novaConta(ctxB));
+    contaA.prepararPerfil("Smoke A");
+    contaB.prepararPerfil("Smoke B");
 
-      Page pageA = ctxA.newPage();
-      Page pageB = ctxB.newPage();
+    Page pageA = ctxA.newPage();
+    Page pageB = ctxB.newPage();
 
-      String linkConvite = criarConvitePelaUi(pageA);
-      entrarPorConvitePelaUi(pageB, linkConvite);
+    String linkConvite = criarConvitePelaUi(pageA);
+    entrarPorConvitePelaUi(pageB, linkConvite);
 
-      assertNoEncontroCom(pageA, "Smoke B");
-      assertNoEncontroCom(pageB, "Smoke A");
+    assertNoEncontroCom(pageA, "Smoke B");
+    assertNoEncontroCom(pageB, "Smoke A");
 
-      pageA
-          .getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair").setExact(true))
-          .click();
-      pageA
-          .getByRole(
-              AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair agora").setExact(true))
-          .click();
+    pageA
+        .getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair").setExact(true))
+        .click();
+    pageA
+        .getByRole(
+            AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sair agora").setExact(true))
+        .click();
 
-      assertThat(
-              pageA.getByRole(
-                  AriaRole.HEADING,
-                  new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
-          .isVisible();
-      assertThat(
-              pageB.getByRole(
-                  AriaRole.HEADING,
-                  new Page.GetByRoleOptions().setName("O encontro terminou.").setExact(true)))
-          .isVisible();
-    } finally {
-      browser.close();
-    }
+    assertNaDecisaoSobre(pageA, "Smoke B");
+    assertNaDecisaoSobre(pageB, "Smoke A");
   }
 
   @Test
@@ -352,7 +341,8 @@ class SmokeIT {
       List<String> cachesCredenciais = new CopyOnWriteArrayList<>();
       List<String> corposCredenciais = new CopyOnWriteArrayList<>();
       pageA.onResponse(resp -> {
-        if (resp.url().endsWith("/credenciais")) {
+        // Quando B entra, a negociação muda: o pedido de A com a anterior recebe 404 e é refeito.
+        if (resp.url().endsWith("/credenciais") && resp.ok()) {
           cachesCredenciais.add(resp.headerValue("cache-control"));
           corposCredenciais.add(resp.text());
         }
@@ -424,7 +414,6 @@ class SmokeIT {
             assertThat(segunda.bytesReceived()).isGreaterThan(primeira.bytesReceived());
           });
     } finally {
-      browser.close();
       Files.deleteIfExists(wav);
       Files.deleteIfExists(tempDir);
     }
@@ -505,6 +494,18 @@ class SmokeIT {
         .click();
   }
 
+  /** Quem sai também vai para a decisão: "O encontro terminou." só aparece até o evento chegar. */
+  private void assertNaDecisaoSobre(Page page, String apelidoDoPar) {
+    assertThat(page).hasURL(Pattern.compile("/encontros/.+/decisao"));
+    assertThat(
+            page.getByRole(
+                AriaRole.HEADING,
+                new Page.GetByRoleOptions()
+                    .setName("Quer continuar a conversa com " + apelidoDoPar + "?")
+                    .setExact(true)))
+        .isVisible();
+  }
+
   private void assertNoEncontroCom(Page page, String apelidoDoPar) {
     assertThat(page).hasURL(ambiente.url("encontro"));
     Locator parceiro =
@@ -512,7 +513,8 @@ class SmokeIT {
             .filter(
                 new Locator.FilterOptions()
                     .setHasText(
-                        Pattern.compile("^" + Pattern.quote(apelidoDoPar) + "( · sem sinal)?$")));
+                        Pattern.compile(
+                            "^" + RegexDoNavegador.literal(apelidoDoPar) + "( · sem sinal)?$")));
     assertThat(parceiro).isVisible();
   }
 

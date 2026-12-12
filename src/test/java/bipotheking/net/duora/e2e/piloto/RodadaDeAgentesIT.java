@@ -4,6 +4,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import bipotheking.net.duora.e2e.RegexDoNavegador;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.Agente;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EspecificacaoDePerfil;
 import bipotheking.net.duora.e2e.piloto.PerfisDaRodada.EstadoFilaJson;
@@ -67,6 +68,10 @@ class RodadaDeAgentesIT {
     playwright = Playwright.create();
   }
 
+  /**
+   * A exclusão das contas usa a sessão de cada contexto: nenhum teste fecha o navegador, que só cai
+   * com o {@code playwright.close()} daqui, depois da limpeza.
+   */
   @AfterEach
   void limparContas() {
     Throwable falha = null;
@@ -355,7 +360,6 @@ class RodadaDeAgentesIT {
       evidencias.put("fluxo", "fila->encontro->encerramento->decisao->feedback");
       sucesso = true;
     } finally {
-      browser.close();
       relatorio.registrar(
           "jornadaCompletaComFeedback",
           sucesso,
@@ -522,7 +526,6 @@ class RodadaDeAgentesIT {
       evidencias.put("persistenciaAposRecarga", true);
       sucesso = true;
     } finally {
-      browser.close();
       relatorio.registrar(
           "conversaDepoisDaConexao",
           sucesso,
@@ -670,7 +673,9 @@ class RodadaDeAgentesIT {
                     new com.microsoft.playwright.Locator.FilterOptions()
                         .setHasText(
                             Pattern.compile(
-                                "^" + Pattern.quote(apelidoDoPar) + "( · sem sinal)?$"))))
+                                "^"
+                                    + RegexDoNavegador.literal(apelidoDoPar)
+                                    + "( · sem sinal)?$"))))
         .isVisible(new LocatorAssertions.IsVisibleOptions().setTimeout(ESPERA_CICLO.toMillis()));
   }
 
