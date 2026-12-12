@@ -6,6 +6,7 @@ import {
   INDISPONIVEL_EM_ALTO_CONTRASTE,
   seDisponivel,
 } from "../componentes/estilos";
+import { ENCONTRO } from "./textos";
 
 export interface PropsSairDoEncontro {
   enviando?: boolean;
@@ -58,7 +59,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
         })}
         onKeyDown={aoTeclar}
       >
-        Sair
+        {ENCONTRO.sair}
       </button>
       {aberta && (
         <div
@@ -69,7 +70,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
           onKeyDown={aoTeclar}
         >
           <p className="m-0 text-texto-2 max-w-[40ch]" id={textoId}>
-            Sair agora? Você vai direto para a sua decisão.
+            {ENCONTRO.confirmarSaida}
           </p>
           <div className="flex flex-wrap gap-(--e-2)">
             <button
@@ -78,7 +79,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
               aria-disabled={indisponivel}
               onClick={fecharDevolvendoFoco}
             >
-              Continuar
+              {ENCONTRO.continuar}
             </button>
             <button
               type="button"
@@ -86,7 +87,7 @@ export function SairDoEncontro({ enviando = false, aoConfirmar }: PropsSairDoEnc
               aria-disabled={indisponivel}
               onClick={seDisponivel(enviando, aoConfirmar)}
             >
-              {enviando ? "Enviando…" : "Sair agora"}
+              {enviando ? ENCONTRO.saindo : ENCONTRO.sairAgora}
             </button>
           </div>
         </div>

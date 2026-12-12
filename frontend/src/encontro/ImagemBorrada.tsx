@@ -1,6 +1,7 @@
 import { type ReactElement, useState } from "react";
 import type { ImagemMensagem } from "../api/chat";
 import { BOTAO_SECUNDARIO_SEM_MARGEM, BOTAO_TEXTO } from "../componentes/estilos";
+import { IMAGENS } from "./textosDaConversa";
 
 export interface PropsImagemBorrada {
   imagem: ImagemMensagem;
@@ -18,7 +19,7 @@ export function ImagemBorrada({ imagem, minha = false, aoDenunciar }: PropsImage
         src={nitida ? imagem.urlNitida : imagem.urlBorrada}
         width={imagem.largura}
         height={imagem.altura}
-        alt={nitida ? "Imagem enviada na conversa" : "Imagem enviada na conversa, borrada até você escolher ver"}
+        alt={nitida ? IMAGENS.descricao : IMAGENS.descricaoBorrada}
         className="max-w-full h-auto rounded-(--raio)"
       />
       <div className="flex flex-wrap items-center gap-(--e-3)">
@@ -30,7 +31,7 @@ export function ImagemBorrada({ imagem, minha = false, aoDenunciar }: PropsImage
               definirNitida(true);
             }}
           >
-            Ver imagem
+            {IMAGENS.ver}
           </button>
         )}
         {!minha && aoDenunciar !== undefined && (
@@ -41,7 +42,7 @@ export function ImagemBorrada({ imagem, minha = false, aoDenunciar }: PropsImage
               aoDenunciar(imagem.id);
             }}
           >
-            Denunciar imagem
+            {IMAGENS.denunciar}
           </button>
         )}
       </div>

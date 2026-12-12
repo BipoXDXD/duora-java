@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactElement, type SyntheticEvent } from "react";
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO_SEM_MARGEM } from "../componentes/estilos";
+import { AVISO_DE_SAIDA } from "./textosDaConversa";
 
 export interface PropsAvisoDeSaida {
   link: { url: string; dominio: string } | null;
@@ -69,16 +70,16 @@ export function AvisoDeSaida({ link, aoFechar, aoDenunciarLink }: PropsAvisoDeSa
       ].join(" ")}
     >
       <h2 id={idDoTitulo} className="m-0 font-titulo font-semibold text-[1.5rem] leading-[1.2]">
-        Você vai sair do Duora
+        {AVISO_DE_SAIDA.titulo}
       </h2>
       {link !== null && (
         <>
           <p id={idDoTexto} className="mt-(--e-3) mb-0 text-texto-2 leading-[1.5]">
-            Este link leva para <strong>{link.dominio}</strong>.
+            {AVISO_DE_SAIDA.levaPara} <strong>{link.dominio}</strong>.
           </p>
           <div className="mt-(--e-6) flex flex-wrap justify-end gap-(--e-3)">
             <button ref={voltar} type="button" className={BOTAO_SECUNDARIO_SEM_MARGEM} onClick={aoFechar}>
-              Voltar
+              {AVISO_DE_SAIDA.voltar}
             </button>
             {aoDenunciarLink !== undefined && (
               <button
@@ -89,7 +90,7 @@ export function AvisoDeSaida({ link, aoFechar, aoDenunciarLink }: PropsAvisoDeSa
                   aoDenunciarLink();
                 }}
               >
-                Denunciar link
+                {AVISO_DE_SAIDA.denunciar}
               </button>
             )}
             {destino !== null && (
@@ -100,7 +101,7 @@ export function AvisoDeSaida({ link, aoFechar, aoDenunciarLink }: PropsAvisoDeSa
                 className={`${BOTAO_PRIMARIO} inline-flex items-center no-underline`}
                 onClick={aoFechar}
               >
-                Abrir {link.dominio}
+                {AVISO_DE_SAIDA.abrir(link.dominio)}
               </a>
             )}
           </div>

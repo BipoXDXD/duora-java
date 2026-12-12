@@ -56,11 +56,8 @@ const PENDENTES = [
   "src/componentes/**",
   "src/conexao/**",
   "src/conta/**",
-  "src/encontro/**",
-  "src/eventos/**",
   "src/geo/**",
   "src/moderacao/**",
-  "src/motor3d/**",
   "src/notificacao/**",
   "src/piloto/**",
   "src/rotas/**",
@@ -71,7 +68,6 @@ const PENDENTES = [
   "src/telas/legal/**",
   "src/telas/perfil/**",
   "src/telas/verificacao/**",
-  "src/voz/**",
   "src/*.{ts,tsx}",
 ];
 
