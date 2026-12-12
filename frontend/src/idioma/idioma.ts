@@ -14,8 +14,10 @@ type MesmaForma<T> = T extends string
     ? (...argumentos: A) => string
     : { readonly [K in keyof T]: MesmaForma<T[K]> };
 
-/** Recusa na compilação as chaves de `E` que `T` não tem. */
-type SemSobra<T, E> = { readonly [K in Exclude<keyof E, keyof T>]: never };
+/** Recusa na compilação as chaves de `E` que `T` não tem, em qualquer nível. */
+type SemSobra<T, E> = T extends string | ((...argumentos: never) => string)
+  ? unknown
+  : { readonly [K in keyof E]: K extends keyof T ? SemSobra<T[K], E[K]> : never };
 
 interface Catalogos<T, E> {
   pt: T;

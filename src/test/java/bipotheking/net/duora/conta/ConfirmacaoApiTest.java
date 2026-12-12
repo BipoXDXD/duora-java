@@ -17,6 +17,7 @@ import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeBloqueios;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.Token;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Resumos;
 import bipotheking.net.duora.web.BancoDeTeste;
 import bipotheking.net.duora.web.MesmaOrigem;
@@ -206,7 +207,7 @@ class ConfirmacaoApiTest extends BancoDeTeste {
           threads.submit(() ->
               new TransactionTemplate(transacoes)
                   .executeWithoutResult(transacao -> {
-                    repositorio.criarPendente(Email.de(email));
+                    repositorio.criarPendente(Email.de(email), Idioma.PT);
                     criou.countDown();
                     aguardar(soltar);
                   }));

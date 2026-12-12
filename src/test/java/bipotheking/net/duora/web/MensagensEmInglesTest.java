@@ -2,6 +2,9 @@ package bipotheking.net.duora.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import bipotheking.net.duora.moderacao.MotivoDenuncia;
+import bipotheking.net.duora.moderacao.TextosDeMotivo;
+import bipotheking.net.duora.moderacao.dominio.MotivoBanimento;
 import bipotheking.net.duora.nucleo.CodigoDeErro;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -32,6 +35,20 @@ class MensagensEmInglesTest {
     }
 
     assertThat(semTraducao).as("frases sem inglês em " + MensagensEmIngles.ARQUIVO).isEmpty();
+  }
+
+  /** O {@code motivo} também aceita texto livre, então só este teste acusa um fixo sem inglês. */
+  @Test
+  void todoMotivoFixoDeSancaoTemIngles() {
+    TreeSet<String> semTraducao = new TreeSet<>();
+    for (MotivoDenuncia denuncia : MotivoDenuncia.values()) {
+      conferir(TextosDeMotivo.para(denuncia), semTraducao);
+      for (MotivoBanimento banimento : MotivoBanimento.values()) {
+        conferir(TextosDeMotivo.para(banimento, denuncia), semTraducao);
+      }
+    }
+
+    assertThat(semTraducao).isEmpty();
   }
 
   @Test

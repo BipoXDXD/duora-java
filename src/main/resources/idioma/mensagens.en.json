@@ -215,7 +215,7 @@
   "O texto do consentimento mudou. Leia de novo antes de continuar.": "The consent text has changed. Read it again before you continue.",
   "O texto enviado não é válido.": "That text isn't valid.",
   "O áudio enviado não está no formato aceito.": "That audio isn't in a supported format.",
-  "O áudio pode ter até 2.000.000 bytes.": "Audio can be up to 2,000,000 bytes.",
+  "O áudio pode ter até 2.000.000 bytes.": "Audio can be up to 2 MB.",
   "Origem recusada": "Origin not allowed",
   "Os avisos não estão disponíveis agora.": "Notifications aren't available right now.",
   "Os dados de sinalização são inválidos.": "The signaling data isn't valid.",

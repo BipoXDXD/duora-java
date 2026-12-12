@@ -8,6 +8,7 @@ import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.conta.dominio.RepositorioDeVerificacoes;
 import bipotheking.net.duora.conta.dominio.ResultadoDoCadastro;
 import bipotheking.net.duora.nucleo.ErroDeNegocio;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.nucleo.Origem;
 import bipotheking.net.duora.web.CodigoWeb;
 import bipotheking.net.duora.web.LimiteDeTaxa;
@@ -106,7 +107,8 @@ public class EntradaDeTeste {
       @Nullable String cabecalhoAutorizacao,
       @Nullable String emailBruto,
       @Nullable LocalDate nascimento,
-      Origem origem) {
+      Origem origem,
+      Idioma idioma) {
     limiteDeTaxa.consumirPorIp(LIMITE_POR_IP, origem.ip());
     if (!autorizado(cabecalhoAutorizacao)) {
       throw new ErroDeNegocio(CodigoWeb.NAO_AUTENTICADO, "Entre para continuar.");
@@ -117,7 +119,8 @@ public class EntradaDeTeste {
     }
     LocalDate dataDeNascimento = nascimento != null ? nascimento : NASCIMENTO_PADRAO;
     ResultadoDaEntradaDeTeste resultado =
-        transacao.execute(_ -> garantirContaAtivaEAbrirSessao(email, dataDeNascimento, origem));
+        transacao.execute(
+            _ -> garantirContaAtivaEAbrirSessao(email, dataDeNascimento, origem, idioma));
     if (resultado == null) {
       throw new IllegalStateException("A transação da entrada de teste não devolveu resultado");
     }
@@ -133,9 +136,9 @@ public class EntradaDeTeste {
   }
 
   private ResultadoDaEntradaDeTeste garantirContaAtivaEAbrirSessao(
-      Email email, LocalDate dataDeNascimento, Origem origem) {
+      Email email, LocalDate dataDeNascimento, Origem origem, Idioma idioma) {
     Instant agora = relogio.instant();
-    ContaId id = obterOuCriarContaId(email);
+    ContaId id = obterOuCriarContaId(email, idioma);
     Conta conta =
         contas
             .travar(id)
@@ -169,12 +172,12 @@ public class EntradaDeTeste {
     return new ResultadoDaEntradaDeTeste(tokenDaSessao, conta.id(), true, true);
   }
 
-  private ContaId obterOuCriarContaId(Email email) {
+  private ContaId obterOuCriarContaId(Email email, Idioma idioma) {
     Optional<Conta> existente = contas.porEmail(email);
     if (existente.isPresent()) {
       return existente.get().id();
     }
-    Optional<ContaId> criada = contas.criarPendente(email);
+    Optional<ContaId> criada = contas.criarPendente(email, idioma);
     if (criada.isPresent()) {
       return criada.get();
     }

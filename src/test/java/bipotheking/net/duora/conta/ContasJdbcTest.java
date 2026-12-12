@@ -8,6 +8,7 @@ import bipotheking.net.duora.conta.dominio.Conta;
 import bipotheking.net.duora.conta.dominio.Email;
 import bipotheking.net.duora.conta.dominio.RepositorioDeContas;
 import bipotheking.net.duora.nucleo.GeradorDeIds;
+import bipotheking.net.duora.nucleo.Idioma;
 import bipotheking.net.duora.web.BancoDeTeste;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -36,7 +37,7 @@ class ContasJdbcTest extends BancoDeTeste {
 
   @Test
   void emailUnicoNoBanco() {
-    repositorio.criarPendente(EMAIL);
+    repositorio.criarPendente(EMAIL, Idioma.PT);
 
     assertThatThrownBy(() -> inserir(EstadoConta.PENDENTE, EMAIL.valor(), null, null, null))
         .isInstanceOf(DuplicateKeyException.class);
@@ -45,9 +46,9 @@ class ContasJdbcTest extends BancoDeTeste {
   /** Duas confirmações do mesmo e-mail: a segunda não grava nada nem estoura o unique. */
   @Test
   void criarPendenteDeEmailComContaVemVazio() {
-    ContaId primeira = repositorio.criarPendente(EMAIL).orElseThrow();
+    ContaId primeira = repositorio.criarPendente(EMAIL, Idioma.PT).orElseThrow();
 
-    assertThat(repositorio.criarPendente(EMAIL)).isEmpty();
+    assertThat(repositorio.criarPendente(EMAIL, Idioma.PT)).isEmpty();
     assertThat(repositorio.porEmail(EMAIL)).map(Conta::id).contains(primeira);
   }
 
@@ -57,7 +58,7 @@ class ContasJdbcTest extends BancoDeTeste {
    */
   @Test
   void violacaoDeUnicoNaoPoeOEmailNaMensagem() {
-    repositorio.criarPendente(EMAIL);
+    repositorio.criarPendente(EMAIL, Idioma.PT);
 
     Throwable erro =
         catchThrowable(() -> inserir(EstadoConta.PENDENTE, EMAIL.valor(), null, null, null));
@@ -72,8 +73,9 @@ class ContasJdbcTest extends BancoDeTeste {
   @Test
   void contaDeTesteContinuaReconhecidaDepoisDeExcluida() {
     ContaId deTeste =
-        repositorio.criarPendente(Email.de("smoke@teste.duora.invalid")).orElseThrow();
-    ContaId real = repositorio.criarPendente(Email.de("ana@real.duora.invalid")).orElseThrow();
+        repositorio.criarPendente(Email.de("smoke@teste.duora.invalid"), Idioma.PT).orElseThrow();
+    ContaId real =
+        repositorio.criarPendente(Email.de("ana@real.duora.invalid"), Idioma.PT).orElseThrow();
 
     repositorio.excluir(deTeste, INICIO);
     repositorio.excluir(real, INICIO);
@@ -135,7 +137,7 @@ class ContasJdbcTest extends BancoDeTeste {
 
   @Test
   void porEmailDevolveAContaPendente() {
-    ContaId id = repositorio.criarPendente(EMAIL).orElseThrow();
+    ContaId id = repositorio.criarPendente(EMAIL, Idioma.PT).orElseThrow();
 
     assertThat(repositorio.porEmail(EMAIL))
         .contains(new Conta(id, EMAIL, EstadoConta.PENDENTE, null, INICIO, null));
@@ -152,7 +154,7 @@ class ContasJdbcTest extends BancoDeTeste {
   /** Repetir a exclusão não desloca o prazo de retenção, que conta de {@code excluida_em}. */
   @Test
   void excluirDeNovoMantemOInstanteDaPrimeiraExclusao() {
-    ContaId conta = repositorio.criarPendente(EMAIL).orElseThrow();
+    ContaId conta = repositorio.criarPendente(EMAIL, Idioma.PT).orElseThrow();
     repositorio.excluir(conta, INICIO);
 
     repositorio.excluir(conta, INICIO.plus(Duration.ofDays(1)));
@@ -172,7 +174,7 @@ class ContasJdbcTest extends BancoDeTeste {
       value = EstadoConta.class,
       names = {"SUSPENSA", "BANIDA"})
   void excluirNaoSaiDeContaIndisponivel(EstadoConta estado) {
-    ContaId conta = repositorio.criarPendente(EMAIL).orElseThrow();
+    ContaId conta = repositorio.criarPendente(EMAIL, Idioma.PT).orElseThrow();
     jdbc.sql(
             """
             update conta set estado = :estado, data_nascimento = :nascimento,

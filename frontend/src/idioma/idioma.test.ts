@@ -40,6 +40,8 @@ describe("textos por idioma", () => {
     escolherTextos("en", { pt: { titulo: "a", sair: "b" }, en: { titulo: "c" } });
     // @ts-expect-error `extra` só existe em inglês
     escolherTextos("en", { pt: { titulo: "a" }, en: { titulo: "c", extra: "d" } });
+    // @ts-expect-error `extra` só existe no grupo em inglês
+    escolherTextos("en", { pt: { grupo: { sair: "a" } }, en: { grupo: { sair: "b", extra: "c" } } });
     // @ts-expect-error a função em inglês pede um argumento que a outra não recebe
     escolherTextos("en", { pt: { dias: () => "a" }, en: { dias: (n: number) => String(n) } });
     expect.assertions(0);

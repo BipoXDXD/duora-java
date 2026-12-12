@@ -18,11 +18,6 @@ public interface RepositorioDeContas {
    */
   Optional<ContaId> criarPendente(Email email, Idioma idioma);
 
-  /** Como {@link #criarPendente(Email, Idioma)}, em português. */
-  default Optional<ContaId> criarPendente(Email email) {
-    return criarPendente(email, Idioma.PT);
-  }
-
   Optional<Conta> porEmail(Email email);
 
   boolean existePorEmail(Email email);
