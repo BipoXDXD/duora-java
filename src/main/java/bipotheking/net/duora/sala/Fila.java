@@ -46,6 +46,7 @@ public class Fila {
 
   private final RepositorioDaFila repositorio;
   private final RepositorioDeEsperas esperas;
+  private final ParesDaFila paresDaFila;
   private final Perfis perfis;
   private final ConsultaDeContas contas;
   private final Localizacoes localizacoes;
@@ -104,6 +105,7 @@ public class Fila {
       Clock relogio) {
     this.repositorio = repositorio;
     this.esperas = esperas;
+    this.paresDaFila = new ParesDaFila(repositorio, esperas, encontros, config);
     this.perfis = perfis;
     this.contas = contas;
     this.localizacoes = localizacoes;
@@ -120,8 +122,9 @@ public class Fila {
 
   /**
    * Põe a conta na fila e publica o primeiro {@code fila.estado}, na mesma transação. Quem já está
-   * recebe o estado atual, sem mudar nada. A coordenada, se veio, troca a célula de quem consentiu
-   * a localização; sem consentimento, é descartada e a pessoa entra mesmo assim.
+   * recebe o estado atual, sem mudar nada; um par cujo encontro já acabou não prende ninguém: ele é
+   * fechado aqui, sem esperar o ciclo. A coordenada, se veio, troca a célula de quem consentiu a
+   * localização; sem consentimento, é descartada e a pessoa entra mesmo assim.
    *
    * @throws bipotheking.net.duora.web.LimiteExcedido mais de 10 entradas no minuto
    * @throws bipotheking.net.duora.nucleo.ErroDeNegocio {@code COORDENADA_INVALIDA} (fora do globo),
@@ -144,6 +147,7 @@ public class Fila {
     // A exclusão usa a mesma ordem: conta, registro de salas e só depois linhas da fila.
     repositorio.travarContasParaEncontro(List.of(conta));
     encontros.travarEstado();
+    paresDaFila.resolverEncerrado(conta, relogio.instant());
     Optional<EstadoNaFila> atual = estado(conta);
     if (atual.isPresent()) {
       return atual.get();
